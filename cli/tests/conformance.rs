@@ -726,6 +726,657 @@ mod cases {
             }
         }
     }
+
+    // --- Missions ---
+
+    fn mission_json(fx: &Fixture, dir: &Path, id: &str) -> serde_json::Value {
+        json(&fx.ok(dir, &["mission", "list", id, "--json"]))
+    }
+
+    fn fails(fx: &Fixture, dir: &Path, args: &[&str], needle: &str) {
+        let out = fx.tsk(dir, args);
+        assert_exit(&out, 1);
+        assert!(stderr(&out).starts_with("error: "), "{}", stderr(&out));
+        assert!(stderr(&out).contains(needle), "{}", stderr(&out));
+        assert_eq!(stdout(&out), "");
+    }
+
+    pub fn missions_are_created_and_listed_one_per_line(b: Backend) {
+        let fx = Fixture::new(b);
+        let a = fx.a();
+        fx.ok(&a, &["ledger", "fetch"]);
+        assert_eq!(fx.ok(&a, &["mission", "list"]), "");
+        assert_eq!(fx.ok(&a, &["mission", "create", "M-EXAMPLE-BK", "Second"]), "");
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-BB", "First one"]);
+        fx.ok(
+            &a,
+            &[
+                "mission",
+                "create",
+                "M-EXAMPLE-AA",
+                "Standing work",
+                "--category",
+                "administrative",
+                "--parent",
+                "M-EXAMPLE-BB",
+            ],
+        );
+        assert_eq!(
+            fx.ok(&a, &["mission", "list"]),
+            "M-EXAMPLE-BB\ttodo\t-\t-\tFirst one\n\
+             M-EXAMPLE-AA\tin-progress\t-\tM-EXAMPLE-BB\tStanding work\n\
+             M-EXAMPLE-BK\ttodo\t-\t-\tSecond\n"
+        );
+        assert_eq!(
+            fx.ok(&a, &["mission", "list", "M-EXAMPLE-AA"]),
+            "M-EXAMPLE-AA\tin-progress\t-\tM-EXAMPLE-BB\tStanding work\n"
+        );
+
+        let before = fx.ok(&a, &["mission", "list"]);
+        fails(
+            &fx,
+            &a,
+            &["mission", "create", "M-EXAMPLE-BB", "Again"],
+            "already exists",
+        );
+        for bad in ["m-example-fl", "X", "M-", "M-EXAMPLE-BA--B", "M-a"] {
+            fails(
+                &fx,
+                &a,
+                &["mission", "create", bad, "Bad"],
+                "not a mission ID",
+            );
+        }
+        fails(
+            &fx,
+            &a,
+            &["mission", "create", "M-EXAMPLE-BP", "x", "--parent", "M-EXAMPLE-DR"],
+            "M-EXAMPLE-DR",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "create", "M-EXAMPLE-BP", "x", "--category", "odd"],
+            "operational and administrative",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "create", "M-EXAMPLE-BP", ""],
+            "cannot be empty",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "create", "M-EXAMPLE-BP", "two\nlines"],
+            "one line",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "list", "M-EXAMPLE-DR"],
+            "no such mission: M-EXAMPLE-DR",
+        );
+        assert_eq!(fx.ok(&a, &["mission", "list"]), before);
+    }
+
+    pub fn every_mission_field_round_trips(b: Backend) {
+        let fx = Fixture::new(b);
+        let (a, other) = (fx.a(), fx.b());
+        fx.ok(&a, &["ledger", "fetch"]);
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-CF", "Fields"]);
+        fx.ok(&a, &["ledger", "push", "Base"]);
+        fx.ok(&other, &["ledger", "fetch"]);
+
+        let name = "N\u{e9}m \u{65e5}\u{672c} \u{1f600} 'q' \"d\"; drop table missions; --";
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-CF", "name", name]);
+        let multi = "Line one \"quoted\" 'single' \\ back\n\ttabbed; drop table missions; --\n\u{e9} \u{65e5}\u{672c} \u{1f600}\r\nlast, no newline";
+        for (field, key) in [
+            ("purpose", "purpose"),
+            ("constraints", "constraints"),
+            ("out-of-scope", "out_of_scope"),
+            ("decision-authority", "decision_authority"),
+        ] {
+            let set = fx.tsk_stdin(&a, &["mission", "set", "M-EXAMPLE-CF", field, "-"], multi);
+            assert_success(&set);
+            assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-CF")[key], multi, "{}", field);
+        }
+        fx.ok(
+            &a,
+            &["mission", "set", "M-EXAMPLE-CF", "purpose", "from the argument"],
+        );
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-CF", "constraints", "-dash start"]);
+        assert_success(&fx.tsk_stdin(
+            &a,
+            &["mission", "set", "M-EXAMPLE-CF", "status", "-"],
+            "in-progress\n",
+        ));
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-CF", "out-of-scope", ""]);
+
+        let record = mission_json(&fx, &a, "M-EXAMPLE-CF");
+        assert_eq!(record["name"], name);
+        assert_eq!(record["purpose"], "from the argument");
+        assert_eq!(record["constraints"], "-dash start");
+        assert_eq!(record["out_of_scope"], "");
+        assert_eq!(record["decision_authority"], multi);
+        assert_eq!(record["status"], "in-progress");
+
+        fails(
+            &fx,
+            &a,
+            &["mission", "set", "M-EXAMPLE-CF", "colour", "red"],
+            "name, status, purpose, constraints, out-of-scope, decision-authority",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "set", "M-EXAMPLE-DR", "purpose", "x"],
+            "no such mission",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "set", "M-EXAMPLE-CF", "name", ""],
+            "cannot be empty",
+        );
+
+        fx.ok(&a, &["ledger", "push", "Fields"]);
+        fx.ok(&other, &["ledger", "fetch"]);
+        assert_eq!(mission_json(&fx, &other, "M-EXAMPLE-CF"), record);
+    }
+
+    pub fn status_accepts_three_values_and_an_administrative_mission_keeps_one(b: Backend) {
+        let fx = Fixture::new(b);
+        let a = fx.a();
+        fx.ok(&a, &["ledger", "fetch"]);
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-EB", "Operational"]);
+        fx.ok(
+            &a,
+            &[
+                "mission",
+                "create",
+                "M-EXAMPLE-BF",
+                "Admin",
+                "--category",
+                "administrative",
+            ],
+        );
+        for status in ["in-progress", "done", "todo"] {
+            fx.ok(&a, &["mission", "set", "M-EXAMPLE-EB", "status", status]);
+            assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-EB")["status"], status);
+        }
+        for bad in ["blocked", "deferred", "DONE", "", "in progress"] {
+            fails(
+                &fx,
+                &a,
+                &["mission", "set", "M-EXAMPLE-EB", "status", bad],
+                "todo, in-progress and done",
+            );
+        }
+        assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-EB")["status"], "todo");
+
+        assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-BF")["status"], "in-progress");
+        fails(
+            &fx,
+            &a,
+            &["mission", "set", "M-EXAMPLE-BF", "status", "todo"],
+            "has no end",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "set", "M-EXAMPLE-BF", "status", "done"],
+            "has no end",
+        );
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BF", "status", "in-progress"]);
+        assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-BF")["status"], "in-progress");
+    }
+
+    pub fn blocks_are_checked_and_blocked_is_derived(b: Backend) {
+        let fx = Fixture::new(b);
+        let (a, other) = (fx.a(), fx.b());
+        fx.ok(&a, &["ledger", "fetch"]);
+        for (id, name) in [("M-EXAMPLE-BA", "Alpha"), ("M-EXAMPLE-BJ", "Beta"), ("M-EXAMPLE-BP", "Gamma")] {
+            fx.ok(&a, &["mission", "create", id, name]);
+        }
+        fails(
+            &fx,
+            &a,
+            &["mission", "block", "M-EXAMPLE-BA", "M-EXAMPLE-DR"],
+            "no such mission: M-EXAMPLE-DR",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "block", "M-EXAMPLE-DR", "M-EXAMPLE-BA"],
+            "no such mission: M-EXAMPLE-DR",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "block", "M-EXAMPLE-BA", "M-EXAMPLE-BA"],
+            "cannot block itself",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "unblock", "M-EXAMPLE-BA", "M-EXAMPLE-BJ"],
+            "is not blocked by M-EXAMPLE-BJ",
+        );
+
+        fx.ok(&a, &["mission", "block", "M-EXAMPLE-BA", "M-EXAMPLE-BJ"]);
+        fx.ok(&a, &["mission", "block", "M-EXAMPLE-BJ", "M-EXAMPLE-BP"]);
+        fails(
+            &fx,
+            &a,
+            &["mission", "block", "M-EXAMPLE-BA", "M-EXAMPLE-BJ"],
+            "already blocked",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "block", "M-EXAMPLE-BP", "M-EXAMPLE-BA"],
+            "cycle (M-EXAMPLE-BP -> M-EXAMPLE-BA -> M-EXAMPLE-BJ -> M-EXAMPLE-BP)",
+        );
+        fails(&fx, &a, &["mission", "block", "M-EXAMPLE-BP", "M-EXAMPLE-BJ"], "cycle");
+
+        // Blocked is never stored: it follows the status of the blockers.
+        let listed = |fx: &Fixture, dir: &Path| fx.ok(dir, &["mission", "list"]);
+        assert_eq!(
+            listed(&fx, &a),
+            "M-EXAMPLE-BA\ttodo\tM-EXAMPLE-BJ\t-\tAlpha\nM-EXAMPLE-BJ\ttodo\tM-EXAMPLE-BP\t-\tBeta\nM-EXAMPLE-BP\ttodo\t-\t-\tGamma\n"
+        );
+        fx.ok(&a, &["mission", "block", "M-EXAMPLE-BA", "M-EXAMPLE-BP"]);
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BP", "status", "done"]);
+        assert_eq!(
+            listed(&fx, &a),
+            "M-EXAMPLE-BA\ttodo\tM-EXAMPLE-BJ\t-\tAlpha\nM-EXAMPLE-BJ\ttodo\t-\t-\tBeta\nM-EXAMPLE-BP\tdone\t-\t-\tGamma\n"
+        );
+        let record = mission_json(&fx, &a, "M-EXAMPLE-BA");
+        assert_eq!(record["blocked"], true);
+        assert_eq!(
+            record["blocked_by"][0],
+            serde_json::json!({"id": "M-EXAMPLE-BJ", "blocking": true})
+        );
+        assert_eq!(
+            record["blocked_by"][1],
+            serde_json::json!({"id": "M-EXAMPLE-BP", "blocking": false})
+        );
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BJ", "status", "done"]);
+        assert_eq!(
+            listed(&fx, &a),
+            "M-EXAMPLE-BA\ttodo\t-\t-\tAlpha\nM-EXAMPLE-BJ\tdone\t-\t-\tBeta\nM-EXAMPLE-BP\tdone\t-\t-\tGamma\n"
+        );
+        assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-BA")["blocked"], false);
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BJ", "status", "in-progress"]);
+        assert!(listed(&fx, &a).starts_with("M-EXAMPLE-BA\ttodo\tM-EXAMPLE-BJ\t"));
+
+        fx.ok(&a, &["mission", "unblock", "M-EXAMPLE-BA", "M-EXAMPLE-BJ"]);
+        fx.ok(&a, &["mission", "unblock", "M-EXAMPLE-BA", "M-EXAMPLE-BP"]);
+        assert!(listed(&fx, &a).starts_with("M-EXAMPLE-BA\ttodo\t-\t"));
+        // The pushed records read back the same on another clone.
+        fx.ok(&a, &["mission", "block", "M-EXAMPLE-BA", "M-EXAMPLE-BJ"]);
+        fx.ok(&a, &["ledger", "push", "Blocks"]);
+        fx.ok(&other, &["ledger", "fetch"]);
+        assert_eq!(listed(&fx, &other), listed(&fx, &a));
+    }
+
+    pub fn objective_outcomes_are_numbered_and_numbers_are_not_reused(b: Backend) {
+        let fx = Fixture::new(b);
+        let a = fx.a();
+        fx.ok(&a, &["ledger", "fetch"]);
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-DU", "Objectives"]);
+        assert_eq!(
+            fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-DU", "First"]),
+            "1\n"
+        );
+        assert_eq!(
+            fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-DU", "Second \u{e9}"]),
+            "2\n"
+        );
+        assert_eq!(
+            fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-DU", "-Third"]),
+            "3\n"
+        );
+        assert_eq!(
+            fx.ok(&a, &["mission", "objective", "list", "M-EXAMPLE-DU"]),
+            "1\topen\tFirst\n2\topen\tSecond \u{e9}\n3\topen\t-Third\n"
+        );
+        fx.ok(&a, &["mission", "objective", "done", "M-EXAMPLE-DU", "2"]);
+        assert_eq!(
+            mission_json(&fx, &a, "M-EXAMPLE-DU")["objective"][1],
+            serde_json::json!({"n": 2, "outcome": "Second \u{e9}", "met": true})
+        );
+        fx.ok(&a, &["mission", "objective", "undone", "M-EXAMPLE-DU", "2"]);
+        assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-DU")["objective"][1]["met"], false);
+
+        fx.ok(&a, &["mission", "objective", "remove", "M-EXAMPLE-DU", "3"]);
+        fx.ok(&a, &["mission", "objective", "remove", "M-EXAMPLE-DU", "1"]);
+        assert_eq!(
+            fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-DU", "Fourth"]),
+            "4\n"
+        );
+        assert_eq!(
+            fx.ok(&a, &["mission", "objective", "list", "M-EXAMPLE-DU"]),
+            "2\topen\tSecond \u{e9}\n4\topen\tFourth\n"
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "objective", "done", "M-EXAMPLE-DU", "3"],
+            "no objective outcome 3",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "objective", "remove", "M-EXAMPLE-DU", "1"],
+            "no objective outcome 1",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "objective", "add", "M-EXAMPLE-DU", ""],
+            "cannot be empty",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "objective", "add", "M-EXAMPLE-DR", "x"],
+            "no such mission",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "objective", "list", "M-EXAMPLE-DR"],
+            "no such mission",
+        );
+
+        // The counter survives a push and a fresh clone.
+        fx.ok(&a, &["mission", "objective", "remove", "M-EXAMPLE-DU", "4"]);
+        fx.ok(&a, &["ledger", "push", "Objectives"]);
+        let other = fx.b();
+        fx.ok(&other, &["ledger", "fetch"]);
+        assert_eq!(
+            fx.ok(&other, &["mission", "objective", "add", "M-EXAMPLE-DU", "Fifth"]),
+            "5\n"
+        );
+    }
+
+    pub fn documents_are_linked_by_path_and_checked_at_push(b: Backend) {
+        let fx = Fixture::new(b);
+        let a = fx.a();
+        fx.ok(&a, &["ledger", "fetch"]);
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-BT", "Documents"]);
+        fx.put(&a, "missions/M-EXAMPLE-BT/report.md", "# Report\n");
+
+        fails(
+            &fx,
+            &a,
+            &[
+                "mission",
+                "link",
+                "M-EXAMPLE-BT",
+                "missions/none.md",
+                "--role",
+                "report",
+            ],
+            "error: no such document: missions/none.md",
+        );
+        fails(
+            &fx,
+            &a,
+            &[
+                "mission",
+                "link",
+                "M-EXAMPLE-BT",
+                "missions/M-EXAMPLE-BT/report.md",
+                "--role",
+                "summary",
+            ],
+            "intelligence, report and design",
+        );
+        fails(
+            &fx,
+            &a,
+            &["mission", "link", "M-EXAMPLE-BT", "../escape.md", "--role", "report"],
+            "no such document",
+        );
+        fails(
+            &fx,
+            &a,
+            &[
+                "mission",
+                "link",
+                "M-EXAMPLE-DR",
+                "missions/M-EXAMPLE-BT/report.md",
+                "--role",
+                "report",
+            ],
+            "no such mission",
+        );
+        assert_eq!(
+            mission_json(&fx, &a, "M-EXAMPLE-BT")["documents"],
+            serde_json::json!([])
+        );
+
+        fx.ok(
+            &a,
+            &[
+                "mission",
+                "link",
+                "M-EXAMPLE-BT",
+                "missions/M-EXAMPLE-BT/report.md",
+                "--role",
+                "report",
+            ],
+        );
+        fx.ok(
+            &a,
+            &["mission", "link", "M-EXAMPLE-BT", "./index.md", "--role", "design"],
+        );
+        assert_eq!(
+            mission_json(&fx, &a, "M-EXAMPLE-BT")["documents"],
+            serde_json::json!([
+                {"path": "index.md", "role": "design"},
+                {"path": "missions/M-EXAMPLE-BT/report.md", "role": "report"}
+            ])
+        );
+        // Linking again changes the role.
+        fx.ok(
+            &a,
+            &[
+                "mission",
+                "link",
+                "M-EXAMPLE-BT",
+                "missions/M-EXAMPLE-BT/report.md",
+                "--role",
+                "intelligence",
+            ],
+        );
+        assert_eq!(
+            mission_json(&fx, &a, "M-EXAMPLE-BT")["documents"][1]["role"],
+            "intelligence"
+        );
+        fx.ok(&a, &["mission", "unlink", "M-EXAMPLE-BT", "index.md"]);
+        fails(
+            &fx,
+            &a,
+            &["mission", "unlink", "M-EXAMPLE-BT", "index.md"],
+            "does not link index.md",
+        );
+        fx.ok(&a, &["ledger", "push", "Link a report"]);
+
+        // The document is removed after the link: the push stops and names both.
+        assert_success(&fx.tsk(&a, &["ledger", "doc", "rm", "missions/M-EXAMPLE-BT/report.md"]));
+        let ledger_before = fx.remote_ledger();
+        let stopped = fx.tsk(&a, &["ledger", "push", "Report gone"]);
+        assert_exit(&stopped, 1);
+        let message = stderr(&stopped);
+        assert!(message.contains("M-EXAMPLE-BT"), "{}", message);
+        assert!(message.contains("missions/M-EXAMPLE-BT/report.md"), "{}", message);
+        assert_eq!(fx.remote_ledger(), ledger_before);
+        if b == Backend::Dolt {
+            // The documents had already gone: the removal is on the branch.
+            let files = fx.origin_files(DOCS_REF);
+            assert!(
+                !files.iter().any(|f| f == "missions/M-EXAMPLE-BT/report.md"),
+                "{:?}",
+                files
+            );
+        }
+
+        fx.ok(&a, &["mission", "unlink", "M-EXAMPLE-BT", "missions/M-EXAMPLE-BT/report.md"]);
+        assert_success(&fx.tsk(&a, &["ledger", "push", "Unlink it"]));
+        let other = fx.b();
+        fx.ok(&other, &["ledger", "fetch"]);
+        assert_eq!(
+            mission_json(&fx, &other, "M-EXAMPLE-BT")["documents"],
+            serde_json::json!([])
+        );
+    }
+
+    pub fn mission_writes_stay_local_until_the_push(b: Backend) {
+        let fx = Fixture::new(b);
+        let (a, other) = (fx.a(), fx.b());
+        fx.ok(&a, &["ledger", "fetch"]);
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-BL", "Base"]);
+        fx.ok(&a, &["ledger", "push", "Base"]);
+        fx.ok(&other, &["ledger", "fetch"]);
+        let ledger = fx.remote_ledger();
+
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-DO", "New"]);
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BL", "purpose", "changed"]);
+        assert_eq!(fx.remote_ledger(), ledger);
+        assert_eq!(
+            fx.ok(&other, &["mission", "list"]),
+            "M-EXAMPLE-BL\ttodo\t-\t-\tBase\n"
+        );
+        fx.ok(&other, &["ledger", "fetch"]);
+        assert_eq!(
+            fx.ok(&other, &["mission", "list"]),
+            "M-EXAMPLE-BL\ttodo\t-\t-\tBase\n"
+        );
+        assert_eq!(mission_json(&fx, &other, "M-EXAMPLE-BL")["purpose"], "");
+
+        fx.ok(&a, &["ledger", "push", "Publish"]);
+        assert_ne!(fx.remote_ledger(), ledger);
+        fx.ok(&other, &["ledger", "fetch"]);
+        assert_eq!(
+            fx.ok(&other, &["mission", "list"]),
+            "M-EXAMPLE-BL\ttodo\t-\t-\tBase\nM-EXAMPLE-DO\ttodo\t-\t-\tNew\n"
+        );
+        assert_eq!(mission_json(&fx, &other, "M-EXAMPLE-BL")["purpose"], "changed");
+    }
+
+    pub fn two_clones_add_missions_that_merge_and_one_field_conflicts(b: Backend) {
+        let fx = Fixture::new(b);
+        let (a, other) = (fx.a(), fx.b());
+        fx.ok(&a, &["ledger", "fetch"]);
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-BL", "Base"]);
+        fx.ok(&a, &["ledger", "push", "Base"]);
+        fx.ok(&other, &["ledger", "fetch"]);
+
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-CK", "From A"]);
+        fx.ok(&a, &["ledger", "push", "A adds a mission"]);
+        fx.ok(&other, &["mission", "create", "M-EXAMPLE-CL", "From B"]);
+        let stale = fx.tsk(&other, &["ledger", "push", "B adds a mission"]);
+        assert_success(&stale);
+        fx.ok(&a, &["ledger", "fetch"]);
+        let expected = "M-EXAMPLE-BL\ttodo\t-\t-\tBase\nM-EXAMPLE-CK\ttodo\t-\t-\tFrom A\nM-EXAMPLE-CL\ttodo\t-\t-\tFrom B\n";
+        assert_eq!(fx.ok(&a, &["mission", "list"]), expected);
+        fx.ok(&other, &["ledger", "fetch"]);
+        assert_eq!(fx.ok(&other, &["mission", "list"]), expected);
+
+        // Different fields of one mission merge.
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BL", "purpose", "from a"]);
+        fx.ok(&a, &["ledger", "push", "A sets the purpose"]);
+        fx.ok(
+            &other,
+            &["mission", "set", "M-EXAMPLE-BL", "constraints", "from b"],
+        );
+        assert_success(&fx.tsk(&other, &["ledger", "push", "B sets the constraints"]));
+        fx.ok(&a, &["ledger", "fetch"]);
+        let merged = mission_json(&fx, &a, "M-EXAMPLE-BL");
+        assert_eq!(merged["purpose"], "from a");
+        assert_eq!(merged["constraints"], "from b");
+
+        // The same field of the same mission: stop, name it, leave the remote alone.
+        fx.ok(&other, &["ledger", "fetch"]);
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BL", "status", "in-progress"]);
+        fx.ok(&a, &["ledger", "push", "A starts it"]);
+        let before = fx.remote_ledger();
+        fx.ok(&other, &["mission", "set", "M-EXAMPLE-BL", "status", "done"]);
+        let conflict = fx.tsk(&other, &["ledger", "push", "B finishes it"]);
+        assert_exit(&conflict, 1);
+        let message = stderr(&conflict);
+        assert!(message.contains("conflicted"), "{}", message);
+        match b {
+            Backend::Dolt => assert!(message.contains("missions"), "{}", message),
+            Backend::Git => assert!(
+                message.contains("records/missions/M-EXAMPLE-BL.json"),
+                "{}",
+                message
+            ),
+        }
+        assert_eq!(fx.remote_ledger(), before);
+    }
+
+    pub fn the_json_record_has_every_field(b: Backend) {
+        let fx = Fixture::new(b);
+        let a = fx.a();
+        fx.ok(&a, &["ledger", "fetch"]);
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-ED", "Parent"]);
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-EG", "Blocker"]);
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-CU", "Json", "--parent", "M-EXAMPLE-ED"]);
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-CU", "purpose", "Why"]);
+        fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-CU", "One"]);
+        fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-CU", "Two"]);
+        fx.ok(&a, &["mission", "objective", "done", "M-EXAMPLE-CU", "1"]);
+        fx.ok(&a, &["mission", "block", "M-EXAMPLE-CU", "M-EXAMPLE-EG"]);
+        fx.put(&a, "m/design.md", "d\n");
+        fx.ok(
+            &a,
+            &["mission", "link", "M-EXAMPLE-CU", "m/design.md", "--role", "design"],
+        );
+
+        let one = fx.ok(&a, &["mission", "list", "M-EXAMPLE-CU", "--json"]);
+        assert_eq!(one.lines().count(), 1);
+        assert_eq!(
+            json(&one),
+            serde_json::json!({
+                "id": "M-EXAMPLE-CU",
+                "name": "Json",
+                "category": "operational",
+                "status": "todo",
+                "parent": "M-EXAMPLE-ED",
+                "blocked": true,
+                "purpose": "Why",
+                "decision_authority": "",
+                "constraints": "",
+                "out_of_scope": "",
+                "objective": [
+                    {"n": 1, "outcome": "One", "met": true},
+                    {"n": 2, "outcome": "Two", "met": false}
+                ],
+                "blocked_by": [{"id": "M-EXAMPLE-EG", "blocking": true}],
+                "documents": [{"path": "m/design.md", "role": "design"}]
+            })
+        );
+        let all = json(&fx.ok(&a, &["mission", "list", "--json"]));
+        let ids: Vec<&str> = all
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, vec!["M-EXAMPLE-CU", "M-EXAMPLE-ED", "M-EXAMPLE-EG"]);
+        assert_eq!(all[0], json(&one));
+        assert_eq!(fx.ok(&a, &["mission", "create", "M-EXAMPLE-CA", "Empty"]), "");
+        assert_eq!(
+            mission_json(&fx, &a, "M-EXAMPLE-CA")["objective"],
+            serde_json::json!([])
+        );
+    }
 }
 
 macro_rules! conformance {
@@ -758,6 +1409,15 @@ conformance!(
     a_same_row_conflict_stops_and_leaves_the_remote_unchanged,
     doc_path_prints_the_file_and_bad_paths_are_refused,
     documents_that_the_ledger_does_not_reserve_follow_the_backend,
+    missions_are_created_and_listed_one_per_line,
+    every_mission_field_round_trips,
+    status_accepts_three_values_and_an_administrative_mission_keeps_one,
+    blocks_are_checked_and_blocked_is_derived,
+    objective_outcomes_are_numbered_and_numbers_are_not_reused,
+    documents_are_linked_by_path_and_checked_at_push,
+    mission_writes_stay_local_until_the_push,
+    two_clones_add_missions_that_merge_and_one_field_conflicts,
+    the_json_record_has_every_field,
 );
 
 conformance!(
@@ -771,6 +1431,15 @@ conformance!(
     a_same_row_conflict_stops_and_leaves_the_remote_unchanged,
     doc_path_prints_the_file_and_bad_paths_are_refused,
     documents_that_the_ledger_does_not_reserve_follow_the_backend,
+    missions_are_created_and_listed_one_per_line,
+    every_mission_field_round_trips,
+    status_accepts_three_values_and_an_administrative_mission_keeps_one,
+    blocks_are_checked_and_blocked_is_derived,
+    objective_outcomes_are_numbered_and_numbers_are_not_reused,
+    documents_are_linked_by_path_and_checked_at_push,
+    mission_writes_stay_local_until_the_push,
+    two_clones_add_missions_that_merge_and_one_field_conflicts,
+    the_json_record_has_every_field,
 );
 
 // --- Backend selection and mismatch ---
@@ -1325,4 +1994,181 @@ fn thread_commands_work_on_a_version_two_ledger() {
         "{}",
         stderr(&missing)
     );
+}
+
+// --- Mission tables and the version 3 ledger (Dolt backend) ---
+
+const MISSION_TABLES: [&str; 4] = [
+    "mission_documents",
+    "mission_blocks",
+    "objective_outcomes",
+    "missions",
+];
+
+impl Fixture {
+    fn manifest_version(&self, dir: &Path) -> String {
+        self.dolt_sql(dir, "select v from manifest where k = 'version'")
+            .lines()
+            .nth(1)
+            .unwrap_or("")
+            .to_string()
+    }
+
+    fn tables(&self, dir: &Path) -> String {
+        self.dolt_sql(dir, "show tables")
+    }
+
+    /// A published Dolt ledger at version 2, as the previous release left it: clone A
+    /// drops the mission tables, records the version and pushes.
+    fn version_two_ledger() -> Fixture {
+        let fx = Fixture::new(Backend::Dolt);
+        let a = fx.a();
+        fx.ok(&a, &["ledger", "fetch"]);
+        let mut sql: Vec<String> = MISSION_TABLES
+            .iter()
+            .map(|t| format!("drop table {}", t))
+            .collect();
+        sql.push("replace into manifest (k, v) values ('version', '2')".to_string());
+        fx.dolt_sql(&a, &sql.join("; "));
+        fx.put(&a, "base.md", "base\n");
+        fx.ok(&a, &["ledger", "push", "A version 2 ledger"]);
+        fx
+    }
+}
+
+#[test]
+fn a_new_dolt_ledger_has_the_mission_tables_at_version_three() {
+    if !dolt_installed() {
+        eprintln!("note: dolt is not installed; skipping");
+        return;
+    }
+    let fx = Fixture::new(Backend::Dolt);
+    let a = fx.a();
+    fx.ok(&a, &["ledger", "fetch"]);
+    assert_eq!(fx.manifest_version(&a), "3");
+    let tables = fx.tables(&a);
+    for table in MISSION_TABLES {
+        assert!(tables.contains(table), "{}", tables);
+    }
+}
+
+#[test]
+fn a_version_two_ledger_reads_as_no_missions_and_the_first_mission_write_upgrades_it() {
+    if !dolt_installed() {
+        eprintln!("note: dolt is not installed; skipping");
+        return;
+    }
+    let fx = Fixture::version_two_ledger();
+    let (a, other) = (fx.a(), fx.b());
+    fx.ok(&other, &["ledger", "fetch"]);
+    assert_eq!(fx.manifest_version(&other), "2");
+
+    // Reads behave as an empty mission set and write nothing.
+    assert_eq!(fx.ok(&other, &["mission", "list"]), "");
+    assert_eq!(fx.ok(&other, &["mission", "list", "--json"]), "[]\n");
+    for args in [
+        vec!["mission", "list", "M-EXAMPLE-FL"],
+        vec!["mission", "list", "M-EXAMPLE-FL", "--json"],
+        vec!["mission", "objective", "list", "M-EXAMPLE-FL"],
+        vec!["mission", "set", "M-EXAMPLE-FL", "status", "done"],
+        vec!["mission", "block", "M-EXAMPLE-FL", "M-EXAMPLE-FM"],
+        vec!["mission", "unblock", "M-EXAMPLE-FL", "M-EXAMPLE-FM"],
+        vec!["mission", "objective", "add", "M-EXAMPLE-FL", "One"],
+        vec!["mission", "link", "M-EXAMPLE-FL", "base.md", "--role", "report"],
+        vec!["mission", "unlink", "M-EXAMPLE-FL", "base.md"],
+        vec!["mission", "create", "M-EXAMPLE-FM", "Bad", "--parent", "M-EXAMPLE-DR"],
+        vec!["mission", "create", "bad id", "Bad"],
+    ] {
+        let out = fx.tsk(&other, &args);
+        assert_exit(&out, 1);
+        assert!(
+            stderr(&out).starts_with("error: "),
+            "{:?}: {}",
+            args,
+            stderr(&out)
+        );
+    }
+    assert_eq!(fx.manifest_version(&other), "2");
+    assert!(
+        !fx.tables(&other).contains("missions"),
+        "{}",
+        fx.tables(&other)
+    );
+    assert_eq!(
+        fx.dolt_sql(&other, "select count(*) as c from dolt_status"),
+        "c\n0\n"
+    );
+    // Everything else a version 2 ledger did still works, and it pushes.
+    assert_eq!(
+        fx.ok(&other, &["ledger", "doc", "get", "base.md"]),
+        "base\n"
+    );
+    assert!(fx
+        .ok(&other, &["thread", "start", "M-EXAMPLE-BS-01", "base.md"])
+        .starts_with("started:"));
+    assert!(fx
+        .ok(&other, &["thread", "detach"])
+        .starts_with("detached:"));
+
+    // The first mission write creates the tables and records version 3 in one change.
+    fx.ok(&other, &["mission", "create", "M-EXAMPLE-FL", "First on version 2"]);
+    assert_eq!(fx.manifest_version(&other), "3");
+    let tables = fx.tables(&other);
+    for table in MISSION_TABLES {
+        assert!(tables.contains(table), "{}", tables);
+    }
+    let status = fx.dolt_sql(
+        &other,
+        "select table_name from dolt_status order by table_name",
+    );
+    assert!(status.contains("manifest"), "{}", status);
+    assert!(status.contains("missions"), "{}", status);
+    assert_eq!(
+        fx.ok(&other, &["mission", "list"]),
+        "M-EXAMPLE-FL\ttodo\t-\t-\tFirst on version 2\n"
+    );
+    // The other clone is still at version 2 until the push.
+    assert_eq!(fx.manifest_version(&a), "2");
+    fx.ok(&other, &["ledger", "push", "First mission"]);
+    fx.ok(&a, &["ledger", "fetch"]);
+    assert_eq!(fx.manifest_version(&a), "3");
+    assert_eq!(
+        fx.ok(&a, &["mission", "list"]),
+        "M-EXAMPLE-FL\ttodo\t-\t-\tFirst on version 2\n"
+    );
+    fx.ok(&a, &["mission", "create", "M-EXAMPLE-FM", "Second"]);
+    assert_eq!(fx.manifest_version(&a), "3");
+}
+
+#[test]
+fn a_ledger_version_the_binary_does_not_know_stops_every_command_at_the_manifest_check() {
+    // What the previous release does with a Dolt ledger the new release has written:
+    // the manifest check is the first thing every command runs. The supported list is
+    // faked in a unit test (ledger::manifest); here a version no release knows yet
+    // stands in, because this binary supports 1, 2 and 3.
+    if !dolt_installed() {
+        eprintln!("note: dolt is not installed; skipping");
+        return;
+    }
+    let fx = Fixture::new(Backend::Dolt);
+    let a = fx.a();
+    fx.ok(&a, &["ledger", "fetch"]);
+    fx.dolt_sql(&a, "replace into manifest (k, v) values ('version', '4')");
+    for args in [
+        vec!["mission", "list"],
+        vec!["mission", "create", "M-EXAMPLE-FL", "x"],
+        vec!["ledger", "push", "x"],
+    ] {
+        let out = fx.tsk(&a, &args);
+        assert_exit(&out, 1);
+        let message = stderr(&out);
+        assert!(
+            message.contains("unsupported ledger version 4")
+                && message.contains("supports version 1, 2, 3")
+                && message.contains("Update tsk"),
+            "{:?}: {}",
+            args,
+            message
+        );
+    }
 }
