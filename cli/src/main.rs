@@ -201,12 +201,49 @@ mod tests {
         assert!(matches!(
             Cli::try_parse_from(["tsk", "thread", "start", "M-EXAMPLE-FL"]).unwrap().command,
             Some(Commands::Thread { action: thread::ThreadCommands::Start { mission_id, briefing_path: None } })
-                if mission_id == "M-EXAMPLE-FL"
+                if mission_id.as_deref() == Some("M-EXAMPLE-FL")
         ));
+        assert!(matches!(
+            Cli::try_parse_from(["tsk", "thread", "start"])
+                .unwrap()
+                .command,
+            Some(Commands::Thread {
+                action: thread::ThreadCommands::Start {
+                    mission_id: None,
+                    briefing_path: None
+                }
+            })
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["tsk", "thread", "set", "mission", "M-EXAMPLE-FL"]).unwrap().command,
+            Some(Commands::Thread { action: thread::ThreadCommands::Set { field: thread::SetCommands::Mission { mission_id, thread_id: None, none: false } } })
+                if mission_id.as_deref() == Some("M-EXAMPLE-FL")
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["tsk", "thread", "set", "mission", "M-EXAMPLE-FL", "1234abcd"]).unwrap().command,
+            Some(Commands::Thread { action: thread::ThreadCommands::Set { field: thread::SetCommands::Mission { mission_id, thread_id: Some(thread), none: false } } })
+                if mission_id.as_deref() == Some("M-EXAMPLE-FL") && thread == "1234abcd"
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["tsk", "thread", "set", "mission", "--none"])
+                .unwrap()
+                .command,
+            Some(Commands::Thread {
+                action: thread::ThreadCommands::Set {
+                    field: thread::SetCommands::Mission {
+                        mission_id: None,
+                        thread_id: None,
+                        none: true
+                    }
+                }
+            })
+        ));
+        assert!(Cli::try_parse_from(["tsk", "thread", "set", "mission"]).is_err());
+        assert!(Cli::try_parse_from(["tsk", "thread", "set"]).is_err());
         assert!(matches!(
             Cli::try_parse_from(["tsk", "thread", "start", "M-EXAMPLE-FL", "missions/M-EXAMPLE-FL.md"]).unwrap().command,
             Some(Commands::Thread { action: thread::ThreadCommands::Start { mission_id, briefing_path: Some(path) } })
-                if mission_id == "M-EXAMPLE-FL" && path == "missions/M-EXAMPLE-FL.md"
+                if mission_id.as_deref() == Some("M-EXAMPLE-FL") && path == "missions/M-EXAMPLE-FL.md"
         ));
         assert!(matches!(
             Cli::try_parse_from(["tsk", "thread", "pause", "1234abcd", "", "-next: tests"]).unwrap().command,
