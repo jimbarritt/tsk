@@ -4,9 +4,10 @@ Date: 2026-10-24
 
 ## Status
 
-Accepted in part. Decided on 2026-10-24 (M-EXAMPLE-AA): where the prefix is stored
-and who chooses it, and what a trailing number means. The behaviour of `tsk mission
-create` is not decided; see Open points. ADR 0026 (a mission has an internal ID and a
+Accepted. Decided on 2026-10-24 (M-EXAMPLE-AA): where the prefix is stored and who
+chooses it, what a trailing number means, and what `tsk mission create` does with an ID
+that lacks the prefix. Built in 0.31.0 (M-EXAMPLE-AA T-31), except the check in a nexus
+(decision 4), which is T-32. ADR 0026 (a mission has an internal ID and a
 code) stands: a rename of every mission to the new form uses `tsk mission mv`.
 
 ## Context
@@ -38,7 +39,11 @@ no parent). `tsk` checked neither.
 4. **A nexus checks it.** When a ledger is registered in a nexus, `tsk` refuses a prefix
    that another ledger in `nexus.json` already has. Only the nexus can see other ledgers, so
    it is the only place a clash can be found.
-5. **A trailing number is for a part of a parent, and for nothing else.** The form is
+5. **`tsk mission create` adds the prefix when it is missing.** `M-EXAMPLE-AA` becomes
+   `M-EXAMPLE-AA`, and the command prints the resulting ID. An ID that has the prefix is not
+   changed. `tsk mission mv` does the same for the new ID. A ledger with no prefix has no
+   rule.
+6. **A trailing number is for a part of a parent, and for nothing else.** The form is
    `M-<prefix>-<NAME>` for a mission and `M-<prefix>-<NAME>-nn` for a part of the mission
    `M-<prefix>-<NAME>`. A separate mission of the same kind gets its own name, so `M-EXAMPLE-CH-02` becomes a name such as `M-EXAMPLE-EN`, not a number.
 
@@ -51,16 +56,16 @@ no parent). `tsk` checked neither.
   the same prefix, and the mobile list then shows the clash.
 - Existing missions keep their IDs until a person renames them with `tsk mission mv`.
   `mv` renames one mission and does not rename its children.
-- `tsk` has to check decision 5. A numbered ID is refused when the mission it is a part of,
-  the ID without its trailing number, is not a mission. `tsk mission mv` applies the same
-  check. This is built under M-EXAMPLE-AA T-31.
+- `tsk` checks decision 6. A numbered ID is refused when the mission it is a part of, the
+  ID without its trailing number, is not a mission. `tsk mission mv` applies the same
+  check. A new numbered ID with no parent given takes that mission as its parent.
 - A series such as `M-EXAMPLE-AA`, `M-EXAMPLE-CZ-01` and `M-EXAMPLE-CZ-02` is read case by case: `M-EXAMPLE-CZ-01`
   and `M-EXAMPLE-CZ-02` are parts of `M-EXAMPLE-CZ`, and `M-EXAMPLE-AA` is a separate mission that needs
   its own name.
-- The rule of `valid_id` still accepts any ID of the form `M-` and groups of capitals and
-  digits until the check is built.
-
-## Open points
-
-- Whether `tsk mission create` refuses an ID with no prefix, adds the prefix when it is
-  missing, or warns.
+- `valid_id` still accepts any ID of the form `M-` and groups of capitals and digits. The
+  prefix and the number rule are applied by `create` and `mv`, and only in a ledger that
+  has a prefix, so a ledger that has none keeps working as it did.
+- An ID that starts with another group of capital letters, such as `M-EXAMPLE-CZ`, gets the prefix
+  after `M-`: `M-EXAMPLE-AA`. `tsk` cannot tell a foreign prefix from a name.
+- Setting the prefix renames no mission. The 25 missions of this ledger that lack it are
+  renamed with `tsk mission mv`, one at a time, and a part is renamed after its parent.
