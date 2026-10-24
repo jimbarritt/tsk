@@ -8916,6 +8916,74 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
     assert_eq!(fx.record(&b, "M-EXAMPLE-DO")["tasks"].as_array().unwrap().len(), 2);
 }
 
+/// M-EXAMPLE-AA T-30. A thread made from a briefing document stores the path of the document
+/// and not the internal ID of a mission. A rename moves the document, so the thread follows
+/// the new path and reads the new code in `thread list` and `thread title`.
+#[test]
+fn mission_mv_moves_the_briefing_path_of_a_thread_made_from_a_document() {
+    if !dolt_installed() {
+        eprintln!("note: dolt is not installed; skipping");
+        return;
+    }
+    let fx = Fixture::new();
+    let a = fx.a();
+    fx.ok(&a, &["ledger", "fetch"]);
+    // The briefing document comes first, so the thread stores its path and the mission ID
+    // as text. The record is made after, as the missions of this repo were.
+    fx.put(&a, "missions/operational/M-EXAMPLE-DX-briefing.md", "briefing\n");
+    fx.put(
+        &a,
+        "missions/operational/M-EXAMPLE-CW-briefing.md",
+        "other briefing\n",
+    );
+    let thread = fx.started(&a, &["thread", "start", "M-EXAMPLE-DX"]);
+    fx.ok(&a, &["thread", "detach"]);
+    let other = fx.started(&a, &["thread", "start", "M-EXAMPLE-CW"]);
+    fx.ok(&a, &["mission", "create", "M-EXAMPLE-DX", "Old name"]);
+    fx.ok(&a, &["mission", "create", "M-EXAMPLE-CW", "Keeps its ID"]);
+    fx.ok(
+        &a,
+        &[
+            "mission",
+            "link",
+            "M-EXAMPLE-DX",
+            "missions/operational/M-EXAMPLE-DX-briefing.md",
+            "--role",
+            "design",
+        ],
+    );
+    assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-EXAMPLE-DX");
+
+    let lines = "mission M-EXAMPLE-DX -> M-EXAMPLE-DO\n\
+                 doc missions/operational/M-EXAMPLE-DX-briefing.md -> missions/operational/M-EXAMPLE-DO-briefing.md\n\
+                 thread ";
+    let dry = fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DO", "--dry-run"]);
+    assert!(dry.starts_with(lines), "{}", dry);
+    assert!(dry.contains(&format!("thread {}", thread)), "{}", dry);
+    assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-EXAMPLE-DX");
+
+    let moved = fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DO"]);
+    assert!(moved.contains(&format!("thread {}", thread)), "{}", moved);
+    assert!(!moved.contains(&other), "{}", moved);
+    let row = fx.thread_row(&a, &thread);
+    assert_eq!(row["mission_id"], "M-EXAMPLE-DO");
+    assert_eq!(
+        row["mission_link"],
+        "missions/operational/M-EXAMPLE-DO-briefing.md"
+    );
+    // A thread of another mission is not touched.
+    let row = fx.thread_row(&a, &other);
+    assert_eq!(row["mission_id"], "M-EXAMPLE-CW");
+    assert_eq!(
+        row["mission_link"],
+        "missions/operational/M-EXAMPLE-CW-briefing.md"
+    );
+
+    // The thread now names the mission by its internal ID, so a second rename follows too.
+    fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DO", "M-EXAMPLE-DP"]);
+    assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-EXAMPLE-DP");
+}
+
 #[test]
 fn a_rename_on_one_clone_merges_with_a_task_added_to_the_old_code_on_another() {
     if !dolt_installed() {
