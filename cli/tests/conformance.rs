@@ -8835,8 +8835,21 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
     let (a, b) = (fx.a(), fx.b());
     let internal = fx.internal_id(&a, "M-EXAMPLE-DX");
     assert_eq!(internal.len(), 36, "{}", internal);
+    // Another mission links the document that is named for M-EXAMPLE-DX.
+    fx.ok(
+        &a,
+        &[
+            "mission",
+            "link",
+            "M-EXAMPLE-EC",
+            "missions/M-EXAMPLE-DX-notes.md",
+            "--role",
+            "report",
+        ],
+    );
     let lines = "mission M-EXAMPLE-DX -> M-EXAMPLE-DO\n\
                  doc missions/M-EXAMPLE-DX-notes.md -> missions/M-EXAMPLE-DO-notes.md\n\
+                 link M-EXAMPLE-EC missions/M-EXAMPLE-DO-notes.md\n\
                  mentions M-EXAMPLE-EC T-01\n";
 
     // A dry run prints the lines and changes nothing.
@@ -8890,6 +8903,10 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
     );
     // The others that name it follow, and a text that names it is left as written.
     assert_eq!(fx.record(&a, "M-EXAMPLE-EC")["blocked_by"][0]["id"], "M-EXAMPLE-DO");
+    assert_eq!(
+        fx.record(&a, "M-EXAMPLE-EC")["documents"],
+        serde_json::json!([{"path": "missions/M-EXAMPLE-DO-notes.md", "role": "report"}])
+    );
     assert_eq!(fx.record(&a, "M-EXAMPLE-CX")["parent"], "M-EXAMPLE-DO");
     assert_eq!(
         fx.record(&a, "M-EXAMPLE-EC")["tasks"][0]["description"],
