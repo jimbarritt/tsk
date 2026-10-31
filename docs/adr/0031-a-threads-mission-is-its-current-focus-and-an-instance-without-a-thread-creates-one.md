@@ -17,7 +17,8 @@ keeps one continuation history. The skills did not follow it. `start-thread` ran
 request that named a mission, and `switch-thread` offered to stop the thread left behind.
 
 The ledger shows threads that cross missions. One thread ran M-EXAMPLE-AA and then M-EXAMPLE-AA. This
-session's thread is bound to M-EXAMPLE-AA, and its work covered five other missions.
+session's thread is bound to M-EXAMPLE-AA, and its work covered M-EXAMPLE-AA,
+M-EXAMPLE-AA, M-EXAMPLE-AA and M-EXAMPLE-AA.
 
 On 2026-10-31: in a supervised session the thread is the human's attention with one
 robot. A robot that runs on a schedule is different. Its thread and its mission are the
