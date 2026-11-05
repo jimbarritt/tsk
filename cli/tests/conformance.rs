@@ -9320,6 +9320,98 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
     assert_eq!(fx.record(&b, "M-EXAMPLE-DO")["tasks"].as_array().unwrap().len(), 2);
 }
 
+/// M-EXAMPLE-AA T-59. A part moves under another parent: it takes the next free number
+/// there, and its tasks, a thread binding, a block and its URNs follow.
+#[test]
+fn mission_reparent_moves_a_part_under_another_parent() {
+    if !dolt_installed() {
+        eprintln!("note: dolt is not installed; skipping");
+        return;
+    }
+    let fx = Fixture::new();
+    let a = fx.a();
+    fx.ok(&a, &["ledger", "fetch"]);
+    fx.ok(&a, &["mission", "prefix", "TSK"]);
+    for (id, name) in [
+        ("M-EXAMPLE-AA", "Boot"),
+        ("M-EXAMPLE-AA", "Auto"),
+        ("M-EXAMPLE-BW", "Dependency"),
+        ("M-EXAMPLE-EC", "Other"),
+    ] {
+        fx.ok(&a, &["mission", "create", id, name]);
+    }
+    fx.ok(&a, &["mission", "create", "M-EXAMPLE-AA", "Part three"]);
+    fx.ok(&a, &["mission", "block", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]);
+    fx.ok(&a, &["mission", "block", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]);
+    fx.ok(&a, &["task", "add", "M-EXAMPLE-AA", "First"]);
+    fx.ok(&a, &["task", "add", "M-EXAMPLE-AA", "Second"]);
+    let thread = fx.started(&a, &["thread", "start", "M-EXAMPLE-AA"]);
+    let before = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-AA", "--json"]));
+    assert_eq!(before["parent"], "M-EXAMPLE-AA");
+
+    let lines = "mission M-EXAMPLE-AA -> M-EXAMPLE-AA\n\
+                 parent M-EXAMPLE-AA M-EXAMPLE-AA -> M-EXAMPLE-AA\n";
+    let dry = fx.tsk(
+        &a,
+        &[
+            "mission",
+            "reparent",
+            "M-EXAMPLE-AA",
+            "M-EXAMPLE-AA",
+            "--dry-run",
+        ],
+    );
+    assert_success(&dry);
+    assert_eq!(stdout(&dry), lines);
+    assert!(stderr(&dry).contains("dry run"), "{}", stderr(&dry));
+    assert!(fx.ok(&a, &["mission", "list"]).contains("M-EXAMPLE-AA"));
+
+    for (args, needle) in [
+        (
+            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            "or a part of it",
+        ),
+        (
+            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            "or a part of it",
+        ),
+        (
+            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            "no such parent",
+        ),
+        (
+            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            "already a part of",
+        ),
+    ] {
+        let refused = fx.tsk(&a, &args);
+        assert_exit(&refused, 1);
+        assert!(stderr(&refused).contains(needle), "{}", stderr(&refused));
+    }
+
+    assert_eq!(
+        fx.ok(&a, &["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]),
+        lines
+    );
+    assert!(stderr(&fx.tsk(&a, &["mission", "list", "M-EXAMPLE-AA"])).contains("no such mission"));
+    let after = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-AA", "--json"]));
+    assert_eq!(after["parent"], "M-EXAMPLE-AA");
+    assert_eq!(after["uid"], before["uid"]);
+    assert_eq!(after["urn"], before["urn"]);
+    assert_eq!(after["blocked_by"][0]["id"], "M-EXAMPLE-AA");
+    assert_eq!(after["tasks"], before["tasks"]);
+    assert_eq!(after["tasks"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        fx.record(&a, "M-EXAMPLE-AA")["blocked_by"][0]["id"],
+        "M-EXAMPLE-AA"
+    );
+    assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-EXAMPLE-AA");
+    // The next part under M-EXAMPLE-AA's old parent is free again, and a second move counts on.
+    fx.ok(&a, &["mission", "create", "M-EXAMPLE-AA", "Part four"]);
+    fx.ok(&a, &["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]);
+    assert_eq!(fx.record(&a, "M-EXAMPLE-AA")["parent"], "M-EXAMPLE-AA");
+}
+
 /// M-EXAMPLE-AA T-30. A thread made from a briefing document stores the path of the document
 /// and not the internal ID of a mission. A rename moves the document, so the thread follows
 /// the new path and reads the new code in `thread list` and `thread title`.
