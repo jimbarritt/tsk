@@ -1327,6 +1327,57 @@ mod cases {
         assert_eq!(stdout(&out), "");
     }
 
+    pub fn mission_summary_counts_records_by_status_without_roll_up() {
+        let fx = Fixture::fetched();
+        let a = fx.a();
+        assert_eq!(
+            fx.ok(&a, &["mission", "summary", "--porcelain"]),
+            "missions\ttodo\t0\nmissions\tin-progress\t0\nmissions\tdone\t0\nmissions\ttotal\t0\n"
+        );
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-ED", "Parent"]);
+        fx.ok(
+            &a,
+            &["mission", "create", "M-EXAMPLE-CV", "Child", "--parent", "M-EXAMPLE-ED"],
+        );
+        fx.ok(&a, &["mission", "create", "M-EXAMPLE-BT", "Finished"]);
+        fx.ok(&a, &["task", "add", "M-EXAMPLE-ED", "One"]);
+        fx.ok(&a, &["task", "add", "M-EXAMPLE-CV", "Two"]);
+        fx.ok(&a, &["task", "add", "M-EXAMPLE-CV", "Three"]);
+        fx.ok(&a, &["task", "set", "M-EXAMPLE-CV", "T-01", "status", "done"]);
+        fx.ok(&a, &["task", "set", "M-EXAMPLE-CV", "T-02", "status", "in-progress"]);
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BT", "status", "done"]);
+        fx.ok(&a, &["mission", "set", "M-EXAMPLE-CV", "status", "in-progress"]);
+        assert_eq!(
+            fx.ok(&a, &["mission", "summary", "--porcelain"]),
+            "missions\ttodo\t1\nmissions\tin-progress\t1\nmissions\tdone\t1\nmissions\ttotal\t3\n\
+             tasks\tM-EXAMPLE-BT\tdone\t0\t0\t0\t0\n\
+             tasks\tM-EXAMPLE-CV\tin-progress\t0\t1\t1\t2\n\
+             tasks\tM-EXAMPLE-ED\ttodo\t1\t0\t0\t1\n\
+             tasks\ttotal\t-\t1\t1\t1\t3\n"
+        );
+        let human = fx.ok(&a, &["mission", "summary"]);
+        assert!(
+            human.starts_with("status       missions\ntodo         1\n"),
+            "{}",
+            human
+        );
+        assert!(human.contains("\n\nmission       status"), "{}", human);
+        assert!(!human.contains('\t'), "{}", human);
+        let v = json(&fx.ok(&a, &["mission", "summary", "--json"]));
+        assert_eq!(v["missions"]["in-progress"], 1);
+        assert_eq!(v["missions"]["total"], 3);
+        assert_eq!(v["tasks"]["total"], 3);
+        let k = v["by_mission"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["mission"] == "M-EXAMPLE-CV")
+            .unwrap();
+        assert_eq!(k["tasks"]["done"], 1);
+        assert_eq!(k["tasks"]["in-progress"], 1);
+        assert_eq!(k["tasks"]["total"], 2);
+    }
+
     pub fn missions_are_created_and_listed_one_per_line() {
         let fx = Fixture::fetched();
         let a = fx.a();
@@ -5014,6 +5065,7 @@ conformance!(
     doc_path_prints_the_file_and_bad_paths_are_refused,
     documents_have_no_reserved_names,
     missions_are_created_and_listed_one_per_line,
+    mission_summary_counts_records_by_status_without_roll_up,
     every_mission_field_round_trips,
     status_accepts_three_values_and_an_administrative_mission_keeps_one,
     blocks_are_checked_and_blocked_is_derived,
@@ -9266,6 +9318,98 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
     fx.ok(&b, &["mission", "create", "M-EXAMPLE-DX", "Reuses the ID"]);
     assert_ne!(fx.internal_id(&b, "M-EXAMPLE-DX"), internal);
     assert_eq!(fx.record(&b, "M-EXAMPLE-DO")["tasks"].as_array().unwrap().len(), 2);
+}
+
+/// M-EXAMPLE-AA T-59. A part moves under another parent: it takes the next free number
+/// there, and its tasks, a thread binding, a block and its URNs follow.
+#[test]
+fn mission_reparent_moves_a_part_under_another_parent() {
+    if !dolt_installed() {
+        eprintln!("note: dolt is not installed; skipping");
+        return;
+    }
+    let fx = Fixture::new();
+    let a = fx.a();
+    fx.ok(&a, &["ledger", "fetch"]);
+    fx.ok(&a, &["mission", "prefix", "TSK"]);
+    for (id, name) in [
+        ("M-EXAMPLE-AA", "Boot"),
+        ("M-EXAMPLE-AA", "Auto"),
+        ("M-EXAMPLE-BW", "Dependency"),
+        ("M-EXAMPLE-EC", "Other"),
+    ] {
+        fx.ok(&a, &["mission", "create", id, name]);
+    }
+    fx.ok(&a, &["mission", "create", "M-EXAMPLE-AA", "Part three"]);
+    fx.ok(&a, &["mission", "block", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]);
+    fx.ok(&a, &["mission", "block", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]);
+    fx.ok(&a, &["task", "add", "M-EXAMPLE-AA", "First"]);
+    fx.ok(&a, &["task", "add", "M-EXAMPLE-AA", "Second"]);
+    let thread = fx.started(&a, &["thread", "start", "M-EXAMPLE-AA"]);
+    let before = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-AA", "--json"]));
+    assert_eq!(before["parent"], "M-EXAMPLE-AA");
+
+    let lines = "mission M-EXAMPLE-AA -> M-EXAMPLE-AA\n\
+                 parent M-EXAMPLE-AA M-EXAMPLE-AA -> M-EXAMPLE-AA\n";
+    let dry = fx.tsk(
+        &a,
+        &[
+            "mission",
+            "reparent",
+            "M-EXAMPLE-AA",
+            "M-EXAMPLE-AA",
+            "--dry-run",
+        ],
+    );
+    assert_success(&dry);
+    assert_eq!(stdout(&dry), lines);
+    assert!(stderr(&dry).contains("dry run"), "{}", stderr(&dry));
+    assert!(fx.ok(&a, &["mission", "list"]).contains("M-EXAMPLE-AA"));
+
+    for (args, needle) in [
+        (
+            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            "or a part of it",
+        ),
+        (
+            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            "or a part of it",
+        ),
+        (
+            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            "no such parent",
+        ),
+        (
+            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            "already a part of",
+        ),
+    ] {
+        let refused = fx.tsk(&a, &args);
+        assert_exit(&refused, 1);
+        assert!(stderr(&refused).contains(needle), "{}", stderr(&refused));
+    }
+
+    assert_eq!(
+        fx.ok(&a, &["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]),
+        lines
+    );
+    assert!(stderr(&fx.tsk(&a, &["mission", "list", "M-EXAMPLE-AA"])).contains("no such mission"));
+    let after = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-AA", "--json"]));
+    assert_eq!(after["parent"], "M-EXAMPLE-AA");
+    assert_eq!(after["uid"], before["uid"]);
+    assert_eq!(after["urn"], before["urn"]);
+    assert_eq!(after["blocked_by"][0]["id"], "M-EXAMPLE-AA");
+    assert_eq!(after["tasks"], before["tasks"]);
+    assert_eq!(after["tasks"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        fx.record(&a, "M-EXAMPLE-AA")["blocked_by"][0]["id"],
+        "M-EXAMPLE-AA"
+    );
+    assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-EXAMPLE-AA");
+    // The next part under M-EXAMPLE-AA's old parent is free again, and a second move counts on.
+    fx.ok(&a, &["mission", "create", "M-EXAMPLE-AA", "Part four"]);
+    fx.ok(&a, &["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]);
+    assert_eq!(fx.record(&a, "M-EXAMPLE-AA")["parent"], "M-EXAMPLE-AA");
 }
 
 /// M-EXAMPLE-AA T-30. A thread made from a briefing document stores the path of the document
