@@ -149,7 +149,7 @@ and `just 1.59.0`. Only the x86_64 path was run.
 The plugin's `SessionStart` hook also installs `dolt`. The setup script installs it too,
 so `dolt` is present before the first session.
 
-Setup scripts and sessions both run as root, observed on 2026-10-08, so the binaries
+Setup scripts and sessions both run as root, so the binaries
 are readable in the session.
 
 A new session starts from a disk that the platform saved after the setup script ran, and
@@ -208,32 +208,18 @@ two install records of one plugin make it unclear which version loads.
 
 ## Observed
 
-On 2026-10-08, with the earlier script that built `tsk` with `cargo install` (the hooks now install the release binary with `plugin/hooks/install-tsk.sh`):
+With the earlier script that built `tsk` with `cargo install` (the hooks now install the release binary with `plugin/hooks/install-tsk.sh`):
 
 - The setup script and the session both run as root, with `HOME=/root`.
-- A new session reuses the setup result. A session whose container booted at
-  05:53:48Z read a `last-run` stamp of 05:48:41Z, written before the boot. The script did
-  not run at session start.
-- Two sessions read stamps two seconds apart, 05:48:39Z and 05:48:41Z. The cause is not
-  established.
+- A new session reuses the setup result. The `last-run` stamp is older than the container boot, and the script does not run at session start.
 - `/clear` keeps the same container and does not test the cache.
 
-On 2026-11-08, in a session made by `/tsk:regenerate-cloud-instance`:
+In a session made by `/tsk:regenerate-cloud-instance`:
 
-- Regeneration starts a new machine from the environment's saved disk. The machine booted
-  at 21:07:13Z. `/usr/local/share/tsk-setup/last-run` read 12:43:07Z, and
-  `~/.config/tsk/config.toml` had the same time. The setup script did not run for the
-  session.
-- The saved disk contains the repo clone too. `.git/tsk-clone-id` was from 12:43:08Z. Only
-  `.git/HEAD` changed at session start (21:07:22Z), when the platform updated the checkout
-  to `main`.
-- A change to `ops/cloud/setup-environment.sh` on `main` does not run in a session started
-  from a disk saved before it. Commit 905e16e (21:06Z) adds `~/.claude/AGENTS.md` and
-  `~/.claude/CLAUDE.md`. The new session had neither file. The fetched script on `main`
-  contained the step, so the URL and its cache were not the cause.
-- Running the environment's setup line by hand in the session wrote both files and exited
-  0. Claude Code reads `~/.claude/CLAUDE.md` when its process starts, so a file written by
-  hand loads in the next process, not the current one.
+- Regeneration starts a new machine from the environment's saved disk. The `last-run` stamp and `~/.config/tsk/config.toml` have the time of the earlier setup run. The setup script does not run for the session.
+- The saved disk contains the repo clone too. `.git/tsk-clone-id` has the time of the earlier setup run. Only `.git/HEAD` changes at session start, when the platform updates the checkout to `main`.
+- A change to `ops/cloud/setup-environment.sh` on `main` does not run in a session started from a disk saved before it. A session that started after a commit adding `~/.claude/AGENTS.md` and `~/.claude/CLAUDE.md` had neither file. The fetched script on `main` contained the step, so the URL and its cache were not the cause.
+- Running the environment's setup line by hand in the session wrote both files and exited 0. Claude Code reads `~/.claude/CLAUDE.md` when its process starts. A file written by hand loads in the next process, not the current one.
 
 ## Not verified
 
