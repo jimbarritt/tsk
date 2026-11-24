@@ -143,10 +143,8 @@ signatures.
 Do not paste the private key into a chat. A session started after you save the environment reads
 the variable. A session that was already running does not.
 
-The environment stores variable values in plain text, and every person who can edit the
-environment can read them. Every process in a session can read the variable. Revoke the signing key on GitHub (Settings, SSH
-and GPG keys, Delete) if you suspect a leak. A revoked key stops new commits from showing
-Verified. What GitHub shows for commits signed before the revocation is not known.
+If the private key leaks, revoke its public key on GitHub (Settings, SSH and GPG keys, Delete). A revoked key stops
+new commits from showing Verified.
 
 ## 6. What a robot session does
 
@@ -322,7 +320,7 @@ When `identity` is `robot` and `signing_key` is set, `tsk thread session-start` 
 read `TSK_ROBOT_SIGNING_KEY` and writes no key file. It writes `gpg.format = ssh`,
 `gpg.ssh.program`, `user.signingkey = key::<public key>`, `user.email` and
 `commit.gpgsign` as exported variables. When both `signing_key` and `TSK_ROBOT_SIGNING_KEY`
-exist, `signing_key` wins. The next session start after a change of mode removes the signing
+exist, `signing_key` takes precedence. The next session start after a change of mode removes the signing
 key file of the other mode.
 
 Git then runs `ssh-keygen -Y sign`, or the program set, with the public key from
@@ -398,8 +396,8 @@ copy of the private key. It exports `user.signingkey = <the file>`, `gpg.format 
 ledger commits of tsk use the same file. tsk writes the public key of the file to the allowed
 signers file.
 
-Precedence: `signing_key` (agent) wins over `signing_key_file`, which wins over
-`TSK_ROBOT_SIGNING_KEY`.
+Precedence: `signing_key` (agent) takes precedence over `signing_key_file`, which takes
+precedence over `TSK_ROBOT_SIGNING_KEY`.
 
 `tsk signing check` reports the file, its mode and its public key from `ssh-keygen -y -f`.
 It exits 0 when the file is usable and 1 otherwise. `tsk ledger status` shows a `Signing`
