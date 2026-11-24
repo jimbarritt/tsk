@@ -1,19 +1,8 @@
 name: External security events
 
-# Polls GitHub's Dependabot, code scanning and secret scanning alert APIs and queues
-# each open alert onto the ledger's external event queue (M-EXAMPLE-AA T-19), for the
-# M-EXAMPLE-AA mission to process. See T-19's ledger entry for the history: an earlier
-# version tried to trigger on dependabot_alert/code_scanning_alert/secret_scanning_alert
-# directly, but those are webhook event types, not valid GitHub Actions `on:` triggers.
-# A schedule replaced that, but the workflow's own automatic GITHUB_TOKEN, even scoped
-# security-events: read, turned out to work for code scanning alerts only: Dependabot
-# and secret scanning alerts reject an installation-type token outright, per GitHub's
-# own API docs for those two endpoints, regardless of declared permissions. GH_PAT, a
-# personal access token in the repo-admin-tasks Environment below, covers all three.
-
 on:
   schedule:
-    - cron: "0 * * * *" # hourly
+    - cron: "0 * * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -22,10 +11,10 @@ permissions:
 jobs:
   poll-alerts:
     runs-on: ubuntu-latest
-    environment: "Repo Admin"
+    environment: security-events
     steps:
       - name: Checkout tsk
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
 

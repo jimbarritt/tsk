@@ -1,36 +1,54 @@
 name: Release
 
-# Creates a release when a push to main carries a workspace version with no release
-# yet. To release, bump the version in Cargo.toml (`just bump <version>`), commit and
-# push to main. The workflow:
-#
-# 1. Reads the workspace version from Cargo.toml. When the tag `v<version>` already
-#    exists, it stops: the push is not a release.
-# 2. Verifies the commit: `plugin/tsk-version` is not above the workspace version,
-#    `cargo fmt` and `cargo clippy` with warnings denied pass, and the whole test suite
-#    passes with `dolt` installed, all with the locked dependencies. A failure stops the
-#    release before it creates a tag.
-# 3. Creates the tag on the pushed commit and a draft GitHub release `tsk <version>`. The
-#    release is published by binaries.yml after it attaches the archives. The notes are `docs/releases/v<version>.md` when that file exists, then the subject of
-#    every commit since the previous `v*` tag, then the compare link GitHub generates.
-# 4. Calls publish-crates.yml to publish tsk-bin to crates.io, in the environment
-#    `release`.
-# 5. Calls binaries.yml to build the binaries, attach them to the release and write
-#    the Homebrew formula in jimbarritt/homebrew-tap, in the environment `release`.
-#
-# A release created with GITHUB_TOKEN starts no other workflow, so steps 4 and 5 call
-# the workflows directly rather than waiting for a `release` trigger.
-
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
+  signature:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+
+      - name: Fetch the tag object
+        run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+
+      - name: Check that the tag is annotated and its commit is on main
+        run: |
+          kind="$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")"
+          if [ "$kind" != "tag" ]; then
+            echo "::error::$GITHUB_REF_NAME is a lightweight tag, so it has no signature"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::the commit of $GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+
+      - name: Verify the tag signature
+        env:
+          SIGNER_KEY: ${{ vars.RELEASE_SIGNER_KEY }}
+        run: |
+          if [ -z "$SIGNER_KEY" ]; then
+            echo "::error::the variable RELEASE_SIGNER_KEY is empty"
+            exit 1
+          fi
+          printf '%s\n' "$SIGNER_KEY" > "$RUNNER_TEMP/allowed_signers"
+          git -c gpg.format=ssh -c "gpg.ssh.allowedSignersFile=$RUNNER_TEMP/allowed_signers" \
+            verify-tag "$GITHUB_REF_NAME"
+
   version:
+    needs: signature
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -38,24 +56,20 @@ jobs:
       new: ${{ steps.version.outputs.new }}
     steps:
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
 
-      - name: Read the workspace version and look for its tag
+      - name: Read the version of the tag and compare it with Cargo.toml
         id: version
         run: |
-          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
-          if [ -z "$version" ]; then
-            echo "::error::no workspace version in Cargo.toml"
+          version="${GITHUB_REF_NAME#v}"
+          cargo_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          if [ "$version" != "$cargo_version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME and the workspace version in Cargo.toml is $cargo_version"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
-            echo "v$version already exists, nothing to release"
-            echo "new=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "new=true" >> "$GITHUB_OUTPUT"
-          fi
+          echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          echo "new=true" >> "$GITHUB_OUTPUT"
 
   verify:
     needs: version
@@ -65,7 +79,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
 
       - name: Check plugin/tsk-version is not above the workspace version
         run: |
@@ -94,8 +108,6 @@ jobs:
         run: |
           bash plugin/hooks/install-dolt.sh
           export PATH="$HOME/.local/bin:$PATH"
-          # The ledger tests print a note and pass when dolt is missing, so a missing dolt
-          # must stop the run here.
           if ! command -v dolt >/dev/null 2>&1; then
             echo "::error::dolt is not installed, so the ledger tests would be skipped"
             exit 1
@@ -109,8 +121,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # An older tsk must stop at the marker of a nexus entry and update itself (ADR 0035).
-          # The test runs against a real release binary. A missing binary fails the run.
           mkdir -p "$RUNNER_TEMP/old-tsk"
           bash ops/local/fetch-last-release.sh "$RUNNER_TEMP/old-tsk"
           echo "TSK_OLD_BIN=$RUNNER_TEMP/old-tsk/tsk" >> "$GITHUB_ENV"
@@ -130,23 +140,23 @@ jobs:
       created: ${{ steps.create.outputs.created }}
     steps:
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
 
-      - name: Create the tag and the release
+      - name: Create the release
         id: create
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            echo "$TAG already exists, nothing to release"
-            echo "created=false" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "the release for $TAG exists: the later jobs use it"
+            echo "created=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          previous="$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)"
+          previous="$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)"
           {
             if [ -f "docs/releases/$TAG.md" ]; then
               cat "docs/releases/$TAG.md"
@@ -155,17 +165,11 @@ jobs:
             echo "## Commits"
             echo
             if [ -n "$previous" ]; then
-              git log --no-merges --format='- %s (%h)' "$previous..HEAD"
+              git log --no-merges --format='- %s (%h)' "$previous..$TAG"
             else
-              git log --no-merges --format='- %s (%h)' HEAD
+              git log --no-merges --format='- %s (%h)' "$TAG"
             fi
           } > notes.md
-          # The release is a draft, so the archives can be attached before it is published:
-          # a published release is immutable (Settings, General, Releases), and an immutable
-          # release rejects a later upload. binaries.yml publishes it. The tag is made here
-          # because a draft makes none, and the build checks out the tag.
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" >/dev/null
           gh release create "$TAG" \
             --draft \
             --verify-tag \

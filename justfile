@@ -34,6 +34,10 @@ uninstall:
 bump VERSION:
     python3 ops/local/bump-version.py {{VERSION}}
 
+# Sign the release tag and push it, which starts the release workflow
+release:
+    bash ops/local/release.sh
+
 # Publish tsk-bin to crates.io
 publish:
     cargo publish --package tsk-bin
