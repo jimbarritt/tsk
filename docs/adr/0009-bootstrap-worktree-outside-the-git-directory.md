@@ -19,8 +19,7 @@ maintain and no way for it to leak into `main`.
 
 That reasoning is correct, and the mechanism underneath it was never faulty: pushes
 from that worktree were saved on `refs/heads/tsk/bootstrap` correctly throughout. The
-location failed for a different reason, observed on
-2026-09-17.
+location failed for a different reason.
 
 1. **It reads as tampering with git internals.** A path containing `/.git/`
    has a strong convention: that directory is git's private state, not a
@@ -88,7 +87,7 @@ rather than destroying it.
   dirty worktree. This defect predates this ADR and was latent in the original
   design.
 
-  Amended 2026-09-17. The dirty-tree guard is necessary but not sufficient. A
+  Amended. The dirty-tree guard is necessary but not sufficient. A
   commit made without a push keeps the worktree clean, so the guard does not
   fire and `reset --hard` orphans the commit. A worker restart produces exactly
   that state, by ending a turn between the commit and the push in

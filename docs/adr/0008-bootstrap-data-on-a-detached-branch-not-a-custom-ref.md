@@ -96,11 +96,11 @@ scratch.
   creation outside `refs/heads/*`); a human with direct repo access can remove
   it via the GitHub UI or API if wanted.
 
-  Amended 2026-09-16. This consequence previously ended by stating that the
+  Amended. This consequence previously ended by stating that the
   ref was otherwise harmless in place. The orphaned ref shadows the branch. Git resolves
   an unqualified `tsk/bootstrap` against `refs/tsk/bootstrap` before
   `refs/heads/tsk/bootstrap`, so `git fetch origin tsk/bootstrap` exits 0 and
-  returns the orphaned ref's content, frozen at 2026-09-14. No error is raised,
+  returns the orphaned ref's content, which no longer changes. No error is raised,
   and the result is indistinguishable from a correct fetch without inspecting
   the SHA. The fetch and push scripts qualify the ref in full and are unaffected.
   Deleting the orphaned ref removes the hazard at source.
@@ -115,25 +115,5 @@ scratch.
 
 ## References
 
-Investigated and decided in a 2026-09-15 session. Precedent:
+Precedent:
 [anthropics/claude-code#61307](https://github.com/anthropics/claude-code/issues/61307).
-
-## Re-test, 2026-10-15
-
-A Claude Code cloud session pushed the same commit, `322106e`, to six targets on
-`jimbarritt/tsk`. The same proxy applied.
-
-| Target | Result |
-|---|---|
-| `refs/tsk/push-test-2026-10-15`, a custom ref | HTTP 403 |
-| `refs/experiments/push-test`, a second custom namespace | HTTP 403 |
-| `refs/tags/push-test-2026-10-15`, a tag | HTTP 403 |
-| `refs/heads/push-test-2026-10-15`, a new branch | Pushed |
-| Delete `push-test-2026-10-15` | HTTP 403 |
-| Delete `experiment/dolt-ledger` | Not tested: the branch was already gone on origin |
-
-Creating a branch under `refs/heads/*` is the only ref operation that worked. A custom
-ref, a tag and a branch deletion failed. The decision stands, and ADR 0014's use of
-`dolt remote add --ref refs/heads/<branch>` rests on the same rule. Two branches from
-this experiment, `push-test-2026-10-15` and the earlier `experiment/dolt-ledger`, needed
-deleting by hand.

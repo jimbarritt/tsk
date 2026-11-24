@@ -7,8 +7,6 @@ a folder, and tsk takes its `file://` address, not an `https://` URL.
 Git clones from a `file://` address and pushes to it the same way as with a server, so every
 tsk command then works as normal.
 
-Tested with tsk 0.68.1 and git 2.43.0 on Linux, on 2026-11-15.
-
 ## 1. Install tsk
 
 ```bash
