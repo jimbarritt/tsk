@@ -35,7 +35,7 @@ The third was a design, not a measured problem: the one recorded concurrency gap
 missing lock on same-clone writes, which neither design fixes.
 
 Beads was also considered as a substrate. It is a separate decision from Dolt, and it
-is not taken now. The reasons are in `tsk-market-position-analysis.md` under
+is not taken now. The reasons are in `tsk-market-position-verdict-and-strategy.md` under
 "Strategy: adopt Dolt, not beads".
 
 ## Options considered

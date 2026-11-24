@@ -219,7 +219,7 @@ role-based position with persistent context, a defined scope of authority, a his
 accountability. Doctrine splits that bundle five ways, post, authority by assignment,
 standing orders, incumbent, and duty log, of which tsk already has the last two as Actor
 and Thread continuation. The full mapping, and the doctrine sources, are in
-[`docs/kb/orchestration-ecosystem/tsk-market-position-analysis.md`](../kb/orchestration-ecosystem/tsk-market-position-analysis.md)
+[`docs/kb/orchestration-ecosystem/tsk-market-position-runtimes-and-testing.md`](../kb/orchestration-ecosystem/tsk-market-position-runtimes-and-testing.md)
 under Seats.
 
 Rejected: seat (Wheelhouse's term; reads unintuitively in tsk's context), billet
