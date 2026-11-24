@@ -26,8 +26,8 @@ picture. Full definitions and rejected alternatives are in
 the motivating narrative.
 
 **Navigation.** Where am I, where am I going, where have I been. How tasks, tickets
-and stories break down. A mental model for the route through delivery, not just a
-list of destinations.
+and stories break down. A mental model for the route through delivery, which a
+list of destinations does not give.
 
 **Delta.** An observable change to the production system. A basis in reality: after a
 period of work, what differs between the system yesterday and the system now. Deltas
@@ -36,7 +36,7 @@ planning work is, at bottom, planning deltas. Stories and tickets are
 temporal and ephemeral; the delta is what persists as a change to the product
 underneath them.
 
-**Product.** The dimension other tools leave floating: product maps, A/B tests,
+**Product.** The dimension that is unconnected in other tools: product maps, A/B tests,
 metrics, OKRs, observability, and signals coming from customers, all disconnected
 from the execution side. tsk's claim is that these
 belong in the same queryable, well-defined structure as Navigation and Delta, linked
@@ -53,11 +53,11 @@ dimension delivers alone.
 
 ## Threads
 
-Work is organised into threads: fractal, pausable, resumable, and able to hold their
-own context, the way a stack frame does in a programming model. A thread holds tasks
+Work is organised into threads: fractal, pausable, resumable, and able to contain their
+own context, as a stack frame does in a programming model. A thread contains tasks
 and deltas; a delta may itself span multiple threads. Navigation happens in time (the
 history of a project) and in space (the current state of everything a person or an
-agent holds in mind at once, the cognitive estate).
+agent keeps in mind at once, the cognitive estate).
 
 ## tsk as the implementation
 
@@ -73,10 +73,7 @@ deterministically, without needing a language model's power just to render a lis
 Beads (by Steve Yegge) is the closest existing tool, but it is scoped to
 orchestrating agent work within the Navigation dimension. tsk is broader: it is about
 collaboration between humans and agents, and between humans and humans, not agent
-orchestration alone. See
-[docs/kb/orchestration-ecosystem/tsk-market-position-analysis.md](kb/orchestration-ecosystem/tsk-market-position-analysis.md)
-for the detailed comparison and the current strategic position, against beads and
-against Claude Code Projects.
+orchestration alone.
 
 Existing tools such as Incident.io, Freshdesk, Port, Notion, and Linear each model a
 piece of this space and get combined ad hoc. tsk's bet is that an actual underlying
@@ -89,7 +86,3 @@ time.
 ## Status
 
 This is the research and product thesis behind tsk, not a settled specification.
-[docs/kb/orchestration-ecosystem/tsk-market-position-analysis.md](kb/orchestration-ecosystem/tsk-market-position-analysis.md)
-records
-the current position on whether and how to pursue tsk as a product versus a research
-programme.

@@ -47,7 +47,7 @@ with the `version` in `.claude-plugin/plugin.json`: a unit test fails when they 
 
 The plugin is installed from the `jimbarritt/claude-plugins` marketplace, as
 `tsk@jimbarritt-claude-plugins`. Its entry has the `git-subdir` form, with `url` set to
-this repo and `path` set to `plugin`. See [docs/kb/claude-code-plugin-packaging.md](../docs/kb/claude-code-plugin-packaging.md).
+this repo and `path` set to `plugin`.
 
 ## GitHub Copilot CLI
 

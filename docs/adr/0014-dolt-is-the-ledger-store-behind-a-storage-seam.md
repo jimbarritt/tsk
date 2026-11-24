@@ -21,10 +21,9 @@ On 2026-10-09:
 - Direction: move the ledger to a binary store, with markdown as a
   projection published for humans, and build tsk on platforms that already have
   momentum rather than compete at the storage layer.
-- An experiment (`docs/kb/orchestration-ecosystem/beads-as-backing-store-analysis.md`)
-  showed Dolt 1.88.2 pushing a database to this repository over git from a Claude Code
-  cloud session, once its data ref was a branch under `refs/heads/*`. Two writers
-  merged rows and cells, a stale push was rejected, and a same-cell edit stopped with a
+- Dolt 1.88.2 pushes a database to this repository over git from a Claude Code
+  cloud session, once its data ref is a branch under `refs/heads/*`. Two writers
+  merge rows and cells, a stale push is rejected, and a same-cell edit stops with a
   queryable conflict table.
 
 `persistence-and-sync.md` rejected Dolt on 2026-09-14 for three reasons: a Go core
@@ -35,14 +34,13 @@ The third was a design, not a measured problem: the one recorded concurrency gap
 missing lock on same-clone writes, which neither design fixes.
 
 Beads was also considered as a substrate. It is a separate decision from Dolt, and it
-is not taken now. The reasons are in `tsk-market-position-verdict-and-strategy.md` under
-"Strategy: adopt Dolt, not beads".
+is not taken now.
 
 ## Options considered
 
 | Option | What it is | Finding |
 |---|---|---|
-| A. Native Dolt behind a seam | A storage trait in the `tsk` binary. The git ledger stays one backend. Dolt is another, run as an external binary and synced over git on a `refs/heads/*` branch | Tested from the cloud. Keeps tsk's distributed model. Reversible through the seam |
+| A. Native Dolt behind a seam | A storage trait in the `tsk` binary. The git ledger stays one backend. Dolt is another, run as an external binary and synced over git on a `refs/heads/*` branch | Works from the cloud. Keeps tsk's distributed model. Reversible through the seam |
 | B. Beads for Navigation only | IDs, atomic claims and the ready queue from beads. tsk owns the rest beside it | Waits on a fork merging upstream. Two models in one store |
 | C. Propose tsk's concepts to beads and BDP | A Mission, Objective or Report Type as a BDP proposal | Costs days. Tests whether beads' users want tsk's ideas. Not a storage decision |
 | D. Run the token-saving experiment first | Test the four-dimension claim, then decide the store | The prior question. It does not block A |
@@ -74,8 +72,8 @@ is not taken now. The reasons are in `tsk-market-position-verdict-and-strategy.m
 - A new mission builds the seam and the Dolt backend. Its first open question
   is scope: migrate every record at once, or migrate the JSONL records first and keep
   briefings as files until the seam supports both.
-- The `SessionStart` hook installs the `dolt` binary as it installs `tsk`. Measured:
-  a 44 MB download, 127 MB unpacked, 2.5 seconds in a cloud session.
+- The `SessionStart` hook installs the `dolt` binary as it installs `tsk`. The
+  download is 44 MB, 127 MB unpacked, and takes 2.5 seconds in a cloud session.
 - `index.md` and the briefings stop being files an agent opens. `CLAUDE.md`, the
   skills and the user guide change to name the `tsk` commands that print them.
 - `tsk ledger push` becomes a Dolt commit and push with the same compare and swap. A
@@ -89,9 +87,9 @@ is not taken now. The reasons are in `tsk-market-position-verdict-and-strategy.m
 
 ## Potential future evolution: a server in place of branch storage
 
-Idea, from the Pi Durable research: Pi Durable's storage interface
-accepts a store the user already runs, such as Postgres
-(`docs/kb/orchestration-ecosystem/pi-durable.md`). The same applies here: because the
+Pi Durable's storage interface
+accepts a store the user already runs, such as Postgres.
+The same applies here: because the
 ledger sits behind the storage seam, a deployment that already runs a server could use
 it. In a corporate or enterprise setting, a Dolt server, or a tsk server, could replace
 the branch storage mechanism, so the ledger would need no `tsk/ledger` branch.

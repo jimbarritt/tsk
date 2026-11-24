@@ -2,12 +2,12 @@
 
 Term definitions are in
 [docs/domain/ubiquitous-language.md](ubiquitous-language.md#mission). This file
-holds why the model is shaped this way. Source: 2026-09-14 bootstrap design session.
+states the reasons for the model's structure.
 
 Since tsk 0.9.0 a mission is a record in the ledger, not a Markdown briefing. Its tasks,
 decisions and questions are records too (0.10.0). A briefing is a projection: a rendering
 of the records for a person or an agent. tsk does not build projections yet. Where this
-file says "briefing", read the mission record, or the projection that will render it.
+file uses the word "briefing", read the mission record, or the projection that will render it.
 
 ## The central tension: step vs task
 
@@ -21,10 +21,6 @@ tsk separates the structural domain of maps, plans, and deltas from the domain o
 execution.
 
 ## Doctrine reference
-
-Links to the publications cited throughout this file are collected in
-[docs/kb/military-doctrine-sources.md](../kb/military-doctrine-sources.md), which also
-records which quotations here are still unverified against primary text.
 
 Research from US and NATO joint doctrine (JP 1, JP 3-0) informed the mission model.
 Levels of war (strategic, operational, tactical) classify actions by which level of
@@ -46,10 +42,10 @@ order:
   in the same chain.
 - **Function**: "the broad, general, and enduring role for which an organization is
   designed, equipped, and trained" (JP 1). Also a separate branch. JP 1 warns that
-  roles, missions and functions are used interchangeably in practice and that the
-  distinction between them matters.
+  roles, missions and functions are used interchangeably and that they are
+  distinct.
 
-Supporting points that carried into tsk's model:
+Supporting points adopted in tsk's model:
 
 - A task should be phrased as an objective to meet, not as an activity, so
   progress is measurable. Doctrine's example: "conduct air defence suppression" is
@@ -64,7 +60,7 @@ Supporting points that carried into tsk's model:
   relationship between objectives is needed.
 - **Mission command** (from the German *Auftragstaktik*) issues a commander's
   intent, the purpose and desired end state, rather than a detailed sequence,
-  because detailed plans do not survive contact with reality. This underlies why a
+  because reality departs from a detailed sequence of actions. This underlies why a
   mission briefing states Purpose and Objective rather than a prescriptive plan.
 - Doctrine is advisory, not directive: policy sets objectives, strategy applies ways
   and means, doctrine is codified good practice. tsk's mission model follows this
@@ -76,10 +72,10 @@ the bootstrap sequence's own missions 1 to 6, which must run in order.
 
 ## Mission categories
 
-The question that produced this section was what to do with a thread that has no
-mission: a session kept open to capture ideas, a tidy up thread that looks for work
-needing a nudge, a reviewer watching missions for drift, a mission that distils trends
-out of mission reports. Every thread has a mission, so each of those needs one.
+Some threads have no operational work: a session kept open to capture ideas, a tidy up
+thread that looks for work needing a nudge, a reviewer watching missions for drift, a
+mission that distils trends out of mission reports. Every thread has a mission, so each
+of those needs one.
 
 A mission is **administrative** or **operational**. Operational missions build or change
 the artefacts. Administrative missions keep the work itself in order, which is what the
@@ -89,29 +85,28 @@ subdirectory of `missions/` that the briefing sat in, and nothing else.)
 
 An earlier version of this section classified missions as standing, and their objectives
 as attainable or maintained. That classification was dropped on 2026-09-17. It named no
-difference in behaviour or structure, so it earned nothing. What it did carry was a
-borrowed authority it was not entitled to: "attainable" is doctrine's word from the
-principle of objective, where it is a quality every objective must have, and doctrine
-has no taxonomy of objective kinds to take it from.
+difference in behaviour or structure, so it added nothing. It also misused doctrine's
+word: "attainable" is used in the principle of objective, where it is a quality
+every objective must have, and doctrine has no taxonomy of objective kinds.
 
 What survives the change:
 
-- An objective is a fixed end point, or a measure that moves over time. Both are
-  objectives, and a mission does not declare which it carries. A duration is independent
+- An objective is a fixed end point, or a measure that changes over time. Both are
+  objectives, and a mission does not declare which it has. A duration is independent
   of either: a measure over time can still run for a fixed period.
 - Administrative missions sit in their own subdirectory, are not blocked by anything, and
   do not sequence.
 - A mission with no end point has no DONE, so the status column in the ledger index does
   not apply to it unchanged.
 - Such a mission is closer to a description of an actor than to a unit of work: the
-  responsibility it carries, and the skills it needs. Doctrine has this as the mission
-  essential task list, "a listing of tasks the unit must be able to perform", held per
+  responsibility it has, and the skills it needs. Doctrine has this as the mission
+  essential task list, "a listing of tasks the unit must be able to perform", kept per
   unit and derived from its anticipated missions rather than from any single one. Whether
   tsk models that separately is open, and is recorded in the ledger's future missions
   rather than settled here.
-- Doctrine's nearest terms, recorded because the reading was done: UK defence doctrine
+- Doctrine's nearest terms: UK defence doctrine
   separates **standing commitments**, the enduring non-discretionary tasks, from
-  **contingent commitments**, held at readiness. **Steady-state** is doctrine's term for
+  **contingent commitments**, kept at readiness. **Steady-state** is doctrine's term for
   "cumulative day-to-day activities that are outside of major surge operations", which is
   the closest match for the four examples. **Role** and **function** are how doctrine
   names an enduring responsibility without calling it a mission. None of these is adopted
@@ -134,7 +129,7 @@ under the nexus and territory mission, not as tsk's own ubiquitous language.
 ## Open
 
 - Missions need dependencies of their own, not only tasks. Every mission in the
-  bootstrap sequence holds a "blocked by" field at the mission level; the
+  bootstrap sequence has a "blocked by" field at the mission level; the
   now-superseded plan format placed blockers at task level only.
 - Where standing constraints (model selection, subscription limits) live. They
   apply to every mission in a sequence; attaching them to each one duplicates them.
@@ -144,7 +139,7 @@ under the nexus and territory mission, not as tsk's own ubiquitous language.
 - The mission object's full field list is not yet fixed beyond what the mission
   briefing template already specifies.
 - What a mission with no end point reports was open, because the briefing template's
-  Report on completion assumes a completion. Settled 2026-09-17: a mission reports once
+  Report on completion applies only to a mission that completes. Settled 2026-09-17: a mission reports once
   or repeatedly over time, whichever suits it, with no rule fixing which, and a report
-  takes addenda rather than being replaced. The template carries this. What is still
+  takes addenda rather than being replaced. The template states this. What is still
   open is the schedule for a repeating report, which is not designed.

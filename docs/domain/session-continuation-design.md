@@ -3,13 +3,9 @@
 Reference for the mechanism that lets a session pick up a thread it or another actor
 worked on, across a session boundary. Covers the supervised interactive operating
 context only: a human runs the session directly and can act on a prompt immediately,
-as opposed to an unattended or autonomous run (see
-`docs/kb/agent-context-self-regulation-and-unattended-handoff.md` for the full
-distinction).
+as opposed to an unattended or autonomous run.
 
-Depends on: `docs/domain/ubiquitous-language.md` (Actor, Thread, Thread continuation),
-`docs/kb/session-creation-and-environments.md`,
-`docs/kb/agent-context-self-regulation-and-unattended-handoff.md`.
+Depends on: `docs/domain/ubiquitous-language.md` (Actor, Thread, Thread continuation).
 
 ## Contents
 
@@ -82,8 +78,7 @@ worktree and the basename of `--git-dir` for a linked one. Two clones never shar
 recycled worktree name in one clone reuses the actor key, and so the old row: the new
 worktree's first bind replaces it.
 
-Decided 2026-10-16, built by a task of the schema work. Before that, the binding of a code
-worktree was a marker file, `$(git rev-parse --git-dir)/tsk-thread-id`, with the thread ID in
+The binding of a code worktree was formerly a marker file, `$(git rev-parse --git-dir)/tsk-thread-id`, with the thread ID in
 it. The first command that resolves a worktree binding, finds the file and finds no row
 for the actor key writes the row from the file and removes the file. Nothing writes the file
 again. A bind or a detach of a worktree is a ledger write in the local store only (ADR 0019, from 0.24.0). The command does not push. It prints `note: saved in the local ledger store; it goes out with the next push (tsk thread start, pause or stop, or tsk ledger push)` on stderr, and the next publish sends the change. A worktree command also proceeds when its first refresh fails and a local store exists. A cloud command still fails on either.
@@ -334,7 +329,5 @@ mean the binding mechanism itself is broken, a case this script cannot repair by
 trying a ninth time.
 
 **Guarantee.** The mechanism ensures binding even when the first message is unrelated
-to any mission. The `/clear` scenario is not covered by a live run: no tool call lets
-an agent trigger `/clear` on itself, the same limitation an earlier report
-recorded. The guarantee follows from the construction instead: the guard depends on no
+to any mission. The guarantee follows from the construction: the guard depends on no
 conversational state, only on the actor's `bindings` row, which `/clear` does not change, so its behaviour cannot differ before and after one.

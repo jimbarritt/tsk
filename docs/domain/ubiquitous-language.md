@@ -78,8 +78,7 @@ A robot is an identity: it works in any number of sessions at the same
 time, in any number of harness instances, and no rule limits it (ADR
 0032). The limit is on the [thread](#thread), which has one open session at a time.
 
-Related: operating context (`docs/kb/agent-context-self-regulation-and-unattended-handoff.md`
-in the tsk repo) describes how a session started and who or what supervises it:
+Related: operating context describes how a session started and who or what supervises it:
 supervised interactive, unsupervised autonomous, orchestrator spawning workers,
 event-triggered. Operating context is a property of the session; a supervised session is
 one with a supporting human actor.
@@ -218,9 +217,7 @@ Source: Wheelhouse's "seat", from Steve Yegge's essay
 role-based position with persistent context, a defined scope of authority, a history, and
 accountability. Doctrine splits that bundle five ways, post, authority by assignment,
 standing orders, incumbent, and duty log, of which tsk already has the last two as Actor
-and Thread continuation. The full mapping, and the doctrine sources, are in
-[`docs/kb/orchestration-ecosystem/tsk-market-position-runtimes-and-testing.md`](../kb/orchestration-ecosystem/tsk-market-position-runtimes-and-testing.md)
-under Seats.
+and Thread continuation.
 
 Rejected: seat (Wheelhouse's term; reads unintuitively in tsk's context), billet
 (the US term for the same position), role (JP 1's sense is organisation-level, "the broad

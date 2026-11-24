@@ -22,12 +22,11 @@ Its command becomes the flag `tsk --mission-control`. Its list becomes a view in
 TUI. The same briefing said tsk would read Mission Control's status files to show its
 sessions, so tsk would depend on Mission Control.
 
-Two products ship the same layer. Herdr (`docs/kb/orchestration-ecosystem/herdr.md`) is
+Two products ship the same layer. Herdr is
 a terminal multiplexer that tracks each agent's state and resumes agents after a restart.
-Orca (`docs/kb/orchestration-ecosystem/orca.md`) is a desktop app with a session list,
+Orca is a desktop app with a session list,
 agent state and resume. Neither models a mission, an objective, a ledger or thread
-continuation. `docs/kb/orchestration-ecosystem/orca-integration.md` already treats Orca
-as a delivery channel beside Mission Control, chosen by the person.
+continuation.
 
 ## Decision
 
@@ -55,10 +54,9 @@ as a delivery channel beside Mission Control, chosen by the person.
 
 ## Addendum, 2026-10-10
 
-The research of 2026-10-05 to 2026-10-10 read five more tools: tmux, Herdr, Rex, Orca
-and Efrit. Each is where a human sees and steers agent work, and none models a mission, an
-objective, a ledger or thread continuation. They differ in openness and maturity: tmux
+tmux, Herdr, Rex, Orca and Efrit are each a place where a human sees and steers agent
+work, and none models a mission, an objective, a ledger or thread
+continuation. They differ in openness and maturity: tmux
 is open and nineteen years old, and Rex is a closed beta. That strengthens decision 1
-and decision 3. The comparison is in `tsk-market-position-verdict-and-strategy.md`, in the
-section on keeping the core of tsk independent. OSC 7501, the Program Status
+and decision 3. OSC 7501, the Program Status
 Protocol, is adopted as the way `tsk` reports status to any tool that reads it.

@@ -5,8 +5,7 @@ session has the `tsk` binary on `PATH`, the `tsk` plugin loaded, and the ledger
 fetched.
 
 An environment is created by a person, through the web or the Desktop app. No session or
-API call creates one. See
-[session-creation-and-environments.md](../kb/session-creation-and-environments.md#constraints).
+API call creates one.
 
 ## What a session needs
 
@@ -25,8 +24,7 @@ A cloud session does not load plugins installed on your machine, or plugins that
 repo's `.claude/settings.json` enables. A plugin installed from the command line works in a
 cloud session. The setup script installs it at user scope (step 3). Install the plugins at
 user scope only: two install records of one plugin, at user and project scope, make it
-unclear which version loads. See
-[claude-code-plugin-packaging.md](../kb/claude-code-plugin-packaging.md#where-plugins-load).
+unclear which version loads.
 
 ## 1. Create the environment
 
@@ -57,8 +55,7 @@ The script and the session hooks use these hosts:
   serve the release downloads after a redirect from `github.com`.
 - `raw.githubusercontent.com`, which serves the Homebrew formula that the script reads for the
   `tsk` checksum.
-- `pypi.org` and `files.pythonhosted.org`, which serve the `just` wheel. Whether the Trusted
-  level allows them was not checked.
+- `pypi.org` and `files.pythonhosted.org`, which serve the `just` wheel.
 
 If a host is blocked, use Custom and add it, or use Full.
 
@@ -138,13 +135,9 @@ Every download is checked against a SHA-256 before it is installed:
   each architecture. This takes under a second. Building `just` with `cargo install` takes
   about two minutes.
 
-The pinned values, from the downloads of 2026-10-25, protect against a corrupt
-download and a later change to a file, and give no protection against a bad first download.
-Work out new values when you change `DOLT_VERSION` or `JUST_VERSION`.
-
-Run on 2026-10-25 in a cloud container with `BIN` and `SETUP_DIR` pointed at a temporary
-directory, the script took about 6 seconds and printed `tsk 0.32.2`, `dolt version 2.5.0`
-and `just 1.59.0`. Only the x86_64 path was run.
+The pinned values protect against a corrupt download and a later change to a file, and give
+no protection against a bad first download. Work out new values when you change
+`DOLT_VERSION` or `JUST_VERSION`.
 
 The plugin's `SessionStart` hook also installs `dolt`. The setup script installs it too,
 so `dolt` is present before the first session.
@@ -176,7 +169,7 @@ one rebuild.
 
 The fetched script writes the run time to `/usr/local/share/tsk-setup/last-run`. Compare
 it in a session with the container's boot time to tell whether the setup ran for that
-session or was reused (see [Observed](#observed)). The stamp shows reuse only when the cache keeps the container's
+session or was reused. The stamp shows reuse only when the cache keeps the container's
 filesystem.
 
 The setup script needs no Rust toolchain and runs no `cargo install`: `tsk`, `dolt` and
@@ -205,23 +198,3 @@ two install records of one plugin make it unclear which version loads.
 | A new `tsk` release is not picked up | The setup script result is cached for the environment. | Change the script, for example a comment line, so the environment rebuilds. |
 | A file or setting that `setup-environment.sh` writes is absent, after a change to that file on `main` | Each new session, a regenerated one included, starts from a disk saved by an earlier setup run. Compare `/usr/local/share/tsk-setup/last-run` with the commit time of the change. | Session start runs the script again when it changed, so read the set-up line in the session context. A `WARNING:` line there names the failure. Run the environment's setup line by hand in the session to see the full output. |
 | The context warns that `tsk` could not be upgraded | `github.com` is blocked, or the release has no asset for the platform. | Allow `github.com`, then run `tsk self-update` in the session and read the error. |
-
-## Observed
-
-With the earlier script that built `tsk` with `cargo install` (the hooks now install the release binary with `plugin/hooks/install-tsk.sh`):
-
-- The setup script and the session both run as root, with `HOME=/root`.
-- A new session reuses the setup result. The `last-run` stamp is older than the container boot, and the script does not run at session start.
-- `/clear` keeps the same container and does not test the cache.
-
-In a session made by `/tsk:regenerate-cloud-instance`:
-
-- Regeneration starts a new machine from the environment's saved disk. The `last-run` stamp and `~/.config/tsk/config.toml` have the time of the earlier setup run. The setup script does not run for the session.
-- The saved disk contains the repo clone too. `.git/tsk-clone-id` has the time of the earlier setup run. Only `.git/HEAD` changes at session start, when the platform updates the checkout to `main`.
-- A change to `ops/cloud/setup-environment.sh` on `main` does not run in a session started from a disk saved before it. A session that started after a commit adding `~/.claude/AGENTS.md` and `~/.claude/CLAUDE.md` had neither file. The fetched script on `main` contained the step, so the URL and its cache were not the cause.
-- Running the environment's setup line by hand in the session wrote both files and exited 0. Claude Code reads `~/.claude/CLAUDE.md` when its process starts. A file written by hand loads in the next process, not the current one.
-
-## Not verified
-
-- Whether the Trusted level allows the GitHub release download hosts. The Trusted level was not tested.
-- How long the setup result is kept, and whether editing the script invalidates it.
