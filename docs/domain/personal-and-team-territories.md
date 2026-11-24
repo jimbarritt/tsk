@@ -5,7 +5,7 @@ Status: analysis, 2026-10-16, with three decisions recorded below. The rest is o
 [territory-and-nexus.md](territory-and-nexus.md). The mechanics are those in
 [ledger-layout.md](ledger-layout.md).
 
-Raised by the maintainer, 2026-10-16, ahead of a trial with a collaborator. Two requirements and one
+Two requirements and one
 question:
 
 1. tsk must operate without a nexus. Work starts in a repository, and a nexus is added
@@ -15,7 +15,7 @@ question:
    and has no access to team B's nexus.
 3. An actor also has work of their own: tasks that cut across territories, and threads
    in no territory. Where is that work recorded, and how does a nexus relate to a
-   territory? The maintainer's candidate answer: a team nexus and a personal nexus, and tsk stores
+   territory? Candidate answer: a team nexus and a personal nexus, and tsk stores
    the list of nexuses.
 
 ## What the model contains today
@@ -44,8 +44,7 @@ The scenario has two boundaries that the current model treats as one.
 | Nexus | A group of actors | The index: which repos, which territories, and any ledger stored in the nexus | Git hosting permissions on the nexus repo |
 
 A shared repo with an in-repo ledger sits inside both teams' repo boundary. Each team's
-nexus indexes it. Neither team reads the other's nexus. That is the shape the maintainer describes,
-and the current model allows it, with one exception: a repo whose ledger is in a
+nexus indexes it. Neither team reads the other's nexus. The current model allows this shape, with one exception: a repo whose ledger is in a
 nexus is readable only by that nexus's members. For a repo two teams share, the ledger
 belongs in the repo. A ledger in a nexus is for the case `ledger-layout.md` names:
 a repo the operator cannot push a branch to.
@@ -70,7 +69,7 @@ the earlier fusion of territory and nexus is still visible.
 
 ## Where an actor's own work lives
 
-The maintainer's own work has two parts, and each needs a home:
+An actor's own work has two parts, and each needs a home:
 
 | Work | Home today | Gap |
 |---|---|---|
@@ -87,12 +86,12 @@ and no `url`. The in-repo form needs no new rule.
 | Option | What it is | Finding |
 |---|---|---|
 | A. One nexus with a personal territory | The team nexus gains a territory per actor | The personal territory is visible to the whole team. The external project is still in a nexus the actor is not a member of. Fails requirement 2 |
-| B. Personal nexus as local config only | A list of territories and repos in `config.toml` | A cloud session clones repos and reads nothing from the laptop. The list is not shared. There is no ledger, so no Dolt. The maintainer ruled it out |
+| B. Personal nexus as local config only | A list of territories and repos in `config.toml` | A cloud session clones repos and reads nothing from the laptop. The list is not shared. There is no ledger, so no Dolt. Ruled out |
 | C. A list of nexuses in the user config | `config.toml` has several URLs: personal, team A, team B | Covers every nexus. The list is on one machine, so a cloud session needs the same list in its environment, by hand |
 | D. One attached nexus, the personal one, with links | The personal `nexus.json` links to the team nexuses the actor belongs to. It indexes the external repo directly, with no link to team B's nexus | The same coverage as C. The list is in git, so every clone and every cloud session of the actor's reads it. It is the mechanism `territory-and-nexus.md` already names, and it is not built |
 
 C and D contain the same information. D stores it where cloud sessions read it, which is the
-reason the maintainer gave for ruling out B. D also keeps one rule in the binary: attach one nexus,
+reason B is ruled out. D also keeps one rule in the binary: attach one nexus,
 follow links. Under D, "a team nexus and a personal nexus" is the same object type twice,
 with different membership.
 
@@ -117,16 +116,6 @@ both cases.
 
 ## Decision 2026-10-16: personal and team nexuses are decoupled
 
-The maintainer, 2026-10-16, on the first open decision:
-
-> I think it needs to be decoupled between personal and team. Not a forced thing otherwise
-> everyone needs a personal nexus repo to even participate. It's an optional extra you can
-> do if you want to use tsk for things outside of a specific work repo/ territory
->
-> Maybe if you do create a personal nexus it can have links to others so perhaps that's a
-> kind of general graph feature of the nexus. Something like related nexus list - but it's
-> the local config that decides which to show in say mission control.
-
 The shape that follows combines options C and D:
 
 | Where | What it contains |
@@ -144,20 +133,6 @@ Not built: the related-nexus list, a config list with more than one URL, and a s
 filter. `tsk nexus add` replaces the one URL today.
 
 ## Decision 2026-10-16: territory is an overlay, and a nexus repo has a ledger
-
-The maintainer, 2026-10-16, working an example with a repo shared by team A and team B:
-
-> I think the problem is that territory is a kind of nexus local concept that groups
-> repos. So the same repo can be in multiple trrritotires depending on your perspective.
->
-> One additional factor - what if a mission has no repo? Or is cross cutting multiple
-> repos?
-
-and, on the answer:
-
-> Yes, record it in both. And I think the thing about territories is correct, it's an
-> overlay over the missions so territories know their missions but not the other way
-> round
 
 Two decisions:
 
@@ -196,7 +171,7 @@ template and in its worked example) match these decisions.
 ## Open
 
 - Whether a territory lists repos, as `nexus.json` does today, or missions directly, or
-  both. The maintainer's statement is that a territory lists its missions.
+  both. The stated position is that a territory lists its missions.
 - A thread in the personal ledger that works a task in another repo's ledger. No
   cross-ledger reference exists.
 - Isolation across a link, which the model gives to the territory, has no mechanics.
