@@ -6,7 +6,7 @@ Date: 2026-10-21
 
 Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The server belongs to the ledger home, so two clones of one repo share it.
 
-Accepted. Decided on 2026-10-21 after the spike in
+Accepted. Decided by the maintainer on 2026-10-21 after the spike in
 [2026-10-21-local-dolt-server-spike.md](../arch/2026-10-21-local-dolt-server-spike.md).
 Built in 0.23.0 with the switch off by default. On by default from 0.29.0 (see the last amendment). The measurements are in
 [2026-10-21-local-dolt-server-results.md](../arch/2026-10-21-local-dolt-server-results.md).
@@ -24,7 +24,8 @@ to 1.9 s, of which about 0.3 s is `dolt` starts. The network remains the larger 
 publish, and this change does not touch it.
 
 A Dolt server on the same machine serves a query in under a millisecond, and Dolt can run fetch,
-push and merge as SQL procedures. A remote server was ruled out and a long-lived local process was accepted.
+push and merge as SQL procedures. The maintainer ruled out a remote server and accepted a long-lived
+local process.
 
 ## Decision
 
@@ -49,7 +50,7 @@ push and merge as SQL procedures. A remote server was ruled out and a long-lived
    who can connect to the loopback port can open the store. The socket inherits the permissions
    of the store directory. A shared machine is not the target of `tsk`, and the port exists
    only while the server runs.
-4. **An own MySQL client, with no new crate.** `cli/src/ledger/store/mysql.rs` is about 470
+4. **A MySQL client in `tsk`, with no new crate.** `cli/src/ledger/store/mysql.rs` is about 470
    lines: the handshake of the empty `root` password, `COM_QUERY`, text result sets, and
    multi statements. It turns each value into the JSON that `dolt sql -r json` prints
    (numbers for integers and floats, strings for decimals and everything else, no key for
@@ -57,7 +58,7 @@ push and merge as SQL procedures. A remote server was ruled out and a long-lived
    was tried first. With default features off it does not build (`flate2` needs a backend),
    and with its defaults the lock file gains 119 crates, among them the ICU tables of
    `url` and `regex`, for a client that needs one Unix socket and no TLS. The cost of the
-   own client is code to keep; its tests run against a Dolt server.
+   client is code to keep; its tests run against a Dolt server.
 5. **What the server runs.** Every SQL batch: `rows`, `rows_each`,
    `rows_each_after` and the write transactions of `exec`, on one connection that the
    process keeps. The Dolt commit is `call dolt_commit` inside the batch, as before. The
@@ -111,7 +112,7 @@ push and merge as SQL procedures. A remote server was ruled out and a long-lived
     that file hands its work to the server through the loopback port, and the answer to
     `dolt sql -r json` then has every number as a string (`"c":"1"`, where the command
     prints `"c":1` when it opens the store itself). tsk 0.22.0 reads counts and sequence
-    numbers with `as_i64`, so against such a server it reads task numbers as 0, says
+    numbers with `as_i64`, so against such a server it reads task numbers as 0, prints
     `Origin  not published yet` for a ledger that is published, and writes duplicate
     rows. That was measured with a 0.22.0 binary before this decision. Without the file, `dolt`
     opens the store read only, because the server holds it for writing: reads return typed
@@ -127,11 +128,10 @@ push and merge as SQL procedures. A remote server was ruled out and a long-lived
 
 ### Amendment, 0.25.0: the default idle time is 1800 s
 
-The default idle stop was raised from 120 s to 1800 s (30 minutes) on 2026-10-22. A
+The maintainer raised the default idle stop from 120 s to 1800 s (30 minutes) on 2026-10-22. A
 working session should never see a restart of the server between two turns. A server that
 nobody uses still ends after 30 minutes. `TSK_DOLT_SERVER_IDLE_SECS` overrides the default,
-and the test fixtures set about 3 s so that servers do not pile up. The choice is to be
-revisited (an M-EXAMPLE-AA task). Nothing else about the idle mechanism changed.
+and the test fixtures set about 3 s so that servers do not pile up. Nothing else about the idle mechanism changed.
 
 ## Consequences
 
@@ -169,7 +169,7 @@ revisited (an M-EXAMPLE-AA task). Nothing else about the idle mechanism changed.
 
 ### Amendment, 0.29.0: the server is on by default
 
-Date: 2026-10-24. The field test on a Mac (lab note entries 10 and 11 of M-EXAMPLE-AA) and the
+Date: 2026-10-24. The field test on a Mac (lab note entries 10 and 11) and the
 container measurements support the flip that the Consequences section left open. On the
 Mac, `tsk mission list` takes 0.95 s with the server off because each command starts a
 `dolt sql` process, and `ledger status --local` falls from 1.94 s to 0.89 s with the

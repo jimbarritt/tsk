@@ -1,4 +1,4 @@
-//! Concurrent writers against one ledger (M-EXAMPLE-AA T-07). The ledger is in a local bare
+//! Concurrent writers against one ledger. The ledger is in a local bare
 //! nexus. Two clones of one repo each hold a ledger store, and many `tsk` processes write
 //! and push at the same time, in one clone and in both. Every write that exits 0 must be in
 //! both clones afterwards, with its own task number, and no write may fail on a Dolt

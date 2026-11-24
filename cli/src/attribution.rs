@@ -1380,7 +1380,7 @@ impl RobotIdentity {
 /// `Ok(None)` for the `default` identity, and outside a repository: commits are as before.
 /// With `robot`, the identity is built from the settings, the key files that the session start
 /// wrote and the robot name that the registration recorded. `Err` while the session has no
-/// robot actor or no signing set-up: a commit stops (M-EXAMPLE-AA, T-19). Resolved once per
+/// robot actor or no signing set-up: a commit stops. Resolved once per
 /// process.
 pub fn ledger_identity() -> Result<Option<RobotIdentity>, String> {
     if LOOKING_UP_ROBOT.load(std::sync::atomic::Ordering::SeqCst) {
@@ -2306,13 +2306,10 @@ mod tests {
 
     #[test]
     fn a_section_is_read_from_the_attribution_table() {
-        let text = "[attribution]\nidentity = \"robot\"\nemail = \"robots@example.com\"\n";
+        let text = "[attribution]\nidentity = \"robot\"\nemail = \"robots@example.test\"\n";
         assert_eq!(
             parse_section(text, file()),
-            Ok(section(
-                Some(Identity::Robot),
-                Some("robots@example.com")
-            ))
+            Ok(section(Some(Identity::Robot), Some("robots@example.test")))
         );
         assert_eq!(parse_section("", file()), Ok(Section::default()));
         assert_eq!(
@@ -2337,7 +2334,7 @@ mod tests {
         let out = with_section(
             text,
             Some(Identity::Robot),
-            Some("robots@example.com"),
+            Some("robots@example.test"),
             None,
             None,
             None,
@@ -2349,7 +2346,7 @@ mod tests {
         let read = parse_section(&out, file()).unwrap();
         assert_eq!(
             read,
-            section(Some(Identity::Robot), Some("robots@example.com"))
+            section(Some(Identity::Robot), Some("robots@example.test"))
         );
     }
 
@@ -2555,10 +2552,10 @@ mod tests {
 
     #[test]
     fn the_session_trailers_of_the_harness_are_stripped_and_other_trailers_kept() {
-        let message = "Subject\n\nBody.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by: claude <x@y>\nClaude-Session: https://claude.ai/code/session_1\nAgent-Session: urn:tsk:session:claude-cloud:cse_old\nCo-Authored-By: Jim Barritt <alex@example.com>\n";
+        let message = "Subject\n\nBody.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by: claude <x@y>\nClaude-Session: https://claude.ai/code/session_1\nAgent-Session: urn:tsk:session:claude-cloud:cse_old\nCo-Authored-By: Alex Barritt <alex@example.com>\n";
         assert_eq!(
             strip_session_trailers(message),
-            "Subject\n\nBody.\n\nCo-Authored-By: Jim Barritt <alex@example.com>\n"
+            "Subject\n\nBody.\n\nCo-Authored-By: Alex Barritt <alex@example.com>\n"
         );
     }
 

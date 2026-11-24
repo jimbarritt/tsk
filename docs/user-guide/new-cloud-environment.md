@@ -237,6 +237,5 @@ On 2026-11-08, in a session made by `/tsk:regenerate-cloud-instance`:
 
 ## Not verified
 
-- Whether the Trusted level allows the GitHub release download hosts. The run on
-  2026-10-13 was in a session with a wider network policy.
+- Whether the Trusted level allows the GitHub release download hosts. The Trusted level was not tested.
 - How long the setup result is kept, and whether editing the script invalidates it.

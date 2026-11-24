@@ -14,7 +14,7 @@ step lists.
 
 ## Context
 
-A field test on a machine with a local nexus showed that tsk writes ledger data into the code repo:
+Before 0.70.0, tsk wrote ledger data into the code repo:
 
 - The documents directory (`docs`) and the file remote directory (`ledger-remote`) were
   detached linked worktrees of the code repo's clone. `git worktree list` in the code repo
@@ -25,8 +25,8 @@ A field test on a machine with a local nexus showed that tsk writes ledger data 
   Two clones, or a clone and a linked code worktree, on one machine had two stores that
   a push had to merge.
 
-It was decided to place both worktrees on a bare clone that tsk owns, to keep one copy of a
-ledger per repo on a machine, and to make the upgrade automatic.
+The decision places both worktrees on a bare clone that tsk owns, keeps one copy of a
+ledger per repo on a machine, and makes the upgrade automatic.
 
 ## Decision
 
@@ -45,7 +45,7 @@ ledger per repo on a machine, and to make the upgrade automatic.
 The code repo keeps `.git/tsk-clone-id`, `.git/tsk-repo-id` and the new
 `.git/tsk-ledger-home`, the name of its home. It has no ledger worktree, no ledger ref
 and no new ledger git data. Git data that an older tsk fetched stays in its object database
-until git's own garbage collection drops them (two weeks after they are unreachable). tsk
+until git's garbage collection drops them (two weeks after they are unreachable). tsk
 does not run `gc` or `prune` in a repo it does not own.
 
 ### 2. Naming a home
@@ -63,8 +63,8 @@ binding instance, `harnesses/<clone-id>`).
 
 When the ledger of a clone resolves to a key other than the home the clone used, the home
 that the clone used is inspected. Unpushed Dolt commits, uncommitted rows, uncommitted
-documents or documents commits not pushed stop the command and name the way out
-(`tsk nexus move-ledger`, or `tsk ledger discard`). A store with no rows and only its creation
+documents or unpushed documents commits stop the command and name the commands
+that resolve it (`tsk nexus move-ledger`, or `tsk ledger discard`). A store with no rows and only its creation
 commits, and a pushed home, are left as they are with a note.
 
 ### 3. One writer, one server, one working set per home
@@ -72,7 +72,7 @@ commits, and a pushed home, are left as they are with a note.
 `push.lock` and the Dolt server of ADR 0018 belong to the home. Two clones of one repo
 serialise their writers, and one server serves both. The Dolt working set is shared:
 an uncommitted change in one clone is visible in the other, and `tsk ledger discard` in
-either drops it. This is what one copy of the ledger means.
+either drops it.
 
 The per-clone files that git configuration names by absolute path stay in
 `<state>/repos/<clone-id>/`: `harness-names`, `robot-signing-key`, `robot-allowed-signers` and
@@ -89,16 +89,16 @@ The per-clone files that git configuration names by absolute path stay in
 | old documents | `refs/tsk/ledgers/<id>-docs` | `refs/heads/ledgers/<id>-docs` |
 | backup, while a migration runs | `refs/tsk/ledgers-backup/<id>/{ledger,docs}` | `refs/heads/ledgers-backup/<id>/{ledger,docs}` |
 
-The `-docs` suffix was the way around git's rule that a ref and a folder of one name cannot
-exist together. With both refs under `ledgers/<id>/` the rule no longer bites, and the
-documents ref is named for its content. The refs of a ledger in its repo
+The `-docs` suffix avoided git's rule that a ref and a folder of one name cannot
+exist together. With both refs under `ledgers/<id>/` the rule no longer applies, and the
+documents ref is named `docs`. The refs of a ledger in its repo
 (`tsk/ledger`, `tsk/docs`) do not change.
 
 ### 5. No tombstone ref
 
 A ref at the old data name would stop an older tsk from creating a new ledger. Git cannot contain
 `ledgers/<id>` and `ledgers/<id>/ledger` together: a push of the second while the first
-exists fails with `cannot lock ref`. The old ref has to go. Tested on real bare
+exists fails with `cannot lock ref`. The old ref has to be deleted. Tested on real bare
 repos in both prefixes (git 2.43.0):
 
 - One `git push --force-with-lease=<old>:<tip> <remote> :<old> <tip>:<new>` succeeds. The
@@ -120,8 +120,8 @@ repos in both prefixes (git 2.43.0):
   stops with the error. The new tsk reads only the text before the first newline.
 - The number 16 is the generation of the ref layout of the entry. It is not a Dolt
   manifest version. The manifest stays at layout 15, `DOLT_SUPPORTED_VERSIONS` is
-  unchanged, and the Dolt data has no change. A manifest bump would also have forced every
-  older tsk that uses a ledger in its repo to update, and it would not have protected a
+  unchanged, and the Dolt data has no change. A manifest bump would also force every
+  older tsk that uses a ledger in its repo to update, and would not protect a
   nexus ledger, because an older tsk never reads the new refs.
 - The server rule is a second protection. With `ledgers/<id>/ledger` present, no client can create
   `ledgers/<id>`. An older tsk that bypasses the marker (`TSK_LEDGER_REFS` in its
@@ -182,7 +182,7 @@ The first ledger command of the new tsk (`DoltStore::open`) finds a store of 0.6
 9. Write the marker, the journal end and `.git/tsk-ledger-home`.
 
 Nothing is deleted before its copy is verified, and the old directories are renamed, never
-removed. Each step probes its own state, so a run that stopped is finished by the next one
+removed. Each step probes its state, so a run that stopped is finished by the next one
 (`TSK_TEST_MIGRATE_STOP_AFTER=<step>` exits after a step, for the tests). Three locks, always in
 one order, make two processes safe: `<state>/migrate.lock`, the push lock of the old store,
 the push lock of the home.

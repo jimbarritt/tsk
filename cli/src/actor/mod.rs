@@ -922,7 +922,7 @@ mod display_tests {
             name: name.to_string(),
             kind: "robot",
             registered_at: String::new(),
-            uid: Some("9209a799-5d0d-b998-e7c6-c4ce029f41a2".to_string()),
+            uid: Some("00000000-0000-0000-0000-000000000001".to_string()),
             urn: None,
             names: Vec::new(),
             instances: keys
@@ -940,26 +940,26 @@ mod display_tests {
 
     #[test]
     fn a_key_keeps_its_last_eight_characters_unless_it_is_a_short_worktree_key() {
-        assert_eq!(short_key("cse_01AAAAAAAAAAAAAAAAAAAAAAA1"), "iZGrJ48L");
+        assert_eq!(short_key("cse_01AAAAAAAAAAAAAAAAAAAAA1"), "AAAAAAA1");
         assert_eq!(short_key("cse_abc"), "abc");
-        assert_eq!(short_key("tsk-180ae86e/main"), "tsk-180ae86e/main");
+        assert_eq!(short_key("tsk-1234abcd/main"), "tsk-1234abcd/main");
         assert_eq!(short_key(&"x".repeat(30)), "xxxxxxxx");
     }
 
     #[test]
     fn the_aligned_list_has_a_header_and_short_values() {
         let actors = [
-            robot("Free One", "free", &[], &["cse_01AAAAAAAAAAAAAAAAAAAAAAA1"]),
+            robot("Free One", "free", &[], &["cse_01FFFFFFFFFFFFFFFFFFFFF1"]),
             robot(
                 "Credit Where It's Due",
-                "busy (holds aaaaaaaa M-EXAMPLE-AA)",
-                &["M-EXAMPLE-AA", "M-EXAMPLE-AA", "M-EXAMPLE-AA", "M-EXAMPLE-AA", "M-EXAMPLE-FL"],
+                "busy (holds aaaaaaaa M-EXAMPLE-EA)",
+                &["M-EXAMPLE-EA", "M-EXAMPLE-FG", "M-XXX-EXAMPLE-FD", "M-EXAMPLE-CJ", "M-EXAMPLE-FL"],
                 &[
-                    "cse_01AAAAAAAAAAAAAAAAAAAAAAA1",
-                    "cse_01AAAAAAAAAAAAAAAAAAAAAAA1",
-                    "cse_01AAAAAAAAAAAAAAAAAAAAAAA1",
-                    "cse_01AAAAAAAAAAAAAAAAAAAAAAA1",
-                    "tsk-180ae86e/main",
+                    "cse_01AAAAAAAAAAAAAAAAAAAAA1",
+                    "cse_01BBBBBBBBBBBBBBBBBBBBB1",
+                    "cse_01CCCCCCCCCCCCCCCCCCCCC1",
+                    "cse_01DDDDDDDDDDDDDDDDDDDDD1",
+                    "tsk-1234abcd/main",
                 ],
             ),
         ];
@@ -968,9 +968,9 @@ mod display_tests {
         assert_eq!(
             table,
             vec![
-                "NAME                   KIND   STATE                        MISSIONS                       UID       SESSIONS",
-                "Free One               robot  free                         -                              9209a799  VRRVLazY",
-                "Credit Where It's Due  robot  busy (holds aaaaaaaa M-EXAMPLE-AA)  M-EXAMPLE-AA M-EXAMPLE-AA M-EXAMPLE-AA +2  9209a799  +2 eQHiiXy8 xQ7FyJq2 tsk-180ae86e/main",
+                "NAME                   KIND   STATE                               MISSIONS                                       UID       SESSIONS",
+                "Free One               robot  free                                -                                              00000000  FFFFFFF1",
+                "Credit Where It's Due  robot  busy (holds aaaaaaaa M-EXAMPLE-EA)  M-EXAMPLE-EA M-EXAMPLE-FG M-XXX-EXAMPLE-FD +2  00000000  +2 CCCCCCC1 DDDDDDD1 tsk-1234abcd/main",
             ]
         );
         assert!(display_lines(&[]).is_empty());

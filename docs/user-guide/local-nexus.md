@@ -217,7 +217,7 @@ backup copy only where you would keep the ledgers themselves.
 - To copy it by hand, copy the whole folder to an encrypted disk:
 
   ```bash
-  cp -R ~/.local/share/tsk/nexus.git /Volumes/<encrypted disk>/example-nexus.git
+  cp -R ~/.local/share/tsk/nexus.git /Volumes/<encrypted disk>/nexus-backup.git
   ```
 
 To move the ledgers to a nexus on a server later, push the folder's branches to the new

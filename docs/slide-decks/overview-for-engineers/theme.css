@@ -1,7 +1,6 @@
 /* @theme tsk-overview */
 /* Marp theme for the tsk engineering overview deck.
-   Visual language follows jimbarritt/ag-seminar's theme.css: same palette,
-   typography and slide conventions, retitled for this deck. */
+   Visual language follows an earlier deck's theme. */
 
 @import 'default';
 
@@ -62,9 +61,7 @@ th { font-weight: 600; background: var(--code-bg); }
 img { background: transparent; }
 
 /* Keep images clear of the footer / page number.
-   Fixed px against Marp's 720px canvas, for the same reason ag-seminar's
-   theme uses px here: vh grows with the browser viewport and % doesn't
-   resolve reliably in Marp's foreignObject wrapping. */
+   Fixed px against Marp's 720px canvas: vh grows with the browser viewport */
 section img {
   display: block;
   margin: 0.3em auto;

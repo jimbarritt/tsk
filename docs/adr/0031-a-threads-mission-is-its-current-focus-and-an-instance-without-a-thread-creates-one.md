@@ -4,8 +4,7 @@ Date: 2026-10-31
 
 ## Status
 
-Accepted. Decided on 2026-10-31 (mission M-EXAMPLE-AA, decisions of that date and
-tasks T-47 to T-50). ADR 0024 (a thread is the unit of continuation) and ADR 0030 (an actor
+Accepted. Decided by the maintainer on 2026-10-31 (decisions of that date). ADR 0024 (a thread is the unit of continuation) and ADR 0030 (an actor
 belongs to a session, and a harness instance is the continuity key) remain in force. This
 ADR states what a change of mission does to a thread, and when a thread is created.
 
@@ -16,11 +15,9 @@ new one. ADR 0024 allows a thread to cross missions: one line of work that cross
 keeps one continuation history. The skills did not follow it. `start-thread` ran on any
 request that named a mission, and `switch-thread` offered to stop the thread left behind.
 
-The ledger shows threads that cross missions. One thread ran M-EXAMPLE-AA and then M-EXAMPLE-AA. This
-session's thread is bound to M-EXAMPLE-AA, and its work covered M-EXAMPLE-AA,
-M-EXAMPLE-AA, M-EXAMPLE-AA and M-EXAMPLE-AA.
+The ledger shows threads that cross missions. One thread ran one mission and then another. A thread bound to one mission can cover the work of several others.
 
-On 2026-10-31: in a supervised session the thread is the human's attention with one
+The maintainer, 2026-10-31: in a supervised session the thread is the human's attention with one
 robot. A robot that runs on a schedule is different. Its thread and its mission are the
 same line of work.
 
@@ -58,4 +55,4 @@ same line of work.
 - The skills change: `switch-mission` is new, and `start-thread`, `switch-thread` and
   `resume-thread` follow this ADR.
 - Not built: the session start hook creates a thread, with no prompt, for an instance that
-  has no bound thread and no thread to join (M-EXAMPLE-AA T-48).
+  has no bound thread and no thread to join.

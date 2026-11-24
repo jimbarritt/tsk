@@ -26,7 +26,7 @@ pub enum ThreadCommands {
     )]
     Start {
         #[arg(
-            help = "Mission ID, for example M-EXAMPLE-AA; omit it to start a thread with no mission"
+            help = "Mission ID, for example M-XXX-EXAMPLE-DE; omit it to start a thread with no mission"
         )]
         mission_id: Option<String>,
         #[arg(
@@ -185,7 +185,7 @@ pub enum SetCommands {
     )]
     Mission {
         #[arg(
-            help = "Mission ID, for example M-EXAMPLE-AA; with --none, the thread ID instead",
+            help = "Mission ID, for example M-XXX-EXAMPLE-DE; with --none, the thread ID instead",
             required_unless_present = "none"
         )]
         mission_id: Option<String>,

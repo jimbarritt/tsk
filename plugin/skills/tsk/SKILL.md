@@ -341,7 +341,7 @@ tsk mission objective add <id> <outcome>      # prints n; also done, undone, rem
 tsk mission link <id> <path> --role <intelligence|report|design>   # and unlink
 tsk mission prefix [<PREFIX>]                 # print or set the ledger's mission prefix, 3 or 4 capitals
 tsk mission mv <old-id> <new-id> [--dry-run] [--rewrite]  # rename: only the ID changes; linked documents named for it are renamed; --rewrite also replaces the old ID in record text
-tsk mission reparent <id> <parent> [--dry-run] [--rewrite]  # move under another parent; a numbered part takes the next free number there (M-EXAMPLE-AA -> M-EXAMPLE-AA); records, threads and blocks follow; ID mentions in text are listed, not changed, unless --rewrite
+tsk mission reparent <id> <parent> [--dry-run] [--rewrite]  # move under another parent; a numbered part takes the next free number there (M-EXAMPLE-AA-03 -> M-EXAMPLE-EM-01); records, threads and blocks follow; ID mentions in text are listed, not changed, unless --rewrite
 tsk mission show <id>                       # one mission as plain text for a person: the data of list <id> --json, no new field
 tsk mission summary [--json] [--porcelain]  # counts of missions by status and, per mission, of its tasks by status; own status only, no roll-up to a parent; use it instead of counting by hand
 tsk doctor                                  # check the environment (tsk on PATH, dolt, jq, git, origin, ledger refs, plugin, Dolt server); prints the fix for each fault; exit 1 when any fails
@@ -351,8 +351,8 @@ tsk mission list [<id>] [--json] [--porcelain]
 
 A ledger can have a mission prefix, such as `TSK` (ADR 0027). With one, `create` and `mv`
 add it to an ID that lacks it (`M-EXAMPLE-AA` becomes `M-XXX-EXAMPLE-AA`) and print the ID that results.
-A number at the end of an ID marks a part of a mission and nothing else: `M-EXAMPLE-AA` is
-a part of `M-EXAMPLE-AA`, which has to exist, and it becomes the parent. A separate mission of
+A number at the end of an ID marks a part of a mission and nothing else: `M-XXX-EXAMPLE-AA-01` is
+a part of `M-XXX-EXAMPLE-AA`, which has to exist, and it becomes the parent. A separate mission of
 the same kind gets a name, not a number. A ledger with no prefix has none of these rules and
 prints a note on how to set one. If `mission prefix` prints that the ledger has none, choose 3
 or 4 capital letters for the repo from its name, tell the person, and set it. A mission has an
@@ -531,7 +531,7 @@ skipping them.
 ### Thread skills
 
 The plugin provides `/tsk:start-thread`, `/tsk:pause-thread`, `/tsk:resume-thread`,
-`/tsk:detach-thread`, `/tsk:stop-thread`, `/tsk:switch-thread` and `/tsk:switch-mission`. Each runs the
+`/tsk:detach-thread`, `/tsk:stop-thread`, `/tsk:switch-thread` and `/tsk:switch-mission`, which run the
 matching `tsk thread` commands.
 
 `/tsk:switch-mission` changes the focus (the mission) of the thread this session is bound to and

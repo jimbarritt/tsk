@@ -1162,14 +1162,14 @@ fn a_cloud_session_pause_writes_the_session_urn_as_written_by() {
 fn resume_list_and_pause_keep_entries_as_stored() {
     let fx = Fixture::new();
     let stored = "{\"mission_link\":\"missions/operational/M-EXAMPLE-FA-01-example.md\",\"task_id\":\"T-03\",\"whats_next\":\"stored entry\",\"git\":{\"ledger\":{\"commit\":\"1111111111111111111111111111111111111111\"},\"code\":{\"ref\":\"refs/heads/main\",\"commit\":\"2222222222222222222222222222222222222222\"}},\"timestamp\":\"2026-09-20T09:00:00Z\",\"written_by\":\"urn:tsk:worktree:.git\"}";
-    fx.seed_thread("aaaaaaaa", &format!("{}\n", stored));
+    fx.seed_thread("4abc0xyz", &format!("{}\n", stored));
 
-    let output = fx.tsk(&["thread", "resume", "aaaaaaaa"]);
+    let output = fx.tsk(&["thread", "resume", "4abc0xyz"]);
     assert_success(&output);
     assert_eq!(
         stdout(&output),
         format!(
-            "{{\"thread_id\":\"aaaaaaaa\",\"latest\":{},\"warning\":\"\",\"mission\":null,\"task\":null,\"session_title\":null,\"version_note\":null}}\n",
+            "{{\"thread_id\":\"4abc0xyz\",\"latest\":{},\"warning\":\"\",\"mission\":null,\"task\":null,\"session_title\":null,\"version_note\":null}}\n",
             stored
         )
     );
@@ -1177,12 +1177,12 @@ fn resume_list_and_pause_keep_entries_as_stored() {
     let list = fx.tsk(&["thread", "list"]);
     assert_success(&list);
     let row = json(stdout(&list).lines().next().unwrap());
-    assert_eq!(row["id"], "aaaaaaaa");
+    assert_eq!(row["id"], "4abc0xyz");
     assert_eq!(row["latest_whats_next"], "stored entry");
     assert_eq!(row["latest_timestamp"], "2026-09-20T09:00:00Z");
 
-    assert_success(&fx.tsk(&["thread", "pause", "aaaaaaaa", BRIEFING, "T-04", "new entry"]));
-    let lines = fx.origin_entries("aaaaaaaa");
+    assert_success(&fx.tsk(&["thread", "pause", "4abc0xyz", BRIEFING, "T-04", "new entry"]));
+    let lines = fx.origin_entries("4abc0xyz");
     assert_eq!(lines[0], stored);
     assert!(lines[1].contains("\"git\":{\"ledger\":{\"commit\":"));
 }

@@ -25,7 +25,7 @@ pub enum MissionCommands {
     )]
     Create {
         #[arg(
-            help = "Mission ID, for example M-EXAMPLE-AA. With a mission prefix (tsk mission prefix) it is added when missing, and a number at the end marks a part of a mission"
+            help = "Mission ID, for example M-XXX-EXAMPLE-DE. With a mission prefix (tsk mission prefix) it is added when missing, and a number at the end marks a part of a mission"
         )]
         id: String,
         #[arg(allow_hyphen_values = true, help = "One-line name")]
@@ -104,7 +104,7 @@ pub enum MissionCommands {
         rewrite: bool,
     },
     #[command(
-        about = "Move a mission under another parent, and everything follows: records, tasks, decisions, questions, threads, blocks, linked documents and the parent field. A numbered part takes the next free number under the new parent (M-EXAMPLE-AA under M-EXAMPLE-AA becomes M-EXAMPLE-AA) and is renamed as mission mv does; any other mission keeps its ID. Task IDs, and the uid and URN of the mission and its records, stay. Refused for an unknown parent, a cycle (the parent is the mission or a part of it) and a numbered mission that has parts. Prints one line per change, then one line for each record whose text names the old ID; those references are listed, not changed, unless --rewrite is given. A local write"
+        about = "Move a mission under another parent, and everything follows: records, tasks, decisions, questions, threads, blocks, linked documents and the parent field. A numbered part takes the next free number under the new parent (M-XXX-EXAMPLE-CH-03 under M-XXX-EXAMPLE-CN becomes M-XXX-EXAMPLE-CN-01) and is renamed as mission mv does; any other mission keeps its ID. Task IDs, and the uid and URN of the mission and its records, stay. Refused for an unknown parent, a cycle (the parent is the mission or a part of it) and a numbered mission that has parts. Prints one line per change, then one line for each record whose text names the old ID; those references are listed, not changed, unless --rewrite is given. A local write"
     )]
     Reparent {
         #[arg(help = "The mission to move")]

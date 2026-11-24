@@ -21,7 +21,7 @@ tell me.
    tsk thread title
    ```
 
-   - `tsk thread binding` prints the thread ID, for example `cloud:aaaaaaaa`. With no
+   - `tsk thread binding` prints the thread ID, for example `cloud:<thread-id>`. With no
      binding, tell me and stop.
    - `tsk actor name` prints the robot name. With `no actor registered`, the name may
      still be in the session title: a robot can be named in the title and not be
@@ -58,7 +58,7 @@ tell me.
      environment with that name. Set `environment_id` to it. With no match, or more than
      one, tell me the names that exist and stop: create no session.
 
-   Never write an environment name into a file of a repository. The name comes from me, in
+   Never write an environment name into a file of a repository. I give the name in
    the conversation, each time.
 
    Set:
@@ -92,8 +92,8 @@ tell me.
 
 4. **Mark this session for archive.** Call `set_session_title` of the `claude-code-remote`
    MCP server with this session's ID and the title `to archive- <title>`, where `<title>`
-   is the title from step 1. Do not archive the session. I archive it when the new session
-   has resumed the thread.
+   is the title from step 1. Do not archive the session. I archive it after the new session
+   resumes the thread.
 
 5. **Tell me** the new session's ID, the thread ID, the robot name (or that there was
    none, or that it came from the session title and was not registered in this session)
@@ -105,7 +105,7 @@ tell me.
 
 - An environment is tied to one nexus. A named environment must have `--nexus` in its
   setup script. The new session then attaches the nexus with `add_repo` on its first
-  turn, as `tsk ledger status` says.
+  turn, as `tsk ledger status` prints.
 - The new session runs the `SessionStart` hook, which installs the latest plugin and `tsk`.
   This is the reason to regenerate.
 - The robot name is the actor name. A second `tsk actor register` of an existing name joins

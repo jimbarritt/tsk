@@ -1,6 +1,6 @@
 # Check prose with Software English
 
-This step is optional. `tsk` does not depend on `swe` or Software English. The `tsk` binary and plugin do not install the check and do not enforce it. The cloud environment script `ops/cloud/setup-environment.sh` installs it for now (M-EXAMPLE-AA T-45). Every step on this page changes your own machine, and none changes `tsk` or its ledger.
+This step is optional. `tsk` does not depend on `swe` or Software English. The `tsk` binary and plugin do not install the check and do not enforce it. The cloud environment script `ops/cloud/setup-environment.sh` installs it for now. Every step on this page changes your own machine, and none changes `tsk` or its ledger.
 
 The `swe` plugin for Claude Code checks prose against [Software English](https://github.com/jimbarritt/software-english/blob/main/spec/SPEC.md). A git `pre-commit` check blocks a commit of markdown that has no clean check on record. This guide installs the plugin and the check, in one repo or in every repo you own.
 

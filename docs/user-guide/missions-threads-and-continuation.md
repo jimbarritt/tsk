@@ -23,7 +23,7 @@ see the Artefact and Ledger entries in `docs/domain/ubiquitous-language.md`.
 | | What it contains | Where |
 |---|---|---|
 | **The artefacts** | What a mission builds: source, `docs/`, `ops/`, `.claude/` | `main`, in the ordinary checkout |
-| **The ledger** | Mission records (tasks, decisions, questions), documents, threads, continuation state entries | A Dolt database (the ledger store), synced over the ledger ref (`refs/tsk/ledger`, or the branch `tsk/ledger`) |
+| **The ledger** | Mission records (tasks, decisions, questions), documents, threads, continuation state entries | A Dolt database (the ledger store). It syncs over the ledger ref (`refs/tsk/ledger`, or the branch `tsk/ledger`) |
 
 They live in the same GitHub repository, `jimbarritt/tsk`, as `main` and as the ledger
 ref. This repo keeps the ledger on branches, because it is used from Claude Code cloud
@@ -93,17 +93,17 @@ The `tsk` binary provides these. Use them rather than running git against
 | `tsk ledger doc put <path> [<file>]` | Writes a document from a file or stdin | Local store only |
 | `tsk ledger doc rm <path>` | Removes a document | Local store only |
 | `tsk ledger doc mv <from> <to>` | Renames a document and the mission links to it; one line per change | Local store only (0.30.0) |
-| `tsk mission prefix [<PREFIX>]` | Prints the mission prefix of the ledger, or sets it: 3 or 4 capital letters that `create` and `mv` add to an ID; a number at the end of an ID marks a part of a mission | Setting is local only (0.31.0) |
-| `tsk mission mv <old> <new> [--dry-run] [--rewrite]` | Renames a mission: its ID changes, and every record, thread, block and parent follows; linked documents named for it are renamed; one line per change. `--rewrite` also replaces the old ID in record text | Local store only (0.30.0) |
-| `tsk mission reparent <id> <parent> [--dry-run] [--rewrite]` | Moves a mission under another parent. A numbered part takes the next free number there (`M-EXAMPLE-CH-02` under `M-EXAMPLE-CH` becomes `M-EXAMPLE-EN-01`) and is renamed as `mv` does; any other mission keeps its ID. Records, tasks, decisions, questions, threads, blocks, linked documents and the parent follow. Task IDs, `uid` and `urn` stay. Fails for an unknown parent, a cycle, and a numbered mission that has parts. References by ID in free text are listed, not changed, unless `--rewrite` is given | Local store only (0.44.0) |
-| `tsk mission rewrite <old> <new> [--dry-run]` | Replaces the ID `<old>` with `<new>`, as a whole word, in the text of every mission: names, purposes, objectives, constraints, out-of-scope items, tasks, decisions, questions and the replies recorded for them. Prints one `rewrote <mission> <record>` line for each change. `<old>` can be the ID of a mission renamed earlier. Documents are not changed | Local store only (0.32.0) |
-| `tsk task mv <mission> <task> <to>` | Moves a task and the decisions that name it to another mission; `--force` drops its blocks | Local store only (0.30.0) |
+| `tsk mission prefix [<PREFIX>]` | Prints the mission prefix of the ledger, or sets it. The prefix is 3 or 4 capital letters that `create` and `mv` add to an ID. A number at the end of an ID marks a part of a mission | Setting is local only (0.31.0) |
+| `tsk mission mv <old> <new> [--dry-run] [--rewrite]` | Renames a mission. Its ID changes, and every record, thread, block and parent follows. Linked documents named for it are renamed. One line per change. `--rewrite` also replaces the old ID in record text | Local store only (0.30.0) |
+| `tsk mission reparent <id> <parent> [--dry-run] [--rewrite]` | Moves a mission under another parent. A numbered part takes the next free number there (`M-EXAMPLE-AA-03` under `M-EXAMPLE-EM` becomes `M-EXAMPLE-EM-01`) and is renamed as `mv` does. Any other mission keeps its ID. Records, tasks, decisions, questions, threads, blocks, linked documents and the parent follow. Task IDs, `uid` and `urn` stay. Fails for an unknown parent, a cycle, and a numbered mission that has parts. References by ID in free text are listed, and changed only with `--rewrite` | Local store only (0.44.0) |
+| `tsk mission rewrite <old> <new> [--dry-run]` | Replaces the ID `<old>` with `<new>`, as a whole word, in the text of every mission. The text covers names, purposes, objectives, constraints, out-of-scope items, tasks, decisions, questions and the replies recorded for them. Prints one `rewrote <mission> <record>` line for each change. `<old>` can be the ID of a mission renamed earlier. Documents are not changed | Local store only (0.32.0) |
+| `tsk task mv <mission> <task> <to>` | Moves a task and the decisions that name it to another mission. `--force` drops its blocks | Local store only (0.30.0) |
 | `tsk decision mv <mission> <n> <to> [--task <task>]` | Moves a decision, by its place in `tsk decision list`, to another mission | Local store only (0.30.0) |
 | `tsk question mv <mission> <question> <to>` | Moves a question to another mission | Local store only (0.30.0) |
 | `tsk task rm <mission> <task> [--force]` | Removes a task. Fails while a block or a decision refers to it; `--force` drops the blocks and clears the task of the decisions | Local store only (0.35.0) |
 | `tsk decision rm <mission> <n>` | Removes a decision, by its place in `tsk decision list <mission>`, from 1 | Local store only (0.35.0) |
 | `tsk question rm <mission> <question>` | Removes a question, open or answered | Local store only (0.35.0) |
-| `tsk mission rm <id> [--force]` | Removes a mission. Always fails while it has child missions. Fails while it has tasks, decisions or questions, has threads, blocks or blockers, or links documents, unless `--force` removes the records with it, drops the blocks, unlinks the documents and detaches the threads. Documents and threads are kept | Local store only (0.35.0) |
+| `tsk mission rm <id> [--force]` | Removes a mission. Always fails while it has child missions. Fails while it has tasks, decisions or questions, threads, blocks or blockers, or linked documents. `--force` removes the records with it, drops the blocks, unlinks the documents and detaches the threads. Documents and threads are kept | Local store only (0.35.0) |
 | `tsk mission show <id>` | Prints one mission as plain text | Read only (0.34.0) |
 | `tsk mission summary [--json] [--porcelain]` | Counts the missions by status (`todo`, `in-progress`, `done`) with the total, and for each mission its tasks by status. Every count is of records. A mission counts under its own status and its own tasks: a parent does not roll up its children. `--porcelain` prints tab-separated lines that start with `missions` or `tasks`, with no header | Read only (0.44.0) |
 | `tsk ledger push "<message>"` | Commits everything in the ledger store, pulls the latest ledger and pushes to `tsk/ledger` | Commits and pushes |
@@ -192,14 +192,14 @@ a cloud session and in a terminal.
 
 ```bash
 # Starting fresh. The hook has already reported no binding.
-/start-thread M-EXAMPLE-AA
-# -> started:74etfo1p
+/start-thread M-EXAMPLE-AA-01
+# -> started:aaaaaaaa
 
 # ... work happens, code commits land on main as usual ...
 
 # Before ending the session:
 /pause-thread
-# -> paused:74etfo1p
+# -> paused:aaaaaaaa
 #    code: clean
 #    code pushed: yes
 #    ledger: pushed
@@ -207,9 +207,9 @@ a cloud session and in a terminal.
 /clear
 
 # The hook on the next session finds the binding and says:
-#   "An existing thread binding was found: cloud:74etfo1p. Run /resume-thread 74etfo1p next."
-/resume-thread 74etfo1p
-# -> thread id: 74etfo1p
+#   "An existing thread binding was found: cloud:aaaaaaaa. Run /resume-thread aaaaaaaa next."
+/resume-thread aaaaaaaa
+# -> thread id: aaaaaaaa
 #    we are working on mission Continuation harness
 #    this is where we are at: ...
 ```
@@ -246,5 +246,5 @@ a pause at 2026-11-14T00:00:00Z, so a binding older than that does not keep the 
   rather than inlining the same git sequence. One copy of that logic, in one place.
 - **Commit code work to `main` directly.** No development branch, no pull request unless
   asked.
-- **`/pause-thread` is run manually, by a human, in this operating context.** An
-  automated trigger for it is future work and deliberately not built.
+- **`/pause-thread` is run manually, by a human, in this operating context.** No
+  automated trigger for it exists.

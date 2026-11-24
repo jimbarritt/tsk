@@ -556,7 +556,7 @@ pub fn mission_mv(
 }
 
 /// The ID a part takes under a new parent, or `None` when `id` is not numbered, so it keeps
-/// its ID: the new parent and the next free number there, such as `M-EXAMPLE-AA`.
+/// its ID: the new parent and the next free number there, such as `M-XXX-EXAMPLE-CN-01`.
 pub fn reparented_id(missions: &[Mission], id: &str, parent: &str) -> Option<String> {
     super::prefix::whole_of(id)?;
     let next = missions
@@ -879,11 +879,11 @@ mod tests {
     fn parts_world() -> Vec<Mission> {
         let mut all = Vec::new();
         for (id, parent) in [
-            ("M-EXAMPLE-EV", None),
-            ("M-EXAMPLE-EV-03", Some("M-EXAMPLE-EV")),
-            ("M-EXAMPLE-EU", None),
-            ("M-EXAMPLE-EU-01", Some("M-EXAMPLE-EU")),
-            ("M-EXAMPLE-EU-04", Some("M-EXAMPLE-EU")),
+            ("M-EXAMPLE-EZ", None),
+            ("M-EXAMPLE-EZ-03", Some("M-EXAMPLE-EZ")),
+            ("M-EXAMPLE-EX", None),
+            ("M-EXAMPLE-EX-01", Some("M-EXAMPLE-EX")),
+            ("M-EXAMPLE-EX-04", Some("M-EXAMPLE-EX")),
             ("M-EXAMPLE-EW", None),
         ] {
             all.push(model::create(&all, id, "A mission", Category::Operational, parent).unwrap());
@@ -895,25 +895,25 @@ mod tests {
     fn a_part_takes_the_next_free_number_under_the_new_parent() {
         let all = parts_world();
         assert_eq!(
-            reparented_id(&all, "M-EXAMPLE-EV-03", "M-EXAMPLE-EU").as_deref(),
-            Some("M-EXAMPLE-EU-05")
+            reparented_id(&all, "M-EXAMPLE-EZ-03", "M-EXAMPLE-EX").as_deref(),
+            Some("M-EXAMPLE-EX-05")
         );
         assert_eq!(
-            reparented_id(&all, "M-EXAMPLE-EV-03", "M-EXAMPLE-EW").as_deref(),
+            reparented_id(&all, "M-EXAMPLE-EZ-03", "M-EXAMPLE-EW").as_deref(),
             Some("M-EXAMPLE-EW-01")
         );
-        assert_eq!(reparented_id(&all, "M-EXAMPLE-EW", "M-EXAMPLE-EU"), None);
+        assert_eq!(reparented_id(&all, "M-EXAMPLE-EW", "M-EXAMPLE-EX"), None);
     }
 
     #[test]
     fn a_reparent_refuses_a_cycle_an_unknown_parent_and_a_part_with_parts() {
         let all = parts_world();
         for (id, parent, needle) in [
-            ("M-EXAMPLE-EV", "M-EXAMPLE-EV", "or a part of it"),
-            ("M-EXAMPLE-EV", "M-EXAMPLE-EV-03", "or a part of it"),
-            ("M-EXAMPLE-EV-03", "M-EXAMPLE-EY", "no such parent mission"),
-            ("M-EXAMPLE-EV-03", "M-EXAMPLE-EV", "already a part of"),
-            ("M-EXAMPLE-EY", "M-EXAMPLE-EU", "no such mission"),
+            ("M-EXAMPLE-EZ", "M-EXAMPLE-EZ", "or a part of it"),
+            ("M-EXAMPLE-EZ", "M-EXAMPLE-EZ-03", "or a part of it"),
+            ("M-EXAMPLE-EZ-03", "M-EXAMPLE-EY", "no such parent mission"),
+            ("M-EXAMPLE-EZ-03", "M-EXAMPLE-EZ", "already a part of"),
+            ("M-EXAMPLE-EY", "M-EXAMPLE-EX", "no such mission"),
         ] {
             let err = check_reparent(&all, id, parent).unwrap_err();
             assert!(err.contains(needle), "{}", err);
@@ -922,16 +922,16 @@ mod tests {
         all.push(
             model::create(
                 &all,
-                "M-EXAMPLE-EU-04-01",
+                "M-EXAMPLE-EX-04-01",
                 "Deep",
                 Category::Operational,
-                Some("M-EXAMPLE-EU-04"),
+                Some("M-EXAMPLE-EX-04"),
             )
             .unwrap(),
         );
-        let err = check_reparent(&all, "M-EXAMPLE-EU-04", "M-EXAMPLE-EV").unwrap_err();
+        let err = check_reparent(&all, "M-EXAMPLE-EX-04", "M-EXAMPLE-EZ").unwrap_err();
         assert!(err.contains("has parts"), "{}", err);
-        assert!(check_reparent(&all, "M-EXAMPLE-EW", "M-EXAMPLE-EU").is_ok());
+        assert!(check_reparent(&all, "M-EXAMPLE-EW", "M-EXAMPLE-EX").is_ok());
     }
 
     #[test]
@@ -1069,31 +1069,31 @@ mod tests {
 
     #[test]
     fn a_component_names_a_mission_by_its_code_and_a_separator() {
-        let all = vec![mission("M-EXAMPLE-AA"), mission("M-EXAMPLE-AA")];
+        let all = vec![mission("M-EXAMPLE-CH"), mission("M-EXAMPLE-CH-06")];
         let path = |p: &str, code: &str, to: &str| renamed_path(p, code, to, &all);
         assert_eq!(
-            path("missions/operational/M-EXAMPLE-AA.md", "M-EXAMPLE-AA", "M-EXAMPLE-DO").as_deref(),
+            path("missions/operational/M-EXAMPLE-CH.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO").as_deref(),
             Some("missions/operational/M-EXAMPLE-DO.md")
         );
         assert_eq!(
-            path("missions/M-EXAMPLE-AA-intelligence.md", "M-EXAMPLE-AA", "M-EXAMPLE-DO").as_deref(),
+            path("missions/M-EXAMPLE-CH-intelligence.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO").as_deref(),
             Some("missions/M-EXAMPLE-DO-intelligence.md")
         );
         assert_eq!(
-            path("missions/M-EXAMPLE-AA/notes.md", "M-EXAMPLE-AA", "M-EXAMPLE-DO").as_deref(),
+            path("missions/M-EXAMPLE-CH/notes.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO").as_deref(),
             Some("missions/M-EXAMPLE-DO/notes.md")
         );
         // A document of the mission with the longer code is not named for this one.
         assert_eq!(
-            path("missions/M-EXAMPLE-AA-control.md", "M-EXAMPLE-AA", "M-EXAMPLE-DO"),
+            path("missions/M-EXAMPLE-CH-06-control.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO"),
             None
         );
         assert_eq!(
-            path("missions/M-EXAMPLE-AA-control.md", "M-EXAMPLE-AA", "M-EXAMPLE-DO").as_deref(),
+            path("missions/M-EXAMPLE-CH-06-control.md", "M-EXAMPLE-CH-06", "M-EXAMPLE-DO").as_deref(),
             Some("missions/M-EXAMPLE-DO-control.md")
         );
-        assert_eq!(path("missions/M-EXAMPLE-BO.md", "M-EXAMPLE-AA", "M-EXAMPLE-DO"), None);
-        assert_eq!(path("notes/design.md", "M-EXAMPLE-AA", "M-EXAMPLE-DO"), None);
+        assert_eq!(path("missions/M-EXAMPLE-CI.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO"), None);
+        assert_eq!(path("notes/design.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO"), None);
     }
 
     #[test]
@@ -1193,19 +1193,19 @@ mod tests {
 
     #[test]
     fn an_id_is_replaced_as_a_whole_word_only() {
-        let r = |t: &str| replace_code(t, "M-EXAMPLE-BA", "M-EXAMPLE-AA");
-        assert_eq!(r("Do M-EXAMPLE-BA now").as_deref(), Some("Do M-EXAMPLE-AA now"));
+        let r = |t: &str| replace_code(t, "M-EXAMPLE-BA", "M-XXX-EXAMPLE-BA");
+        assert_eq!(r("Do M-EXAMPLE-BA now").as_deref(), Some("Do M-XXX-EXAMPLE-BA now"));
         assert_eq!(
             r("M-EXAMPLE-BA and M-EXAMPLE-BA, M-EXAMPLE-BA.").as_deref(),
-            Some("M-EXAMPLE-AA and M-EXAMPLE-AA, M-EXAMPLE-AA.")
+            Some("M-XXX-EXAMPLE-BA and M-XXX-EXAMPLE-BA, M-XXX-EXAMPLE-BA.")
         );
-        assert_eq!(r("(M-EXAMPLE-BA)").as_deref(), Some("(M-EXAMPLE-AA)"));
+        assert_eq!(r("(M-EXAMPLE-BA)").as_deref(), Some("(M-XXX-EXAMPLE-BA)"));
         assert_eq!(r("M-EXAMPLE-BA-2 is another"), None);
         assert_eq!(r("M-EXAMPLE-BE"), None);
         assert_eq!(r("XM-A"), None);
-        assert_eq!(r("M-EXAMPLE-AA"), None);
+        assert_eq!(r("M-XXX-EXAMPLE-BA"), None);
         assert_eq!(r("nothing"), None);
-        assert_eq!(r("M-EXAMPLE-BA").as_deref(), Some("M-EXAMPLE-AA"));
+        assert_eq!(r("M-EXAMPLE-BA").as_deref(), Some("M-XXX-EXAMPLE-BA"));
     }
 
     #[test]
@@ -1236,7 +1236,7 @@ mod tests {
         let mut b = all[1].clone();
         b.name = "M-EXAMPLE-BJ itself".to_string();
         all = with(&all, b);
-        let done = rewrite_ids(&all, "M-EXAMPLE-BJ", "M-EXAMPLE-AA");
+        let done = rewrite_ids(&all, "M-EXAMPLE-BJ", "M-XXX-EXAMPLE-BJ");
         assert_eq!(
             done.lines,
             vec![
@@ -1251,8 +1251,8 @@ mod tests {
             ]
         );
         assert_eq!(done.missions.len(), 2);
-        assert_eq!(done.missions[0].decisions[1].text, "Wait for M-EXAMPLE-AA");
-        assert_eq!(done.missions[1].name, "M-EXAMPLE-AA itself");
+        assert_eq!(done.missions[0].decisions[1].text, "Wait for M-XXX-EXAMPLE-BJ");
+        assert_eq!(done.missions[1].name, "M-XXX-EXAMPLE-BJ itself");
         // A mission with no text that names it is not returned.
         assert!(rewrite_ids(&all, "M-EXAMPLE-DR", "M-EXAMPLE-FL").missions.is_empty());
     }

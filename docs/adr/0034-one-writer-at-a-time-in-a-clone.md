@@ -4,15 +4,15 @@ Date: 2026-11-15
 
 ## Status
 
-Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The lock is one per ledger home, so two clones of one repo on a machine take the same lock.
+Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md). One lock exists per ledger home, so two clones of one repo on a machine take the same lock.
 
-Accepted. Built in 0.69.0 for M-EXAMPLE-AA T-07. ADR 0020 (the push lock) and ADR 0022
-(numbers are renumbered at push) remain in force. This ADR extends the push lock of ADR
+Accepted and built in 0.69.0. ADR 0020 (the push lock) and ADR 0022
+(numbers are renumbered at push) remain in force, and this ADR extends the push lock of ADR
 0020 to every command that writes.
 
 ## Context
 
-The test of M-EXAMPLE-AA T-06 ran ten writers at once against a local bare nexus, five in
+A test ran ten writers at once against a local bare nexus, five in
 each of two clones. Each ran `tsk task add`, then `tsk ledger push`. It found three faults
 with tsk 0.68.1, and the same test found them again with 0.68.3:
 
@@ -77,8 +77,7 @@ merges them. ADR 0022 renumbers a task number that both clones took.
   0.15 s. With GitHub a push takes 1.7 to 1.9 s, so a write made during a background
   publish waits up to that long.
 - A command on the read-only list does not wait for a push.
-- A command that is not on the list and only reads waits for a write or a push. A command
-  missing from the list gives the same result, later.
+- A command that is not on the list and only reads waits for a write or a push.
 - The lock is per clone, so two clones of one repo on one machine do not wait for each
   other. They merge at push.
 

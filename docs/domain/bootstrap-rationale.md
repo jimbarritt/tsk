@@ -1,7 +1,6 @@
 # Bootstrap rationale
 
-Status: settled. Source: 2026-09-14 bootstrap design session. Covers why the
-bootstrap is shaped the way it is; the domain model itself is in
+Status: settled. Source: 2026-09-14 bootstrap design session. The domain model is in
 [domain-model-overview.md](domain-model-overview.md) and
 [mission-model.md](mission-model.md).
 
@@ -11,16 +10,13 @@ A self-hosting system needs a first version built by other means. Until tsk can
 host its own development, the missions that build it run by hand, from a plain
 directory, using tools other than tsk itself. That first stage is stage zero: it
 exists only to build the stage that replaces it. The bootstrap's objective is
-reached when tsk can host its own development, not when tsk is feature complete.
-Everything after that point is tracked by tsk itself, not by the bootstrap
-scaffolding.
+reached when tsk can host its own development.
+Everything after that point is tracked by tsk itself.
 
 ## Gaps in the existing plan format
 
-Source: `jimbarritt/dotfiles`,
-`home/claude/skills/plan-format/PLAN-FORMAT.md`. Recorded because these gaps are
-the reason tsk's task and mission fields are shaped the way they are, not because
-the plan format itself is tsk's concern.
+Source: the plan format that tsk replaced. Recorded because these gaps are
+the reason for tsk's task and mission fields.
 
 1. No acceptance criteria field: a task is a TODO marker plus a description, so
    done is a judgement, not a check. Resolved in tsk's model by the objective
@@ -33,5 +29,5 @@ the plan format itself is tsk's concern.
    nothing for claimed-by-an-agent.
 5. Tasks have no stable identifier; numbering restarts per Delta. Concurrent
    agents need stable addressing.
-6. `What's Next` holds a single pointer: a single-worker design. A parallel queue
+6. `What's Next` has a single pointer: a single-worker design. A parallel queue
    needs a set of claimable items.

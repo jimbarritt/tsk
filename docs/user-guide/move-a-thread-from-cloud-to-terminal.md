@@ -29,7 +29,7 @@ before any write.
 ## 1. Pause the thread in the cloud session
 
 In the cloud session, run `/tsk:pause-thread`. The pause records the task and what is
-next, and pushes the ledger. It prints three lines:
+next, and pushes the ledger. It prints:
 
 ```text
 code: clean

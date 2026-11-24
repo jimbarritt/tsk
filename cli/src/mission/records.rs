@@ -1364,14 +1364,14 @@ mod tests {
         assert_eq!(
             decision_rows(&all, Some("M-EXAMPLE-BA"), None).unwrap(),
             vec![
-                "2026-01-01\tjim\t-\tOne\tdocs/adr/1.md",
-                "2026-01-02\tjim\t-\tTwo\t-"
+                "2026-01-01\talex\t-\tOne\tdocs/adr/1.md",
+                "2026-01-02\talex\t-\tTwo\t-"
             ]
         );
         assert_eq!(
             decision_rows(&all, None, Some("./docs/adr/1.md")).unwrap(),
             vec![
-                "M-EXAMPLE-BA\t2026-01-01\tjim\t-\tOne\tdocs/adr/1.md",
+                "M-EXAMPLE-BA\t2026-01-01\talex\t-\tOne\tdocs/adr/1.md",
                 "M-EXAMPLE-BJ\t2026-01-03\tann\t-\tThree\tdocs/adr/1.md"
             ]
         );
@@ -1385,8 +1385,8 @@ mod tests {
         assert_eq!(
             decision_rows(&all, None, None).unwrap(),
             vec![
-                "M-EXAMPLE-BA\t2026-01-01\tjim\t-\tOne\tdocs/adr/1.md",
-                "M-EXAMPLE-BA\t2026-01-02\tjim\t-\tTwo\t-",
+                "M-EXAMPLE-BA\t2026-01-01\talex\t-\tOne\tdocs/adr/1.md",
+                "M-EXAMPLE-BA\t2026-01-02\talex\t-\tTwo\t-",
                 "M-EXAMPLE-BJ\t2026-01-03\tann\t-\tThree\tdocs/adr/1.md"
             ]
         );

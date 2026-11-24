@@ -209,24 +209,28 @@ just publish         # publish tsk-bin to crates.io
 
 ## Releasing
 
-A push to `main` releases when the workspace version in `Cargo.toml` has no `v<version>`
-tag yet. The workflow `.github/workflows/release.yml`:
+A release starts when a signed tag `v<version>` is pushed. A push to `main` releases
+nothing. The workflow `.github/workflows/release.yml`:
 
-1. Verifies the commit. `plugin/tsk-version` must not be above the workspace version.
+1. Checks the tag signature. The tag must be annotated, and its commit must be on `main`.
+   An invalid signature stops the run before any other job.
+2. Compares the tag version with the workspace version in `Cargo.toml`. A difference
+   stops the run.
+3. Verifies the commit. `plugin/tsk-version` must not be above the workspace version.
    `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D
-   warnings` must pass. `cargo test --workspace --locked` must pass with `dolt` installed. A failure stops the
-   release before it creates a tag, and nothing is published. A missing `dolt` is also a
+   warnings` must pass. `cargo test --workspace --locked` must pass with `dolt` installed.
+   A failure stops the release, and nothing is published. A missing `dolt` is also a
    failure, because the ledger tests pass without running when it is absent.
-2. Creates the tag `v<version>` on the pushed commit and the GitHub release
-   `tsk <version>`.
-3. Writes the notes: `docs/releases/v<version>.md` when that file exists, then the
-   subject of every commit since the previous `v*` tag, then the compare link GitHub
-   generates.
-4. Calls `.github/workflows/publish-crates.yml`, which publishes `tsk-bin` to crates.io.
-5. Calls `.github/workflows/binaries.yml`, which builds `tsk` for macOS (arm64 and
+4. Creates the draft GitHub release `tsk <version>` on the existing tag. The workflow does
+   not create the tag. The notes are `docs/releases/v<version>.md` when that file exists,
+   then the subject of every commit since the previous `v*` tag, then the compare link
+   GitHub generates.
+5. Calls `.github/workflows/publish-crates.yml`, which publishes `tsk-bin` to crates.io.
+6. Calls `.github/workflows/binaries.yml`, which builds `tsk` for macOS (arm64 and
    x86_64) and Linux (x86_64 and arm64), attaches one archive per platform to the
    release, and writes `Formula/tsk.rb` in `jimbarritt/homebrew-tap`.
-   Run it from the Actions tab with a tag to build an earlier release.
+
+A re-run of a failed run uses the draft release that exists.
 
 To release:
 
@@ -237,24 +241,20 @@ To release:
 3. Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D
    warnings` and `cargo test --workspace --locked`, and read the exit status of each. Do not pipe a
    command into another command, which replaces the status with the status of the last one.
-4. Commit and push to `main`.
+4. Commit and push to `main`. This releases nothing.
+5. Run `just release` in an interactive terminal. The recipe `ops/local/release.sh`:
+   - reads the version from `Cargo.toml` on `origin/main`;
+   - stops when the tag `v<version>` exists on `origin`;
+   - prints the commits since the last release tag;
+   - asks the maintainer to type the version;
+   - signs the tag and pushes it.
 
-A push with the version unchanged releases nothing.
+The recipe needs the environment variable `TSK_RELEASE_KEY`, set to the path of the
+signing key. `TSK_RELEASE_KEYGEN` names the `ssh-keygen` program to sign with. The
+default is `ssh-keygen`.
 
-`publish-crates.yml` also runs when someone publishes a release on GitHub by hand, and
-from the Actions tab with a tag. It skips a crate whose version is already on crates.io,
-so a rerun after a failure publishes only what is absent.
-
-The release secrets are in the GitHub environment `release`:
-
-| Secret | Read by | Value |
-|---|---|---|
-| `CARGO_REGISTRY_TOKEN` | the publish job in `publish-crates.yml` | A crates.io API token with the publish-update scope for `tsk-bin`. |
-| `HOMEBREW_TAP_TOKEN` | the formula job in `binaries.yml` | A fine-grained personal access token with read and write access to the contents of `jimbarritt/homebrew-tap`. |
-
-Only a job that names the environment can read its secrets. The environment's deployment
-rules admit `main`, for the release workflow and a run from the Actions tab, and tags
-matching `v*`, for a release published by hand.
+`publish-crates.yml` skips a crate whose version is already on crates.io, so a rerun
+after a failure publishes only what is absent.
 
 From a terminal, `just publish` publishes both crates by hand.
 

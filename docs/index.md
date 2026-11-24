@@ -11,13 +11,13 @@ Start here to navigate the documentation. An agent with only the repo clone shou
 
 Core concepts and models that shape tsk's design. Start with ubiquitous language to understand the terminology.
 
-- [ubiquitous-language.md](domain/ubiquitous-language.md): every term tsk uses, with definitions and rejected alternatives. Includes Ledger (a repo's own mission and task data) and Artefact (what a mission builds), the two sides of the split.
+- [ubiquitous-language.md](domain/ubiquitous-language.md): every term tsk uses, with definitions and rejected alternatives. Includes Ledger (a repo's mission and task data) and Artefact (what a mission builds), the two sides of the split.
 - [domain-model-overview.md](domain/domain-model-overview.md): the mission and task model's decided rules, the tsk/the harness split table, and open questions.
 - [mission-model.md](domain/mission-model.md): why the mission model is structured this way, grounded in military doctrine.
 - [bootstrap-rationale.md](domain/bootstrap-rationale.md): the stage-zero self-hosting problem, and the plan format gaps behind tsk's task fields.
 - [commit-attribution.md](domain/commit-attribution.md): who the author, committer, signer and trailers of a commit are, for a person, a supervised robot session and an autonomous robot session.
 - [territory-and-nexus.md](domain/territory-and-nexus.md): why territory and nexus are separate concepts rather than fused.
-- [personal-and-team-territories.md](domain/personal-and-team-territories.md): analysis, 2026-10-16, of tsk without a nexus, two teams sharing one repo from separate nexuses, and where an actor's own cross-cutting work lives: a personal nexus beside team nexuses, with the open decisions.
+- [personal-and-team-territories.md](domain/personal-and-team-territories.md): analysis, 2026-10-16, of tsk without a nexus, two teams sharing one repo from separate nexuses, and where an actor's cross-cutting work lives: a personal nexus beside team nexuses, with the open decisions.
 - [persistence-and-sync.md](domain/persistence-and-sync.md): the superseded 2026-09-14 custom-ref sync design, kept as a record. ADR 0014 and the Dolt section of ledger-layout.md replace it.
 - [mission-briefing-template.md](domain/mission-briefing-template.md): the shape a projection of a mission record will take, as a briefing for humans and agents. Projections are not built yet.
 - [session-continuation-design.md](domain/session-continuation-design.md): thread binding, the continuation state store, and the `/start-thread`, `/pause-thread`, `/resume-thread` commands.
@@ -32,14 +32,14 @@ Core concepts and models that shape tsk's design. Start with ubiquitous language
 - [local-nexus.md](user-guide/local-nexus.md): a nexus kept as a bare git repo on the disk of the machine that runs tsk: create it, attach it with a `file://` address, create each repo's ledger, back it up, the measured times and the known limits.
 - [new-nexus-on-a-clean-machine.md](user-guide/new-nexus-on-a-clean-machine.md): step by step, a new nexus, tsk and the plugin on a clean machine, `tsk nexus add`, `list` and `register-repo`, and a repo's ledger kept in the nexus.
 - [new-cloud-environment.md](user-guide/new-cloud-environment.md): step by step, a Claude cloud environment on claude.ai/code with the `tsk` binary, the plugin and the ledger ready in every session, and the setup script `ops/cloud/setup-environment.sh` that installs `tsk`, `dolt` and `just` with checksums.
-- [robot-commit-signing.md](user-guide/robot-commit-signing.md): step by step, a shared GitHub robot account, its email and SSH signing key, the cloud environment secret, and the optional co-author trailer, so a robot commit names the robot and shows Verified. Mission M-EXAMPLE-AA.
+- [robot-commit-signing.md](user-guide/robot-commit-signing.md): step by step, a shared GitHub robot account, its email and SSH signing key, the cloud environment secret, and the optional co-author trailer, so a robot commit names the robot and shows Verified.
 - [move-a-thread-from-cloud-to-terminal.md](user-guide/move-a-thread-from-cloud-to-terminal.md): pause a thread in a cloud session, resume it in a terminal with `/tsk:resume-thread`, `--take-over` when the cloud session did not pause, and what happens to the cloud session.
 - [tmux.md](user-guide/tmux.md): `tsk tmux install`, a tmux session chooser and a sidebar (`prefix b`) that show each agent's state, mission and robot, and tmux sessions named after mission codes.
 - [checking-ledger-documents.md](user-guide/checking-ledger-documents.md): run a check, such as a prose lint, on ledger documents when they are written and pushed, with a script of your own in one of four places, including for a repo you do not control.
 - [check-prose-with-software-english.md](user-guide/check-prose-with-software-english.md): optional. Install the `swe` plugin and its git commit check for Software English, in one repo or in every repo you own, check a file by hand, skip or remove the check, and its limits.
 - [getting-started.md](user-guide/getting-started.md): the `tsk ledger`, `tsk thread`, `tsk events` and `tsk nexus` commands, tests, building, publishing.
 - [state-models.md](user-guide/state-models.md): historical. Task and thread state models of the retired daemon design.
-- [missions-threads-and-continuation.md](user-guide/missions-threads-and-continuation.md): how tsk's own missions and task data are stored and worked, the `/start-thread`, `/pause-thread` and `/resume-thread` commands, and what the `SessionStart` hook does.
+- [missions-threads-and-continuation.md](user-guide/missions-threads-and-continuation.md): how tsk's missions and task data are stored and worked, the `/start-thread`, `/pause-thread` and `/resume-thread` commands, and what the `SessionStart` hook does.
 
 ## Design
 

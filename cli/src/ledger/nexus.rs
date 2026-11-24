@@ -545,7 +545,7 @@ mod tests {
     fn normalises_every_documented_form_to_one_name() {
         for raw in [
             "https://github.com/jimbarritt/tsk.git",
-            "https://user@example.com/jimbarritt/tsk",
+            "https://user@github.com/jimbarritt/tsk",
             "ssh://git@github.com/jimbarritt/tsk.git",
             "ssh://git@github.com:22/jimbarritt/tsk.git",
             "git@github.com:jimbarritt/tsk.git",

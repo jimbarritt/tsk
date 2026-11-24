@@ -1,5 +1,5 @@
 //! The clone lock: one `flock` per ledger store, on the file `push.lock` beside it, held by
-//! every tsk process that writes the store (M-EXAMPLE-AA T-07).
+//! every tsk process that writes the store.
 //!
 //! A command reads the records, changes them in memory and saves them in one transaction.
 //! The transaction starts at the save, so a save made from a stale read overwrites a row

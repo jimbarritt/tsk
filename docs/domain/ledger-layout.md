@@ -183,8 +183,8 @@ A `mission_id` column in any table below contains the internal ID of a mission, 
 
 | Table | Columns | Content |
 |---|---|---|
-| `manifest` | `k` varchar(64), primary key; `v` text | The manifest keys as rows: `version`, `repo_id` for a nexus ledger, `mission_prefix` when set, and `ledger_id` (version 12), a UUID that names the ledger in `urn:tsk:ledger:<ledger-id>`. The `version` row is `14`. |
-| `threads` | `thread_id` varchar(64), primary key; `briefing_path` varchar(1024), null; `mission_id` varchar(64), null | One row per thread. `mission_id` is the internal ID of the mission the thread works (the code itself for a mission with no record), and is null for a thread with no mission. Every command reads it through `missions.code`, so a renamed mission shows its new ID. `briefing_path` is the mission's briefing document, stored only when the mission has no record. There is no foreign key from `mission_id` to `missions`, because a thread made before mission records names a mission with no record. A thread made before version 5 has a null `mission_id`: tsk derives it from the file name of `briefing_path` (`M-EXAMPLE-AA` from `M-EXAMPLE-AA-official-ledger.md`) and never writes it back. |
+| `manifest` | `k` varchar(64), primary key; `v` text | The manifest keys as rows: `version`, `repo_id` for a nexus ledger, `mission_prefix` when set, and `ledger_id` (version 12), a UUID that names the ledger in `urn:tsk:ledger:<ledger-id>`. The `version` row is `15`. |
+| `threads` | `thread_id` varchar(64), primary key; `briefing_path` varchar(1024), null; `mission_id` varchar(64), null | One row per thread. `mission_id` is the internal ID of the mission the thread works (the code itself for a mission with no record), and is null for a thread with no mission. Every command reads it through `missions.code`, so a renamed mission shows its new ID. `briefing_path` is the mission's briefing document, stored only when the mission has no record. There is no foreign key from `mission_id` to `missions`, because a thread made before mission records names a mission with no record. A thread made before version 5 has a null `mission_id`: tsk derives it from the file name of `briefing_path` (`M-EXAMPLE-AA-04` from `M-EXAMPLE-AA-04-official-ledger.md`) and never writes it back. |
 | `continuation_entries` | `thread_id` varchar(64); `seq` int; `entry` longtext. Primary key (`thread_id`, `seq`) | One row per continuation state entry, `seq` from 1. `entry` is the JSON line, in the format of [`continuation-state.jsonl`](#threadsthread-idcontinuation-statejsonl). |
 | `thread_bindings` | `instance` varchar(255), primary key; `kind` enum(`cloud`, `worktree`); `thread_id` varchar(64); `registered_at` varchar(32) | One row per bound harness instance, of either kind (version 12, ADR 0030; `bindings`, with the column `actor`, from version 8 to 11, and `cloud_session_bindings` below 8). A cloud session has the session ID (`cse_...`) as its key. A local code worktree has `<clone-id>/<worktree-name>` as its key: the ID in `.git/tsk-clone-id`, a slash, and `main` for the main worktree or the name of the linked worktree. A bind sets or replaces the instance's row. `thread stop` deletes every row that names the stopped thread. There is no foreign key to `threads`. |
 | `actors` | `name` varchar(200), primary key; `kind` enum(`human`, `robot`); `registered_at` varchar(32); `uid` varchar(36), unique (version 12) | One row per actor: a human or a robot. The `uid` is the identity every link names (ADR 0030): minted at `tsk actor register` for a new name, and derived from the name at the upgrade to version 12, so two clones that upgrade on their own write the same value. The name can change; `actor_names` keeps the history. Nothing deletes a row. Version 9. |
@@ -194,7 +194,7 @@ A `mission_id` column in any table below contains the internal ID of a mission, 
 | `session_actors` | `session` varchar(255); `actor_uid` varchar(36); `role` enum(`primary`, `supporting`); `joined_at` varchar(32). Primary key (`session`, `actor_uid`) | The actors of a session (ADR 0030): one primary, any number supporting. `tsk actor register` makes the registering actor the primary of the current session; `tsk actor join <uid> [--primary]` adds one. The session start copies the rows of the session a new session continues from. The upgrade to version 12 gives every recorded session the actor its instance was registered as, as primary. Version 12. |
 | `external_events` | `position` bigint, primary key; `envelope` longtext | The external event queue, `position` from 1. `envelope` is the JSON line, in the format of the [event envelope](#event-envelope). |
 | `watermark` | `id` int, primary key; `processed_through` bigint; `updated_at` varchar(32) | One row, `id` 1, the processed position of the queue. No row reads as `0`. It replaces `watermark.json`. |
-| `missions` | `id` varchar(64), primary key; `code` varchar(64), null, unique; `name` varchar(255); `category` enum(`operational`, `administrative`); `status` enum(`todo`, `in-progress`, `done`), default `todo`; `parent` varchar(64), null, foreign key to `missions(id)`; `purpose`, `decision_authority` longtext, null; `next_objective`, `next_task`, `next_question`, `next_constraint`, `next_out_of_scope` int, default 1 | One row per mission. `id` is the internal ID: every other table names the mission by it, and it never changes. `code` is the mission ID a person types and sees, such as `M-EXAMPLE-AA`; a rename changes `code` and nothing else, and a `code` that is null reads as the `id`. A mission made before layout 10 has its first ID as both. A mission made from layout 10 on has a random UUID as `id`. Empty text is stored as null. Each `next_` column is the number the next objective outcome, task, question, constraint or out-of-scope item gets. It only grows, so a number is never reused. A ledger below version 7 has two more columns, `constraints_text` and `out_of_scope` (longtext, null), in place of the last two counters. |
+| `missions` | `id` varchar(64), primary key; `code` varchar(64), null, unique; `name` varchar(255); `category` enum(`operational`, `administrative`); `status` enum(`todo`, `in-progress`, `done`), default `todo`; `parent` varchar(64), null, foreign key to `missions(id)`; `purpose`, `decision_authority` longtext, null; `next_objective`, `next_task`, `next_question`, `next_constraint`, `next_out_of_scope` int, default 1 | One row per mission. `id` is the internal ID: every other table names the mission by it, and it never changes. `code` is the mission ID a person types and sees, such as `M-EXAMPLE-BI`; a rename changes `code` and nothing else, and a `code` that is null reads as the `id`. A mission made before layout 10 has its first ID as both. A mission made from layout 10 on has a random UUID as `id`. Empty text is stored as null. Each `next_` column is the number the next objective outcome, task, question, constraint or out-of-scope item gets. It only grows, so a number is never reused. A ledger below version 7 has two more columns, `constraints_text` and `out_of_scope` (longtext, null), in place of the last two counters. |
 | `mission_constraints` | `mission_id` varchar(64), foreign key to `missions(id)`; `seq` int; `text` longtext. Primary key (`mission_id`, `seq`) | One row per constraint of a mission, one line each. |
 | `mission_out_of_scope` | `mission_id` varchar(64), foreign key to `missions(id)`; `seq` int; `text` longtext. Primary key (`mission_id`, `seq`) | One row per out-of-scope item of a mission, one line each. |
 | `objective_outcomes` | `mission_id` varchar(64), foreign key; `seq` int; `outcome` longtext; `met` boolean, default false. Primary key (`mission_id`, `seq`) | One row per objective outcome. |
@@ -738,8 +738,8 @@ The move of the ledger state and of the nexus refs (0.70.0, ADR 0035) does not c
 manifest. The version stays `15`, `DOLT_SUPPORTED_VERSIONS` is unchanged, and no table
 changed, because the Dolt data is the same. The number 16 in the marker of a nexus entry
 (see [Moving the state](#moving-the-state)) is the generation of the ref layout of the
-entry, not a manifest version. A bump would also have made every older tsk that uses a
-ledger in its repo update for no reason, and would not have protected a nexus ledger,
+entry, not a manifest version. A bump would also make every older tsk that uses a
+ledger in its repo update for no reason, and would not protect a nexus ledger,
 because an older tsk never reads the new refs.
 
 The `version` row of the `manifest` table is `15` for a ledger whose `tasks` have
@@ -870,7 +870,7 @@ documents in a `documents` table.
   gains `uid`, filled from the MD5 of each name; `thread_bindings` is created, every
   `bindings` row is copied into it under the column `instance`, and `bindings` is dropped;
   `actor_names` gets one open row per actor; `session_actors` gets a primary row for each
-  recorded session whose instance had registered an actor; and the manifest gets
+  recorded session whose instance registered an actor; and the manifest gets
   `ledger_id`, a UUID from the MD5 of the root commit hash. Every value is a function of
   what the ledger contains, so two clones that upgrade on their own write the same change and
   Dolt merges them. `tsk ledger status` labels the upgrade and does not show the copied
@@ -1059,7 +1059,7 @@ conflict, or a copy of a different ledger (another `ledger_id`), is set aside. I
 the copy is renamed into `<home>/preserved/<clone-id>/`, and tsk prints the path and the
 cause. A second copy of the documents becomes one commit that is merged into the shared
 worktree. After a conflict, the commit stays under `refs/tsk/preserved/<clone-id>` in the bare clone.
-A later copy of the documents is folded in only after the first copy there has passed the
+A later copy of the documents is folded in only after the first copy there passes the
 `verify` check: a clone whose migration stopped before it (`docs.started` in its journal, no
 `docs.verified`) makes the later clone stop with `has not finished`, and a copy that passed the
 check is not compared again when its move resumes.
@@ -1184,8 +1184,8 @@ Rules:
   1 with no argument when the ledger has none. With a prefix, `create` and `mv` add it after
   `M-` to an ID that lacks it, and print the resulting ID on stdout when they added it. An
   ID that starts with `M-<prefix>-`, or is `M-<prefix>`, is not changed. A trailing group of
-  digits marks a part of a mission: `M-EXAMPLE-AA` has to be a part of the mission
-  `M-EXAMPLE-AA`, which has to exist. `create` makes it the parent when none is given, and
+  digits marks a part of a mission: `M-XXX-EXAMPLE-AA-01` has to be a part of the mission
+  `M-XXX-EXAMPLE-AA`, which has to exist. `create` makes it the parent when none is given, and
   fails on a different parent. `mv` fails on a number whose mission is not the parent the
   mission has, or is the mission being renamed. With no prefix none of this applies, and
   `create` prints a note on stderr when the ledger already has missions. Setting the prefix
@@ -1236,24 +1236,26 @@ full record as one JSON object, and `list --json` prints an array of them:
 `blocked` is true when any is. `objective list <id>` prints `n`, `met` or `open`, and the
 outcome, tab-separated. There is no `show` command and no Markdown output.
 
-A mission is a row of `missions` and rows of the tables that depend on it, so Dolt merges two missions, or two fields of one mission, without a conflict.
+A mission is a row of `missions` and rows of the tables that depend on it. Dolt merges two missions, or two fields of one mission, without a conflict.
 
 ### Rename and relocation
 
-`tsk mission mv <old> <new> [--dry-run]` changes `missions.code` and nothing else, because every other row names the mission by `missions.id`. Concurrent writes to the mission on another clone merge with it, whatever they are. It also renames each linked document whose path names the mission, and updates its link. A path names the mission when a component is the old ID, or starts with it and a `-` or a `.`: `M-EXAMPLE-FL.md`, `M-EXAMPLE-FL-slug.md` and a directory `M-EXAMPLE-FL`. A component that starts with the ID of a mission with a longer ID belongs to that one. The command fails on an unknown mission, an ID that is not a mission ID, an ID that a mission has (compared without regard to case), the ID the mission has, and a new document path that exists. It prints `mission <old> -> <new>`, then `doc <old> -> <new>` for each document, then `mentions <mission> <record>` for each record whose text names the old ID as a whole word. It does not change that text. `--dry-run` prints the same lines and a note on stderr, and changes nothing.
-`tsk mission rewrite <old> <new> [--dry-run]` replaces the ID `<old>` with `<new>` where it appears as a whole word (not preceded or followed by a letter, digit or `-`) in the text of every mission: `name`, `purpose`, `decision_authority`, objective outcomes, constraints, out-of-scope items, task descriptions, decision texts, question texts and the text of each answer. It changes no key and no document. `<new>` has to be a mission. `<old>` can be the ID of a mission renamed earlier, which is the use: a rename keeps the old ID in free text, and `rewrite` brings it up to date. It prints `rewrote <mission> <record>` for each text it changed. `tsk mission mv --rewrite` runs the same rewrite after the rename and prints its lines in place of the `mentions` lines.
+`tsk mission mv <old> <new> [--dry-run]` changes `missions.code` and nothing else, because every other row names the mission by `missions.id`. Concurrent writes to the mission on another clone merge with it, whatever they are. It also renames each linked document whose path names the mission. It updates the link of each. A path names the mission when a component is the old ID, or starts with it and a `-` or a `.`: `M-EXAMPLE-FL.md`, `M-EXAMPLE-FL-slug.md` and a directory `M-EXAMPLE-FL`. A component that starts with the ID of a mission with a longer ID belongs to that one. The command fails on an unknown mission, an ID that is not a mission ID, an ID that a mission has (compared without regard to case), the ID the mission has, and a new document path that exists.
+
+It prints `mission <old> -> <new>`, then `doc <old> -> <new>` for each document, then `mentions <mission> <record>` for each record whose text names the old ID as a whole word. It does not change that text. `--dry-run` prints the same lines and a note on stderr, and changes nothing.
+`tsk mission rewrite <old> <new> [--dry-run]` replaces the ID `<old>` with `<new>` where it appears as a whole word, not preceded or followed by a letter, digit or `-`. It replaces in the text of every mission: `name`, `purpose`, `decision_authority`, objective outcomes, constraints, out-of-scope items, task descriptions, decision texts, question texts and the text of each answer. It changes no key and no document. `<new>` has to be a mission. `<old>` can be the ID of a mission renamed earlier, which is the use: a rename keeps the old ID in free text, and `rewrite` brings it up to date. It prints `rewrote <mission> <record>` for each text it changed. `tsk mission mv --rewrite` runs the same rewrite after the rename and prints its lines in place of the `mentions` lines.
 
 The new ID has to be a mission ID by the rule of `tsk mission create`.
 
 `tsk task mv <mission> <task> <to>`, `tsk decision mv <mission> <n> <to> [--task <task>]` and `tsk question mv <mission> <question> <to>` write a record to another mission, which gives it the next number there. The number it had is not used again. The two missions are saved in one local change.
 
-- A task keeps its description and status. The decisions that name it are moved with it and name it under its new number. A task with blocks, in either direction, fails with an error that lists them, because a block is a row of one mission. `--force` drops them and prints one `dropped block` line for each.
+- A task keeps its description and status. The decisions that name it are moved with it and name it under its new number. A task with blocks, in either direction, fails with an error that lists them, because a block is a row of one mission. `--force` drops them and prints one `dropped block` line each.
 - A decision is addressed by its place in `tsk decision list <mission>`, from 1, because the list prints no number. It keeps its text, author, date and ADR. Its task link is cleared and the output lists the cleared link, unless `--task` names a task of the target.
 - A question keeps its text, status, answer and dates.
 
 Each command prints one line per change, such as `task M-EXAMPLE-BA T-05 -> M-EXAMPLE-BJ T-12` and `decision M-EXAMPLE-BA 1 -> M-EXAMPLE-BJ 4`. A mission save removes a task, decision or question that the mission no longer contains. It writes decisions before it removes a task, because a decision points at a task.
 
-`tsk ledger doc mv <from> <to>` renames a document in the local store and updates every mission link to the old path, keeping its role. It prints `doc <from> -> <to>` and `link <mission> <role>` for each mission, and fails on a document that does not exist and on a path that does.
+`tsk ledger doc mv <from> <to>` renames a document in the local store and updates every mission link to the old path, keeping its role. It prints `doc <from> -> <to>` and `link <mission> <role>` for each mission, and fails on a document that does not exist and on a path that exists.
 
 `constraints` and `out_of_scope` are rows of `mission_constraints` and `mission_out_of_scope`, numbered from 1, with the counters `next_constraint` and `next_out_of_scope` on the mission row.
 
@@ -1499,7 +1501,7 @@ ${XDG_CONFIG_HOME:-$HOME/.config}/tsk/config.toml
 
 ```toml
 [nexus]
-url = "https://github.com/<gh-org>/<nexus-repo-name>"
+url = "https://github.com/<owner>/<nexus>"
 ```
 
 - `XDG_CONFIG_HOME` set to an empty string counts as unset.
@@ -1552,10 +1554,10 @@ not: it needs only the clone ID.
   "version": 1,
   "territories": [
     {
-      "id": "agentic-engineering",
-      "name": "Agentic Engineering",
+      "id": "work",
+      "name": "Work",
       "repos": [
-        { "id": "tsk", "url": "https://github.com/jimbarritt/tsk" },
+        { "id": "app", "url": "https://github.com/acme/app" },
         {
           "id": "work-api",
           "url": "https://github.com/acme/work-api",
@@ -1632,7 +1634,7 @@ Normalisation maps the HTTPS and SSH forms of one repo to the same
 | Form | Example |
 |---|---|
 | HTTPS | `https://github.com/jimbarritt/tsk.git` |
-| HTTPS with user | `https://user@example.com/jimbarritt/tsk` |
+| HTTPS with user | `https://user@github.com/<owner>/<repo>` |
 | SSH URL | `ssh://git@github.com/jimbarritt/tsk.git` |
 | SSH URL with port | `ssh://git@github.com:22/jimbarritt/tsk.git` |
 | scp-like SSH | `git@github.com:jimbarritt/tsk.git` |
@@ -1740,7 +1742,7 @@ a mission ID (`thread start` also runs with none, and makes a thread with no mis
 accept the ID when the mission has a record, and, for a ledger not yet migrated, when a
 briefing document at
 `missions/<category>/<ID>-<slug>.md` or `missions/<category>/<ID>.md` exists (for
-example `missions/operational/M-EXAMPLE-AA-official-ledger.md` for `M-EXAMPLE-AA`). The ID in
+example `missions/operational/M-EXAMPLE-AA-04-official-ledger.md` for `M-EXAMPLE-AA-04`). The ID in
 a file name is `M-` and the groups of capitals and digits that follow, up to the slug.
 It fails on any other ID with `error: no such mission: <ID>`. Older skills pass a briefing
 path as a second argument: it is accepted and ignored.
@@ -1816,7 +1818,7 @@ a branch switch between pauses needs no tracking.
 The latest entry is the one with the highest `seq`. A thread with no entries has no
 latest entry yet; `thread resume` prints `{}` for it. `thread list` sorts threads by the
 latest entry's `timestamp`, newest first, with threads that have no entry last. The
-`written_by` values across all entries are the set of actors that have touched the thread.
+`written_by` values across all entries are the set of actors that touched the thread.
 `thread resume` and the session start warn when no writer of the thread is the current
 actor: a writer is the current actor when both actors are known and equal, or when either
 is unknown and both instances are known and equal. The warning names each other writer by
@@ -1881,7 +1883,7 @@ does not fetch.
 
 ## `external-events/`
 
-The external event queue (M-EXAMPLE-AA, T-19) is the `external_events` table: a 1-based
+The external event queue is the `external_events` table: a 1-based
 `position` and the `envelope` text of each event. The watermark is the one row of the
 `watermark` table.
 
@@ -1905,7 +1907,7 @@ One compact JSON object for each event:
 
 ### Watermark
 
-How far a consumer has processed the queue: `processed_through`, a non-negative integer,
+How far a consumer processed the queue: `processed_through`, a non-negative integer,
 and `updated_at`, the UTC time the watermark was last advanced. Positions `1` to
 `processed_through` are done.
 
@@ -1914,7 +1916,7 @@ and `updated_at`, the UTC time the watermark was last advanced. Positions `1` to
   and does not write the watermark.
 - Advancing takes a count. A count below the current value fails. A count equal to
   it is a no-op and pushes nothing. A higher count writes the row and pushes. A
-  consumer advances only after it has processed every event up to that count, so after an
+  consumer advances only after it processes every event up to that count, so after an
   interrupted run the watermark is behind rather than past skipped events.
 
 ## Local-only files
@@ -1944,7 +1946,7 @@ Content: `<name>-<suffix>` and a trailing newline. Readers strip all whitespace.
   removed. An empty result becomes `repo`.
 - `<suffix>` is 8 lowercase hexadecimal characters, random per clone.
 
-Example: `tsk-180ae86e`. Minted once, by the first command that needs it and finds the
+Example: `tsk-1234abcd`. Minted once, by the first command that needs it and finds the
 file absent or empty, and read unchanged forever after. It survives a rename or relocation of
 the clone directory, which a hash of the path would not. A failure to mint writes
 nothing. The `tsk/bootstrap` scripts and the binary share this file. It names the
@@ -2003,7 +2005,7 @@ without a thread. Never in the ledger and never pushed.
 |---|---|
 | Timestamp | UTC, second precision, `YYYY-MM-DDTHH:MM:SSZ` (`date -u +%Y-%m-%dT%H:%M:%SZ`). |
 | Commit | A git commit is the full 40-character lowercase hexadecimal SHA-1. A Dolt commit is a 32-character hash. |
-| Thread ID | 8 characters, `[0-9a-z]`. Minted as 8 lowercase hexadecimal characters; IDs minted before hex minting are base36 (for example `aaaaaaaa`) and stay valid. Unique among the threads of the ledger: a new ID that matches an existing thread is discarded and minted again, up to 100 attempts. |
+| Thread ID | 8 characters, `[0-9a-z]`. Minted as 8 lowercase hexadecimal characters; IDs minted before hex minting are base36 (for example `4abc0xyz`) and stay valid. Unique among the threads of the ledger: a new ID that matches an existing thread is discarded and minted again, up to 100 attempts. |
 | Actor URN | `urn:tsk:instance:<kind>:<key>`, the URN of a harness instance (ADR 0029): `<kind>` is `cloud` or `worktree`, and `<key>` is the instance key, the cloud session ID or `<clone-id>/<worktree-name>`. A pause entry's `written_by` contains the bare instance key. The URN is its fallback for a code worktree of a clone with no clone ID, where `<key>` is the basename of `git rev-parse --git-dir` (`.git` in a main code worktree). Entries and commit messages written before ADR 0029 contain `urn:tsk:cloudsession:<id>` and `urn:tsk:worktree:<name>`, and stay valid. |
 | Text encoding | UTF-8. JSON strings use standard JSON escaping. |
 

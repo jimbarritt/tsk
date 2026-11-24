@@ -57,7 +57,7 @@ commands write them. An import does not create threads.
 
 | In the plan | In the ledger |
 |---|---|
-| A goal or project | A mission: `tsk mission create`, then `set` for its purpose and decision authority. A mission ID is `M-` and a short upper-case name, for example `M-EXAMPLE-EP`. A ledger can have a mission prefix of 3 or 4 capital letters (`tsk mission prefix`), which `create` then adds: `M-EXAMPLE-AA`. A number at the end marks a part of a mission: `M-EXAMPLE-AA` is a part of `M-EXAMPLE-AA`. |
+| A goal or project | A mission: `tsk mission create`, then `set` for its purpose and decision authority. A mission ID is `M-` and a short upper-case name, for example `M-EXAMPLE-AA`. A ledger can have a mission prefix of 3 or 4 capital letters (`tsk mission prefix`), which `create` then adds: `M-XXX-EXAMPLE-AA`. A number at the end marks a part of a mission: `M-XXX-EXAMPLE-AA-01` is a part of `M-XXX-EXAMPLE-AA`. |
 | A step under it | A task: `tsk task add`, then `task set` for its status (`todo`, `in-progress` or `done`). tsk numbers tasks `T-01`, `T-02` and so on within the mission. |
 | A step or goal that waits for another | `tsk task block` for tasks of one mission, `tsk mission block` for missions. |
 | A decision already made | `tsk decision add`, with `--by` for who decided, `--on` for the date if it is not today, `--task` if it concerns one task, and `--adr` if an ADR in the repo records it. |
@@ -66,8 +66,8 @@ commands write them. An import does not create threads.
 | Limits on how the work is done | Constraints: `tsk mission constraint add`, one line each. |
 | What the work does not cover | Out of scope: `tsk mission out-of-scope add`, one line each. |
 | Notes, research, reports and reference material | Documents on `tsk/docs`, under `missions/<category>/<ID>/`, written with `tsk ledger doc put` and linked with `tsk mission link <id> <path> --role intelligence`, `report` or `design`. |
-| An idea not yet planned | It has no mission yet. Put the idea in a document and link it to an administrative idea-capture mission (create `M-EXAMPLE-CT` with `--category administrative` once), or create a mission named for the idea if it is clear enough to name. |
-| A one-off task that belongs to no goal | A task on an administrative mission, for example `M-EXAMPLE-AA`. An administrative mission has no end, and its status stays `in-progress`. |
+| An idea not yet planned | It has no mission yet. Put the idea in a document and link it to an administrative idea-capture mission (create `M-EXAMPLE-CC` with `--category administrative` once), or create a mission named for the idea if it is clear enough to name. |
+| A one-off task that belongs to no goal | A task on an administrative mission, for example `M-EXAMPLE-CD`. An administrative mission has no end, and its status stays `in-progress`. |
 
 A mission is done when you set its status to `done` with `tsk mission set <id> status
 done`. tsk does not check its objectives or its tasks. Set the status yourself, and only
@@ -150,7 +150,7 @@ remove`, `task unblock`, `question edit` and `ledger doc rm` correct a mistake. 
 document from stdin with a here-document:
 
 ```bash
-tsk ledger doc put missions/operational/M-EXAMPLE-EP/research.md <<'EOF'
+tsk ledger doc put missions/operational/M-EXAMPLE-AA/research.md <<'EOF'
 # Research: machine setup
 ...
 EOF

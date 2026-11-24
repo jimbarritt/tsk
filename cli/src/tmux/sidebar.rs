@@ -419,17 +419,17 @@ mod raw {
 mod tests {
     use super::*;
 
-    const PANES: &str = "M-EXAMPLE-AA\t%3\t@2\t0\t1\t\t\t\n\
-M-EXAMPLE-AA\t%0\t@0\t1\t\twaiting\tIdea capture\tRetracted Before Anyone Noticed\n\
-M-EXAMPLE-AA\t%4\t@0\t0\t\tworking\tOther\tSecond agent\n\
+    const PANES: &str = "M-XXX-EXAMPLE-EA\t%3\t@2\t0\t1\t\t\t\n\
+M-XXX-EXAMPLE-EA\t%0\t@0\t1\t\twaiting\tIdea capture\tRetracted Before Anyone Noticed\n\
+M-XXX-EXAMPLE-EA\t%4\t@0\t0\t\tworking\tOther\tSecond agent\n\
 notes\t%1\t@1\t1\t\t\t\t\n\
-M-EXAMPLE-AA\t%2\t@3\t1\t\tworking\tLarge scale…\tOther Robot\n";
+M-XXX-EXAMPLE-FG\t%2\t@3\t1\t\tworking\tLarge scale…\tOther Robot\n";
 
     #[test]
     fn each_session_is_one_row_with_its_first_agent_pane() {
         let rows = parse_rows(PANES);
         assert_eq!(rows.len(), 3);
-        assert_eq!(rows[0].session, "M-EXAMPLE-AA");
+        assert_eq!(rows[0].session, "M-XXX-EXAMPLE-EA");
         assert_eq!(rows[0].state, "waiting");
         assert_eq!(rows[0].mission_name, "Idea capture");
         assert_eq!(rows[0].actor, "Retracted Before Anyone Noticed");
@@ -440,7 +440,7 @@ M-EXAMPLE-AA\t%2\t@3\t1\t\tworking\tLarge scale…\tOther Robot\n";
                 ..Row::default()
             }
         );
-        assert_eq!(rows[2].session, "M-EXAMPLE-AA");
+        assert_eq!(rows[2].session, "M-XXX-EXAMPLE-FG");
         assert_eq!(rows[2].state, "working");
     }
 
@@ -460,12 +460,12 @@ M-EXAMPLE-AA\t%2\t@3\t1\t\tworking\tLarge scale…\tOther Robot\n";
     #[test]
     fn the_list_marks_the_current_session_and_the_selection() {
         let rows = parse_rows(PANES);
-        let lines = render(&rows, "M-EXAMPLE-AA", 0, 32);
+        let lines = render(&rows, "M-XXX-EXAMPLE-FG", 0, 32);
         assert_eq!(lines[0], " tsk sessions");
-        assert!(lines[2].starts_with("\x1b[7m 1 ● M-EXAMPLE-AA"));
+        assert!(lines[2].starts_with("\x1b[7m 1 ● M-XXX-EXAMPLE-EA"));
         assert_eq!(lines[3], "     Idea capture");
         assert!(lines[4].contains("     Retracted Before Anyone"));
-        assert!(lines.iter().any(|l| l == "▸3 ◐ M-EXAMPLE-AA"));
+        assert!(lines.iter().any(|l| l == "▸3 ◐ M-XXX-EXAMPLE-FG"));
         assert!(lines.iter().any(|l| l == " 2   notes"));
     }
 

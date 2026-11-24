@@ -771,7 +771,7 @@ mod tests {
                 HomeKey::NexusAlt("work-api".to_string(), "1a2b3c4d".to_string()),
                 "work-api~1a2b3c4d",
             ),
-            (HomeKey::Clone("tsk-180ae86e".to_string()), "_tsk-180ae86e"),
+            (HomeKey::Clone("tsk-1234abcd".to_string()), "_tsk-1234abcd"),
         ] {
             assert_eq!(key.dir_name(), name);
             assert_eq!(HomeKey::from_dir_name(name), Some(key));

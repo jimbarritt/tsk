@@ -2,7 +2,7 @@
 
 Status: design, 2026-11-14. The diagrams of session start, of moving a thread and of
 thread states show built behaviour (tsk 0.57.0 to 0.63.0, ADR 0030 and ADR 0032). The
-diagram of `tsk harness new` is a design. The `tsk harness new` command
+diagram of `tsk harness new` is a design by the maintainer. The `tsk harness new` command
 does not exist yet, and this page gives no date for it.
 
 The steps in words are in
@@ -21,7 +21,7 @@ The steps in words are in
 ## A cloud session starts
 
 A new cloud session has one repository attached, so the fetch of the nexus at session start
-fails. That is expected. The agent attaches the nexus with `add_repo`, does not clone it, and
+fails. The agent attaches the nexus with `add_repo`, does not clone it, and
 reads `tsk ledger status` to learn the next step. One question round then gives the robot
 and the work.
 
@@ -59,7 +59,7 @@ the `session_...` ID from the `Session title:` line that the command prints.
 
 ## A terminal session starts
 
-A terminal needs no `add_repo` and no `list_sessions`. The nexus is attached to the machine
+A terminal session calls neither `add_repo` nor `list_sessions`. The nexus is attached to the machine
 once, and `git` on the machine fetches it. The robots in use are read from this machine's
 liveness files and its tmux panes.
 
@@ -191,7 +191,7 @@ remains the holder until a pause or a take-over changes it.
 
 ## Decisions on tsk harness new
 
-The ledger records these as decisions of M-EXAMPLE-AA, tasks T-30 and T-31, and question Q-05.
+The ledger records these as decisions.
 
 1. **A robot is busy while it is the holder of a thread**, not while it has an open session. The ledger
    gives the same answer in every place, so a robot that pauses in the cloud is free to resume elsewhere

@@ -4,7 +4,7 @@ Since tsk 0.9.0 a mission is a record in the ledger, and its tasks, decisions an
 questions are records too. Nobody writes a briefing by hand, and an agent does not write a
 briefing document that repeats the records. A briefing is a projection of the records.
 Projections are planned and not built yet. This template stays as the shape a projection
-will take. Until then, an agent that needs a summary renders its own from
+will take. Until then, an agent that needs a summary renders a summary from
 `tsk mission list <id> --json`.
 
 A briefing is a rendering of a mission for a specific actor. The same mission renders
@@ -12,11 +12,10 @@ differently for a human and for a cloud agent. This template is the rendering fo
 
 The template works at any level. A top level mission and a leaf mission use the same
 fields. There is one task list. A task becomes a mission only when it is delegated to a
-different actor from the one holding this mission; those tasks hold a Delegated to
-value and get their own briefing rendered from them. All other tasks are the holder's
-own work and stay plain.
+different actor from the actor of this mission; those tasks have a Delegated to
+value and get their own briefing rendered from them. All other tasks stay plain.
 
-Fields marked **tsk** come from the tsk domain. Fields marked **harness** are supplied
+Fields marked **tsk** are defined by the tsk domain. Fields marked **harness** are supplied
 by the harness and are not part of the mission itself. A briefing rendered for a human may
 omit most harness fields.
 
@@ -116,23 +115,22 @@ or anything that waits on a reply.}
 the mission.
 
 **Category.** A mission is administrative or operational, set by which subdirectory of
-the ledger's `missions/` it sits in rather than by a field in the briefing.
+the ledger's `missions/` it is in rather than by a field in the briefing.
 
 **Reports.** A mission reports once or repeatedly over time, whichever suits it. There
 is no rule fixing which. A report also takes addenda: a later finding is appended to the
 existing report rather than replacing it or starting a new document.
 
-A report carries feedback and never an open question. State what you found, including an
-inconsistency in your inputs and a judgement you had to make to get past it. Do not ask
-the reader to confirm, decide, or come back to you. Where a finding needs a decision or
+A report contains feedback and never an open question. State what you found, including an
+inconsistency in your inputs and a judgement you had to make to get past it. Do not request
+a confirmation, a decision, or a follow-up. Where a finding needs a decision or
 further work, that belongs where work is tracked, as a mission or a task; the report
-records the finding. Reading a report tells you what happened, and never leaves you
-owing it a reply.
+records the finding. A report states what happened and requires no reply.
 
 **Task objectives.** Every task has one, by the model. In the table, write it short. A
 delegated task's full objective lives in its own briefing.
 
-**Objective lines.** Write states, not activities. "The push arrives and `git ls-remote`
+**Objective lines.** Write states, not activities. "The push completes and `git ls-remote`
 returns the commit" is a state. "Implement push" is an activity. Where possible, make
 the state executable: a test that passes, a command that returns zero, a file that
 exists.
@@ -145,18 +143,17 @@ even when it seems obvious.
 belongs in `docs/` and the briefing points at it.
 
 **Decision authority.** The value is sometimes "not yours, see mission {id}". Write
-that explicitly. An actor that does not know a decision is deferred will make it.
+that explicitly. An actor that is not told a decision is deferred makes it.
 
 **Constraints versus execution constraints.** Test: would a human doing this mission
 need it? If yes, it is a constraint on the objective and belongs under Constraints. If
 it only exists because a harness enforces it, it belongs under Execution constraints.
 
-**Out of scope.** This is the most useful section to write. It is the list of implied
-tasks the actor would otherwise infer.
+**Out of scope.** The list of implied tasks the actor would otherwise infer.
 
 **Delegation.** A task becomes a mission when it is handed to a different actor from the
-one holding this mission. Only then does it need a briefing. Assignment alone is not the
-test: every task on an agent's own task list has that agent as its actor, and none of
+actor of this mission. Only then does it need a briefing. Assignment alone is not the
+test: every task on an agent's task list has that agent as its actor, and none of
 them is a mission. Most tasks never become missions.
 
 **One list only.** Do not keep a second list of the delegated tasks. Any summary table
@@ -166,7 +163,7 @@ elsewhere is generated from this one. Two authored copies of the same fact drift
 write them into the mission itself.
 
 **Report location.** Written to `missions/{id}/{id}-{slug}-report.md`: the briefing's
-own filename with a `report` suffix, inside a subdirectory named for the mission's ID.
+filename with a `report` suffix, inside a subdirectory named for the mission's ID.
 The subdirectory exists only once the mission starts executing; the briefing itself
 stays a flat file until then. The full filename, not a generic `report.md`, is
 deliberate: the file may be found outside its directory, and its name should still say
@@ -181,7 +178,7 @@ which mission it belongs to.
 
 | Field | Value |
 |---|---|
-| ID | M-008-01 |
+| ID | M-EXAMPLE-AA-01 |
 | Assignee | cloud agent, Sonnet 5 |
 | Blocked by | M-006 |
 
@@ -206,7 +203,7 @@ tsk state persists outside the local machine. Parent: M-008.
 
 ## Decision authority
 
-Shell out to the git binary. The Rust git library choice is not yours. See M-008-04.
+Shell out to the git binary. The Rust git library choice is not yours. See M-EXAMPLE-AA-04.
 
 ## Constraints
 

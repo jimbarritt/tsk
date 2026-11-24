@@ -289,7 +289,7 @@ pub fn entries_of(store: &dyn LedgerStore, id: &str) -> Result<Vec<entry::Stored
 }
 
 /// The mission ID at the start of a briefing's file name: `M-` and the groups of capitals
-/// and digits that follow, up to the slug. `M-EXAMPLE-AA-official-ledger.md` is `M-EXAMPLE-AA`.
+/// and digits that follow, up to the slug. `M-EXAMPLE-CH-04-official-ledger.md` is `M-EXAMPLE-CH-04`.
 pub fn mission_id_of_file(path: &str) -> Option<String> {
     let name = Path::new(path).file_name()?.to_str()?;
     let stem = name.strip_suffix(".md").unwrap_or(name);
@@ -1147,8 +1147,8 @@ mod tests {
     #[test]
     fn session_title_is_the_actor_and_the_mission_or_whichever_there_is() {
         assert_eq!(
-            session_title(Some("Plain Statement Of Fact"), Some("M-EXAMPLE-AA")).as_deref(),
-            Some("M-EXAMPLE-AA: Plain Statement Of Fact")
+            session_title(Some("Plain Statement Of Fact"), Some("M-EXAMPLE-EN-02")).as_deref(),
+            Some("M-EXAMPLE-EN-02: Plain Statement Of Fact")
         );
         assert_eq!(
             session_title(Some("alice"), None).as_deref(),
@@ -1161,7 +1161,7 @@ mod tests {
     #[test]
     fn thread_id_must_be_eight_lowercase_base36_characters() {
         assert!(check_thread_id("1234abcd").is_ok());
-        assert!(check_thread_id("aaaaaaaa").is_ok());
+        assert!(check_thread_id("4abc0xyz").is_ok());
         assert!(check_thread_id("1234abc").is_err());
         assert!(check_thread_id("1234ABCD").is_err());
         assert!(check_thread_id("../../xy").is_err());
@@ -1196,20 +1196,20 @@ mod tests {
     fn mission_id_comes_from_the_file_name_before_the_slug() {
         let id = |p: &str| mission_id_of_file(p);
         assert_eq!(
-            id("missions/operational/M-EXAMPLE-AA-official-ledger.md").as_deref(),
-            Some("M-EXAMPLE-AA")
+            id("missions/operational/M-EXAMPLE-CH-04-official-ledger.md").as_deref(),
+            Some("M-EXAMPLE-CH-04")
         );
         assert_eq!(
             id("missions/operational/M-EXAMPLE-BS-01.md").as_deref(),
             Some("M-EXAMPLE-BS-01")
         );
         assert_eq!(
-            id("missions/operational/M-EXAMPLE-AA-ledger-store.md").as_deref(),
-            Some("M-EXAMPLE-AA")
+            id("missions/operational/M-EXAMPLE-CH-02-01-ledger-store.md").as_deref(),
+            Some("M-EXAMPLE-CH-02-01")
         );
         assert_eq!(
-            id("M-EXAMPLE-AA-tsk-schema.md").as_deref(),
-            Some("M-EXAMPLE-AA")
+            id("M-XXX-EXAMPLE-DE-tsk-schema.md").as_deref(),
+            Some("M-XXX-EXAMPLE-DE")
         );
         assert_eq!(id("missions/operational/notes.md"), None);
         assert_eq!(id("missions/operational/M-lower.md"), None);
@@ -1643,8 +1643,8 @@ mod tests {
 
     #[test]
     fn an_instance_is_cut_short_for_a_person() {
-        assert_eq!(short_instance("cse_01AAAAAAAAAAAAAAAAAAAAAAA1"), "01Sw1xdt");
-        assert_eq!(short_instance("tsk-180ae86e/main"), "tsk-180ae86e/main");
+        assert_eq!(short_instance("cse_01EEEEEEEEEEEEEEEEEEEEE1"), "01EEEEEE");
+        assert_eq!(short_instance("tsk-1234abcd/main"), "tsk-1234abcd/main");
         assert_eq!(short_instance("abc"), "abc");
     }
 

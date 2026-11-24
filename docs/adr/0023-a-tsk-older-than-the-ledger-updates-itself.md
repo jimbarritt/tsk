@@ -4,8 +4,7 @@ Date: 2026-10-23
 
 ## Status
 
-Accepted. Decided on 2026-10-18 (M-EXAMPLE-AA, the review's questions). Built in 0.18.0
-(M-EXAMPLE-AA T-10). Extracted from the decision records in M-EXAMPLE-AA T-11.
+Accepted. Decided by the maintainer on 2026-10-18. Built in 0.18.0.
 
 ## Context
 
@@ -15,7 +14,7 @@ on its first write. An older `tsk` then stops with `unsupported ledger version` 
 through its work when another session upgrades the ledger. Before 0.18.0 that session
 stopped, and a person had to update `tsk` and run the command again.
 
-It was ruled that a command that fails because the ledger is newer should warn and do the
+The maintainer ruled that a command that fails because the ledger is newer should warn and do the
 upgrade itself.
 
 ## Decision
@@ -40,5 +39,5 @@ upgrade itself.
 - A session in the middle of its work survives another session's upgrade of the ledger.
 - A binary released before 0.18.0 cannot update itself. Its sessions must be updated by
   hand once.
-- A layout change can arrive in a session without a person choosing it. The warning line
+- A layout change can be applied in a session without a person choosing it. The warning line
   says so, and the release notes name the change.

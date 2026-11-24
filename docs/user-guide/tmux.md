@@ -48,7 +48,7 @@ Run `tsk tmux install` again after a tsk update that changes the settings. tsk 0
 
 ```
 (0) + M-EXAMPLE-AA:         ● Idea capture              Retracted Before Anyone Noticed   tsk
-(1) + M-EXAMPLE-AA:        ◐ Large scale…              Other Robot                       tmp
+(1) + M-EXAMPLE-EM:          ◐ Large scale…              Other Robot                       tmp
 (2) + notes:                                                                            root
 ```
 
@@ -75,7 +75,7 @@ A robot that a tmux pane shows while the pane runs `claude` is taken. The robot 
      Idea capture
      Retracted Before Anyone No…
 
- 2 ◐ M-EXAMPLE-AA
+ 2 ◐ M-EXAMPLE-EM
      Large scale…
      Other Robot
 ```
@@ -83,7 +83,7 @@ A robot that a tmux pane shows while the pane runs `claude` is taken. The robot 
 - `▸` marks the session you are in. The state glyphs are the same as in the chooser.
 - In the sidebar, `j` and `k` (or the arrow keys) select the next and the previous session. `Enter` switches to the selected session. A digit from `1` to `9` switches to that session, and `q` closes the sidebar.
 - `prefix B` opens the sidebar when it is closed and gives it the focus when it is open. `prefix B` closes the sidebar when it has the focus.
-- While it is open, the sidebar follows you. Two tmux hooks, `client-session-changed` and `session-window-changed`, run `join-pane`, which puts the same pane into each session and window you switch to. The focus stays on your work. The list program keeps running, so its selection stays.
+- While it is open, the sidebar appears in each session you switch to. Two tmux hooks, `client-session-changed` and `session-window-changed`, run `join-pane`, which puts the same pane into each session and window you switch to. The focus stays on your work. The list program keeps running, so its selection stays.
 - The list refreshes every second.
 - The width is 32 columns. Put `set -g @tsk_sidebar_width 40` in your tmux config, before the `source-file` line, to change it.
 

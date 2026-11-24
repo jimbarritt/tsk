@@ -595,14 +595,14 @@ mod tests {
         let robots = vec![
             robot(
                 "Credit Where It's Due",
-                &[("aaaaaaaa", "M-EXAMPLE-AA", "2026-11-13T18:32:32Z")],
+                &[("aaaaaaaa", "M-EXAMPLE-EA", "2026-11-13T12:00:00Z")],
             ),
             robot("Noted, Not Expanded", &[]),
         ];
-        let missions = vec!["M-EXAMPLE-AA\tin-progress\t-\t-\tEnvironment".to_string()];
+        let missions = vec!["M-EXAMPLE-EA\tin-progress\t-\t-\tEnvironment".to_string()];
         let text = robot_first_prompt(None, &robots, &missions);
         assert!(text.contains("no robot is registered for it. Choose the robot first."));
-        assert!(text.contains("Credit Where It's Due\tfree\te6b3c55c M-EXAMPLE-AA 2026-11-13\n"));
+        assert!(text.contains("Credit Where It's Due\tfree\taaaaaaaa M-EXAMPLE-EA 2026-11-13\n"));
         assert!(text.contains("Noted, Not Expanded\tfree\tno threads"));
         assert!(text.contains("tsk actor attach \"<name>\""));
         assert!(text.contains("/tsk:construct-robot"));
@@ -613,7 +613,7 @@ mod tests {
             .unwrap();
         assert!(existing < construct);
         assert!(text.contains("in one AskUserQuestion call with two questions"));
-        assert!(text.contains("M-EXAMPLE-AA\tin-progress"));
+        assert!(text.contains("M-EXAMPLE-EA\tin-progress"));
         assert!(text.ends_with(SKIP_SENTENCE));
     }
 
@@ -748,20 +748,20 @@ mod tests {
         let robots = vec![robot(
             "Credit Where It's Due",
             &[
-                ("aaaaaaaa", "M-EXAMPLE-AA", "2026-11-13T18:32:32Z"),
-                ("aaaaaaaa", "M-EXAMPLE-AA", "2026-11-01T10:00:00Z"),
+                ("aaaaaaaa", "M-EXAMPLE-EA", "2026-11-13T12:00:00Z"),
+                ("bbbbbbbb", "M-EXAMPLE-FG", "2026-11-01T10:00:00Z"),
             ],
         )];
         let text = robot_first_prompt(Some("Credit Where It's Due"), &robots, &[]);
         assert!(text.contains("This session's robot is Credit Where It's Due."));
-        assert!(text.contains("aaaaaaaa M-EXAMPLE-AA 2026-11-13\n01d143d5 M-EXAMPLE-AA 2026-11-01"));
+        assert!(text.contains("aaaaaaaa M-EXAMPLE-EA 2026-11-13\nbbbbbbbb M-EXAMPLE-FG 2026-11-01"));
         assert!(text.contains("/tsk:resume-thread <thread-id>"));
         assert!(text.contains("do not offer a thread marked held by"));
     }
 
     #[test]
     fn with_no_robots_or_no_threads_the_prompt_offers_the_missions() {
-        let missions = vec!["M-EXAMPLE-AA\tin-progress\t-\t-\tEnvironment".to_string()];
+        let missions = vec!["M-EXAMPLE-EA\tin-progress\t-\t-\tEnvironment".to_string()];
         assert_eq!(
             robot_first_prompt(None, &[], &missions),
             unbound_prompt(&missions)

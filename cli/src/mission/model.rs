@@ -412,7 +412,7 @@ pub fn check_id(id: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "error: '{}' is not a mission ID; a mission ID looks like M-EXAMPLE-AA (capitals and digits in groups after M-, at most 64 characters)",
+            "error: '{}' is not a mission ID; a mission ID looks like M-XXX-EXAMPLE-DE (capitals and digits in groups after M-, at most 64 characters)",
             id
         ))
     }
@@ -967,7 +967,7 @@ mod tests {
 
     #[test]
     fn ids_follow_the_pattern() {
-        for ok in ["M-EXAMPLE-FL", "M-EXAMPLE-AA", "M-EXAMPLE-BC-03", "M-1"] {
+        for ok in ["M-EXAMPLE-FL", "M-XXX-EXAMPLE-DE", "M-EXAMPLE-BC-03", "M-1"] {
             assert!(valid_id(ok), "{}", ok);
         }
         for bad in [
@@ -980,15 +980,15 @@ mod tests {
     #[test]
     fn an_administrative_mission_starts_in_progress_and_keeps_it() {
         let mut all = Vec::new();
-        let m = create(&all, "M-EXAMPLE-AA", "Admin", Category::Administrative, None).unwrap();
+        let m = create(&all, "M-EXAMPLE-EN", "Admin", Category::Administrative, None).unwrap();
         assert_eq!(m.status, Status::InProgress);
         all.push(m);
         for status in ["todo", "done"] {
-            let err = set(&all, "M-EXAMPLE-AA", "status", status).unwrap_err();
+            let err = set(&all, "M-EXAMPLE-EN", "status", status).unwrap_err();
             assert!(err.contains("has no end"), "{}", err);
         }
-        assert!(set(&all, "M-EXAMPLE-AA", "status", "in-progress").is_ok());
-        let err = set(&all, "M-EXAMPLE-AA", "status", "blocked").unwrap_err();
+        assert!(set(&all, "M-EXAMPLE-EN", "status", "in-progress").is_ok());
+        let err = set(&all, "M-EXAMPLE-EN", "status", "blocked").unwrap_err();
         assert!(err.contains("todo, in-progress and done"), "{}", err);
     }
 

@@ -209,12 +209,12 @@ mod tests {
     fn the_transcript_path_replaces_every_separator_and_dot_of_the_directory() {
         let path = transcript_path(
             Path::new("/home/u/.claude"),
-            Path::new("/Users/a.b/trees/tsk/gur_nard"),
+            Path::new("/Users/a.b/trees/repo/fox_owl"),
             "abc",
         );
         assert_eq!(
             path,
-            PathBuf::from("/home/u/.claude/projects/-Users-jm-db-trees-tsk-gur-nard/abc.jsonl")
+            PathBuf::from("/home/u/.claude/projects/-Users-a-b-trees-repo-fox-owl/abc.jsonl")
         );
     }
 }

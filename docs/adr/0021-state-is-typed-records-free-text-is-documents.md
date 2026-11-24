@@ -4,19 +4,19 @@ Date: 2026-10-23
 
 ## Status
 
-Accepted. Decided on 2026-10-15 to 2026-10-17 in mission M-EXAMPLE-AA, and
-confirmed on 2026-10-20 (M-EXAMPLE-AA Q-01). Built from 0.14.0 (ledger layout 8). Extracted
-from the decision records in M-EXAMPLE-AA T-11. ADR 0014 (Dolt is the store) stands. ADR 0007
+Accepted. Decided by the maintainer on 2026-10-15 to 2026-10-17, and
+confirmed on 2026-10-20. Built from 0.14.0 (ledger layout 8). Extracted
+from the decision records. ADR 0014 (Dolt is the store) stands. ADR 0007
 (an event log as the source of truth, Markdown as a read-only projection) is replaced for
 missions and tasks: the source of truth is the typed records. Its idea of a read-only
-projection survives as M-EXAMPLE-AA T-14.
+projection survives as a planned task.
 
 ## Context
 
 Before layout 8, the state of the work was Markdown: a briefing per mission and an
 `index.md` that listed them. An agent read and rewrote those files by hand to change a
 task or record a decision. A change of status meant editing a table in prose, the index
-and the briefing could disagree, and no command could answer "which questions are open"
+and the briefing could state different values, and no command could answer "which questions are open"
 across missions without parsing Markdown.
 
 ## Decision
@@ -32,7 +32,7 @@ across missions without parsing Markdown.
 3. **A mission links to a document** by a record of mission, path and role. The role is
    `intelligence`, `report` or `design`. `tsk` checks that the path exists on the
    documents branch.
-4. **The index is a query, not a document.** `tsk mission list` prints every mission.
+4. **The index is a query.** `tsk mission list` prints every mission.
    `tsk mission list <id> --json` prints one mission in full. There is no `show` command
    and no Markdown output. An agent renders its own summary until projections exist.
 5. **Status values are `todo`, `in-progress` and `done`,** for missions and tasks.
@@ -45,19 +45,19 @@ across missions without parsing Markdown.
    of a choice. An ADR is a document in the code repository that explains an
    architectural choice. A decision can name an ADR by its path (`decision add --adr`),
    and `decision list --adr` finds the decisions that name one.
-8. **Documents stay on their own branch, not in Dolt rows** (M-EXAMPLE-AA Q-01). After the
+8. **Documents stay on a second branch, not in Dolt rows**. After the
    round-trip work of 0.18.0, the second branch costs nothing on a read and only one push
    when a document changed. Rows would merge a whole document as one cell, so two actors
    who edit one document would conflict where git merges their lines.
 
 ## Consequences
 
-- One command answers questions across the whole ledger. `tsk question list` lists every
+- One command queries the whole ledger. `tsk question list` lists every
   open question in every mission.
 - An agent changes the state with short commands instead of rewriting prose, and the
-  commands check what they write: an unknown mission or task ID is refused.
+  commands check what they write: an unknown mission or task ID fails.
 - People read the state through `tsk` commands or an agent's summary, not by opening a
-  file. Projections (M-EXAMPLE-AA T-14) are the planned read-only view.
+  file. Projections are the planned read-only view.
 - Each existing mission was moved to records by an agent through the commands, with no
   parser. A mission that is done is a bare record, with its final briefing as a linked
   document.

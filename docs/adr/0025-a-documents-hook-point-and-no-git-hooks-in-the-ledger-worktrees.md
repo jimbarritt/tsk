@@ -6,7 +6,7 @@ Date: 2026-10-24
 
 Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The ledger worktrees are worktrees of the bare clone in the ledger home. The hook scope and the hook files in the clone state directory are unchanged.
 
-Accepted. Decided on 2026-10-24 after a field test of 0.26.0. ADR 0017 (the ledger
+Accepted. Decided by the maintainer on 2026-10-24 after a field test of 0.26.0. ADR 0017 (the ledger
 is carried by plain git) and ADR 0020 (background publish) stand.
 
 ## Context
@@ -18,7 +18,7 @@ code repo's `.git`, so git ran the code repo's hooks for the commits, merges, ch
 pushes `tsk` made there. The hook, a lint of staged Markdown, rejected the ledger's
 documents. The `Stop` hook's background publish failed the same way, and its warning ended
 at the colon, because `tsk` kept the failing command's stderr out of the result record, and
-the hook had written its findings to stdout.
+the hook wrote its findings to stdout.
 
 Two needs followed. The code repo's git hooks must not apply to the ledger. And a repo
 must be able to check the ledger's documents as part of the push, with a lint tool of
@@ -35,8 +35,8 @@ its choice, without `tsk` depending on that tool or naming it.
    clone. `--no-verify` is not enough, because it skips only `pre-commit` and
    `commit-msg`. The one helper that runs in the user's own code worktree,
    `Git::in_code_worktree`, keeps the hooks.
-2. **`tsk` owns a documents hook point.** An executable script named `pre-docs-commit` is
-   the hook. `tsk` does not know what it does and has no dependency on any lint tool. Any
+2. **`tsk` defines a documents hook point.** An executable script named `pre-docs-commit` is
+   the hook. `tsk` is independent of what the script does and has no dependency on any lint tool. Any
    program can implement it.
 3. **The interface.**
    - Arguments: the changed document paths, relative to the documents worktree, one

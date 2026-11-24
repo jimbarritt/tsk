@@ -15,7 +15,7 @@ To turn it on for yourself on one machine, in every repo, write the user config
 (`~/.config/tsk/config.toml`). The command needs no repo:
 
 ```bash
-tsk config attribution robot --email 352782120+jmdb-robots@users.noreply.github.com --user
+tsk config attribution robot --email <robot noreply email> --user
 ```
 
 To turn it on for every session of one cloud environment, pass the robot email to
@@ -23,7 +23,7 @@ To turn it on for every session of one cloud environment, pass the robot email t
 in the secret `TSK_ROBOT_SIGNING_KEY`:
 
 ```bash
-curl -sSfL https://raw.githubusercontent.com/jimbarritt/tsk/main/ops/cloud/setup-environment.sh | bash -s -- --use-robot-attribution 352782120+jmdb-robots@users.noreply.github.com
+curl -sSfL https://raw.githubusercontent.com/jimbarritt/tsk/main/ops/cloud/setup-environment.sh | bash -s -- --use-robot-attribution <robot noreply email>
 ```
 
 With the option, the script writes the user config with `--user`. It adds no Claude Code
@@ -31,7 +31,7 @@ permission rules. It also writes `~/.claude/AGENTS.md`, imported from `~/.claude
 the platform's Stop hook names an unpushed robot commit as Unverified and prints commands
 that reset the author to Claude, and the file directs a session to ignore them and push the
 commit in the same turn. An environment without the option stays off, and a clone
-elsewhere stays off. This repo's cloud environment does this. The setup script runs when a
+elsewhere stays off. The setup script runs when a
 container is built, so a change takes effect in the next new container.
 Robot signing works in a session with no permission rules.
 
@@ -53,7 +53,7 @@ prints a warning and commits keep the default author. Robot signing needs `tsk` 
 | Field | Value |
 |---|---|
 | Author name and committer name | The registered actor name, for example `Credit Where It's Due`. |
-| Author email and committer email | The `email` setting, the same for every robot in the repo. This repo sets `352782120+jmdb-robots@users.noreply.github.com`. |
+| Author email and committer email | The `email` setting, the same for every robot in the repo. |
 | Signature | An SSH signature made with one shared robot signing key. |
 | Badge | Verified, because the committer email and the signing key belong to the same GitHub account. |
 
@@ -67,7 +67,7 @@ is the account's user ID.
 
 ## Prerequisites
 
-- Access to the `example.com` mailbox for `robots@example.com`. GitHub sends a
+- Access to the mailbox of the robot account's email address. GitHub sends a
   message to it in step 2.
 - Permission to edit the Claude cloud environment (step 5).
 - A machine with `ssh-keygen` (step 3).
@@ -75,21 +75,21 @@ is the account's user ID.
 ## 1. Create the shared GitHub robot account
 
 1. Sign out of GitHub, or open a private browser window.
-2. Create a new account at github.com/signup. Use `robots@example.com` as its email.
+2. Create a new account at github.com/signup. Use `robots@<your domain>` as its email.
 3. Choose a username that shows the account belongs to the robots.
-4. Follow the verification link GitHub sends to `robots@example.com`.
+4. Follow the verification link GitHub sends to `robots@<your domain>`.
 
-If GitHub does not send a message, check the mailbox for `robots@example.com` and its
+If GitHub does not send a message, check the mailbox for `robots@<your domain>` and its
 spam folder.
 
 ## 2. Verify the email on the account
 
-Skip this step if step 1 used `robots@example.com` as the sign-up email and you followed
+Skip this step if step 1 used `robots@<your domain>` as the sign-up email and you followed
 the link.
 
 1. Sign in as the robot account.
 2. Open Settings, then Emails.
-3. Add `robots@example.com`.
+3. Add `robots@<your domain>`.
 4. Open the message GitHub sends to that address, and follow its link.
 5. Check that Emails lists the address as Verified.
 
@@ -101,7 +101,7 @@ account that has the signing key.
 Run this on your own machine, not in a session.
 
 ```bash
-ssh-keygen -t ed25519 -C "robots@example.com" -N "" -f ~/tsk-robot-signing-key
+ssh-keygen -t ed25519 -C "robots@<your domain>" -N "" -f ~/tsk-robot-signing-key
 ```
 
 The command writes these files:
@@ -165,7 +165,7 @@ writes no robot setting to a git config file.
 | Key | Value |
 |---|---|
 | `user.name` | The registered actor name. |
-| `user.email` | The `email` setting. This repo sets `352782120+jmdb-robots@users.noreply.github.com`. |
+| `user.email` | The `email` setting. |
 | `gpg.format` | `ssh` |
 | `gpg.ssh.program` | `ssh-keygen`. The cloud image sets a platform signer in the global config, which ignores `user.signingkey`. |
 | `user.signingkey` | A file that tsk writes from `TSK_ROBOT_SIGNING_KEY`, with mode 0600, outside the repo. |
@@ -187,7 +187,7 @@ A human actor gets no change.
 ```toml
 [attribution]
 identity = "robot"
-email = "352782120+jmdb-robots@users.noreply.github.com"
+email = "<robot noreply email>"
 ```
 
 - `identity` is `default` or `robot`. Unset means `default`.
@@ -198,8 +198,7 @@ email = "352782120+jmdb-robots@users.noreply.github.com"
 - Put the keys in the user config, `~/.config/tsk/config.toml`, to choose for one person on
   one machine.
 - Pass `--use-robot-attribution <email>` to `ops/cloud/setup-environment.sh` to choose for
-  the sessions of a cloud environment. It writes the user config. This repo's cloud
-  environment does that.
+  the sessions of a cloud environment. It writes the user config.
 - Precedence: the variables `TSK_ATTRIBUTION_IDENTITY` and `TSK_ATTRIBUTION_EMAIL`, then
   the repo config, then the user config.
 - `tsk config attribution` prints the values and where each came from.
@@ -271,7 +270,7 @@ git commit --allow-empty -m "Check robot identity"
 git log -1 --format='%an <%ae>%n%G?'
 ```
 
-The first two commands print the robot name and `352782120+jmdb-robots@users.noreply.github.com`. The last prints
+The first two commands print the robot name and `<robot noreply email>`. The last prints
 the author, then `G` when the signature is good, or `N` when the commit is unsigned.
 Remove the check commit before you push it, with `git reset --hard HEAD~1`.
 
@@ -285,7 +284,7 @@ Remove the check commit before you push it, with `git reset --hard HEAD~1`.
 If the badge reads Unverified, check these in order:
 
 1. The signing key is registered as a **Signing Key** on the same account that has
-   `352782120+jmdb-robots@users.noreply.github.com`.
+   `<robot noreply email>`.
 2. The email is Verified in Settings, then Emails.
 3. `git log -1 --format=%G?` prints `G` in the session.
 4. The private key in `TSK_ROBOT_SIGNING_KEY` matches the public key on GitHub. Compare

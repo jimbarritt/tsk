@@ -685,7 +685,7 @@ fn paused_threads(store: &dyn LedgerStore) -> Result<Vec<PausedThread>, String> 
 }
 
 /// Numbered rows with each column padded to its widest cell, the number right-aligned:
-/// `   1) M-EXAMPLE-AA   Credit Where It's Due  aaaaaaaa`. The last column is not padded.
+/// `   1) M-XXX-EXAMPLE-EQ  Credit Where It's Due  aaaaaaaa`. The last column is not padded.
 fn numbered(rows: &[Vec<String>]) -> Vec<String> {
     let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
     let widths: Vec<usize> = (0..cols)
@@ -1827,13 +1827,13 @@ mod tests {
     #[test]
     fn the_session_is_named_after_the_mission_code_or_else_the_harness() {
         assert_eq!(
-            session_name(Some("M-EXAMPLE-AA"), "otter", |_| false),
-            "M-EXAMPLE-AA"
+            session_name(Some("M-XXX-EXAMPLE-EQ"), "otter", |_| false),
+            "M-XXX-EXAMPLE-EQ"
         );
         assert_eq!(session_name(None, "otter", |_| false), "otter");
         assert_eq!(session_name(Some(""), "otter", |_| false), "otter");
         assert_eq!(
-            session_name(Some("M-EXAMPLE-AA"), "otter", |s| s == "M-EXAMPLE-AA"),
+            session_name(Some("M-XXX-EXAMPLE-EQ"), "otter", |s| s == "M-XXX-EXAMPLE-EQ"),
             "otter"
         );
         assert_eq!(session_name(Some("M.X:1"), "otter", |_| false), "M_X_1");
@@ -2004,7 +2004,7 @@ mod tests {
             .map(|i| {
                 vec![
                     if i == 1 {
-                        "M-EXAMPLE-AA".to_string()
+                        "M-XXX-EXAMPLE-BR".to_string()
                     } else {
                         "M-EXAMPLE-FL".to_string()
                     },
@@ -2018,22 +2018,22 @@ mod tests {
             })
             .collect();
         let lines = numbered(&rows);
-        assert_eq!(lines[0], "   1) M-EXAMPLE-AA  Credit Where It's Due  t1");
+        assert_eq!(lines[0], "   1) M-XXX-EXAMPLE-BR  Credit Where It's Due  t1");
         assert_eq!(lines[1], "   2) M-EXAMPLE-FL      -                      t2");
         assert_eq!(lines[9], "  10) M-EXAMPLE-FL      Credit Where It's Due  t10");
     }
 
     #[test]
     fn the_branch_suggestions_come_in_order_and_only_those_that_apply() {
-        let all = branch_suggestions(Some(("T-25", "TEAM1-546")), Some("M-EXAMPLE-AA"), "kudu");
+        let all = branch_suggestions(Some(("T-25", "TEAM1-546")), Some("M-XXX-EXAMPLE-BR"), "kudu");
         let branches: Vec<Option<&str>> = all.iter().map(|s| s.branch.as_deref()).collect();
         assert_eq!(
             branches,
-            vec![Some("TEAM1-546"), Some("m-example-aa/kudu"), None]
+            vec![Some("TEAM1-546"), Some("m-xxx-example-br/kudu"), None]
         );
-        let by_harness = branch_suggestions(None, Some("M-EXAMPLE-AA"), "kudu");
+        let by_harness = branch_suggestions(None, Some("M-XXX-EXAMPLE-BR"), "kudu");
         let branches: Vec<Option<&str>> = by_harness.iter().map(|s| s.branch.as_deref()).collect();
-        assert_eq!(branches, vec![Some("m-example-aa/kudu"), None]);
+        assert_eq!(branches, vec![Some("m-xxx-example-br/kudu"), None]);
         let none = branch_suggestions(None, None, "kudu");
         let branches: Vec<Option<&str>> = none.iter().map(|s| s.branch.as_deref()).collect();
         assert_eq!(branches, vec![Some("kudu"), None]);
@@ -2042,13 +2042,13 @@ mod tests {
     #[test]
     fn the_branch_question_is_aligned_like_the_other_lists() {
         let suggestions =
-            branch_suggestions(Some(("T-25", "TEAM1-546")), Some("M-EXAMPLE-AA"), "kudu");
+            branch_suggestions(Some(("T-25", "TEAM1-546")), Some("M-XXX-EXAMPLE-BR"), "kudu");
         assert_eq!(
             render_branch_question(&suggestions),
             vec![
                 "Branch name?",
                 "  1) TEAM1-546              the ticket of task T-25",
-                "  2) m-example-aa/kudu  mission and harness name",
+                "  2) m-xxx-example-br/kudu  mission and harness name",
                 "  3) detached HEAD          the agent names the branch later",
                 "  or type a branch name",
             ]

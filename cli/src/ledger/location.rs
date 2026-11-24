@@ -564,9 +564,9 @@ mod tests {
     #[test]
     fn repo_below_finds_the_one_repository_that_is_not_the_nexus() {
         let root = tempfile::tempdir().unwrap();
-        let nexus = "https://github.com/acme/example-nexus";
+        let nexus = "https://github.com/acme/nexus";
         init_repo(&root.path().join("tsk"), "https://github.com/acme/tsk");
-        init_repo(&root.path().join("example-nexus"), nexus);
+        init_repo(&root.path().join("nexus"), nexus);
         init_repo(
             &root.path().join(".hidden"),
             "https://github.com/acme/hidden",
@@ -574,7 +574,7 @@ mod tests {
         std::fs::create_dir(root.path().join("plain")).unwrap();
 
         assert_eq!(
-            repo_below(root.path(), Some("git@github.com:acme/example-nexus.git")),
+            repo_below(root.path(), Some("git@github.com:acme/nexus.git")),
             Some(root.path().join("tsk"))
         );
         assert_eq!(repo_below(root.path(), None), None);

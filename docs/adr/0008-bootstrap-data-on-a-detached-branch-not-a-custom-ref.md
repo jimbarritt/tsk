@@ -9,7 +9,7 @@ Accepted.
 ## Context
 
 The original design (see `docs/domain/bootstrap-rationale.md` and ADR history)
-held tsk's own task and mission tracking in a custom git ref, `refs/tsk/bootstrap`,
+contained tsk's own task and mission tracking in a custom git ref, `refs/tsk/bootstrap`,
 rather than a branch. The intent: keep this data out of `git branch -a`, out of a
 plain clone's branch list, and out of GitHub's PR-target dropdown, since it is
 data, not a line of development. Agents accessed it via a fixed, detached
@@ -31,8 +31,8 @@ Investigation, in order:
    immediately, and an existing branch (`main`) both received a normal push
    and, separately, a fresh pull, without issue. Only the custom ref failed.
 3. **Ruled out it being about "which repo" in a multi-repo session.** The
-   session that hit this had `tsk` and `example-nexus` both attached, prompting the
-   suspicion that repo count was the cause. It was not: the identical push,
+   session that failed this way had two repos attached, which raised the
+   suspicion that the number of repos was the cause. It was not: the identical push,
    run again from a clean single-purpose worktree, still failed the same way.
 4. **Tried deleting a branch, as a second data point.** `git push origin
    --delete <branch>` also returned HTTP 403, from the same worktree that had
@@ -58,15 +58,15 @@ Investigation, in order:
    {"message":"Write access to this GitHub API path is not permitted through this proxy."}
    ```
 
-   This is Anthropic's own proxy, refusing the write before it ever reaches
-   GitHub's permission model. It rules out a GitHub App permissions fix
+   This is Anthropic's own proxy, failing the write before GitHub's
+   permission model is consulted. It rules out a GitHub App permissions fix
    entirely: there is no scope to grant that changes this, because GitHub is
    never consulted.
 
 ## Decision
 
 Move the bootstrap data store off the custom ref and onto an ordinary branch,
-`tsk/bootstrap`, which this sandbox has proven it can push, update, and fetch
+`tsk/bootstrap`, which this sandbox pushes, updates, and fetches
 via plain git commands. Everything else about the design is unchanged:
 
 - Still materialised at a fixed, well-known worktree path
@@ -79,7 +79,7 @@ via plain git commands. Everything else about the design is unchanged:
   (`refs/heads/tsk/bootstrap` in place of `refs/tsk/bootstrap`) changed.
 - The `SessionStart` hook and `CLAUDE.md` instructions are otherwise unaffected.
 
-The pre-existing history was carried across losslessly: the branch was created
+The pre-existing history was copied losslessly: the branch was created
 directly from the tip of the old custom ref's commit history, not rebuilt from
 scratch.
 
@@ -96,8 +96,8 @@ scratch.
   creation outside `refs/heads/*`); a human with direct repo access can remove
   it via the GitHub UI or API if wanted.
 
-  Amended 2026-09-16. This consequence previously ended "it is otherwise
-  harmless to leave in place". The orphaned ref shadows the branch. Git resolves
+  Amended 2026-09-16. This consequence previously ended by stating that the
+  ref was otherwise harmless in place. The orphaned ref shadows the branch. Git resolves
   an unqualified `tsk/bootstrap` against `refs/tsk/bootstrap` before
   `refs/heads/tsk/bootstrap`, so `git fetch origin tsk/bootstrap` exits 0 and
   returns the orphaned ref's content, frozen at 2026-09-14. No error is raised,
@@ -133,7 +133,7 @@ A Claude Code cloud session pushed the same commit, `322106e`, to six targets on
 | Delete `experiment/dolt-ledger` | Not tested: the branch was already gone on origin |
 
 Creating a branch under `refs/heads/*` is the only ref operation that worked. A custom
-ref, a tag and a branch deletion were refused. The decision stands, and ADR 0014's use of
+ref, a tag and a branch deletion failed. The decision stands, and ADR 0014's use of
 `dolt remote add --ref refs/heads/<branch>` rests on the same rule. Two branches from
 this experiment, `push-test-2026-10-15` and the earlier `experiment/dolt-ledger`, needed
 deleting by hand.

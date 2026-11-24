@@ -8,14 +8,14 @@ Accepted
 
 ## Context
 
-tsk uses a client-daemon architecture where multiple processes (CLI, TUI, agents) communicate with a central daemon over a Unix domain socket. We need a message protocol for this communication that supports both commands (write operations) and queries (read operations).
+tsk uses a client-daemon architecture. Multiple processes (CLI, TUI, agents) communicate with a central daemon over a Unix domain socket. We need a message protocol that supports both commands (write operations) and queries (read operations).
 
 The protocol must be:
 
 - Simple to implement without external dependencies initially.
 - Able to support multiple concurrent clients.
 - Flexible enough to migrate to a network transport (TCP, WebSocket) later.
-- Lightweight — messages are small (hundreds of bytes), throughput is low (tens of messages per minute, not thousands per second).
+- Lightweight: messages are small (hundreds of bytes), throughput is low (tens of messages per minute, not thousands per second).
 
 ## Decision
 
@@ -29,21 +29,21 @@ Each message is a JSON object with a `type` field used for dispatch. No standard
 
 ```json
 {"type":"thread_start","slug":"fix-login","priority":"normal"}
-{"type":"thread_started","id":3,"dir":"/home/user/.tsk/threads/fix-login"}
+{"type":"thread_started","id":3,"dir":"/home/<user>/.tsk/threads/fix-login"}
 {"type":"error","message":"slug already exists"}
 ```
 
 **Pros:**
 
 - Minimal boilerplate. Fewest bytes on the wire.
-- No spec to learn — entirely custom.
+- No spec to learn: the protocol is entirely custom.
 
 **Cons:**
 
-- No request/response correlation. Relies on ordering — send one, read one. Cannot pipeline multiple requests on a single connection.
+- No request/response correlation. Relies on ordering: send one, read one. Cannot pipeline multiple requests on a single connection.
 - No standard error format. Every client must implement its own error handling conventions.
 - Custom protocol means custom documentation. New contributors or agents have nothing to reference.
-- Migration to a network transport would require adding correlation IDs and error conventions — effectively reinventing JSON-RPC.
+- Migration to a network transport would require adding correlation IDs and error conventions, which reinvents JSON-RPC.
 
 ### 2. JSON-RPC 2.0 (chosen)
 
@@ -51,7 +51,7 @@ A lightweight, transport-agnostic standard. Requests have `method`, `params`, `i
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"thread.start","params":{"slug":"fix-login","priority":"normal"}}
-{"jsonrpc":"2.0","id":1,"result":{"id":3,"dir":"/home/user/.tsk/threads/fix-login"}}
+{"jsonrpc":"2.0","id":1,"result":{"id":3,"dir":"/home/<user>/.tsk/threads/fix-login"}}
 {"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"slug already exists"}}
 ```
 
@@ -59,9 +59,9 @@ A lightweight, transport-agnostic standard. Requests have `method`, `params`, `i
 
 - Request/response correlation via `id`. Supports pipelining and out-of-order responses.
 - Standard error format with codes. Consistent across CLI, TUI, and agents.
-- Well-known spec — agents and contributors can reference it without custom documentation.
+- Well-known spec: agents and contributors can reference it without custom documentation.
 - Transport-agnostic by design. Moving from Unix socket to TCP or WebSocket requires no protocol changes.
-- Rust crates available (`jsonrpc-core`, `jsonrpsee`) if we later want validation, middleware, or transport switching. Not required initially — can implement by hand with serde.
+- Rust crates available (`jsonrpc-core`, `jsonrpsee`) if we later want validation, middleware, or transport switching. Not required initially: the protocol can be implemented by hand with serde.
 
 **Cons:**
 
@@ -70,18 +70,18 @@ A lightweight, transport-agnostic standard. Requests have `method`, `params`, `i
 
 ### 3. REST/HTTP over Unix socket
 
-Full HTTP semantics (verbs, paths, headers, status codes) over the Unix socket. This is what Docker does.
+Full HTTP semantics (verbs, paths, headers, status codes) over the Unix socket. Docker uses this approach.
 
 **Pros:**
 
-- Rich semantics — GET/POST/PUT/DELETE map naturally to queries and commands.
-- Enormous ecosystem of tooling (curl, Postman, every HTTP client library).
+- Rich semantics: GET/POST/PUT/DELETE map to queries and commands.
+- Tooling such as curl, Postman, and every HTTP client library.
 - Docker validates the approach at scale.
 
 **Cons:**
 
 - Significant parsing overhead for HTTP headers on every request. Overkill for small local messages.
-- Requires an HTTP server library (e.g. hyper, actix-web) — a heavy dependency for what is fundamentally a simple message exchange.
+- Requires an HTTP server library (e.g. hyper, actix-web), a heavy dependency for a simple message exchange.
 - The REST resource model (nouns + verbs) is more structure than tsk needs at this stage.
 
 ### 4. Protocol Buffers / gRPC
@@ -98,14 +98,14 @@ Binary serialisation with schema enforcement and code generation. gRPC provides 
 
 - Adds a code generation step (protoc) to the build.
 - Significant dependency weight (tonic, prost for Rust).
-- Binary format is not human-readable — harder to debug by tailing the socket.
+- Binary format is not human-readable, which makes debugging by tailing the socket harder.
 - The compactness advantage is irrelevant for tsk's message sizes (hundreds of bytes) and throughput (low).
 - Premature optimisation for a problem we don't have.
 
 ## Consequences
 
 - Initial implementation is hand-rolled: serde for JSON, manual `id` tracking, newline framing. No external RPC framework dependency.
-- Messages are human-readable — can be debugged with `socat` or `nc` against the socket.
+- Messages are human-readable and can be debugged with `socat` or `nc` against the socket.
 - The `id` field enables future pipelining even though the first implementation will be synchronous request-response.
-- If tsk later needs network access (remote agents, web dashboard), the protocol moves to TCP or WebSocket with zero changes to the message format.
-- If throughput or schema enforcement becomes a concern, Protocol Buffers can be introduced as a serialisation layer beneath the same RPC semantics.
+- If tsk later needs network access (remote agents, web dashboard), the transport can change to TCP or WebSocket. The message format stays the same.
+- If throughput or schema enforcement becomes a concern, Protocol Buffers can be a serialisation layer beneath the same RPC semantics.

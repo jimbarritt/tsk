@@ -1,5 +1,5 @@
 //! A command refused because the ledger layout is newer than this tsk supports updates
-//! tsk and runs again (M-EXAMPLE-AA T-10). The update is faked: `TSK_SELF_UPDATE_CMD` names a
+//! tsk and runs again. The update is faked: `TSK_SELF_UPDATE_CMD` names a
 //! script that the update step runs instead of the real update, and the binary honours
 //! it only with `TSK_TEST_MODE=1`.
 

@@ -43,7 +43,7 @@ the layout before the move.
 
 Missions, objectives, constraints, out of scope, tasks, decisions, questions and thread
 state are now records: typed rows in the Dolt database, written through `tsk` commands.
-The ledger is at layout 15: layout 15 adds tasks.ext_tracking_id. Layout 14 (0.41.0): a document has an 8 character id in its file name (`report.3f2a9c1e.md`), `mission_documents` links by `doc_id`, and `tsk mission list <id> --json` prints `id` and `urn` for a linked document; the first `doc put`, `mv`, `rm` or push on a layout 14 ledger renames the files that have no id. Layout 13 (0.40.0): a task, a decision and a question have a `uid`, so
+The ledger is at layout 15: layout 15 adds tasks.ext_tracking_id. Layout 14 (0.41.0): a document has an 8 character id in its file name (`report.3f2a9c1e.md`), `mission_documents` links by `doc_id`, and `tsk mission list <id> --json` prints `id` and `urn` for a linked document. The first `doc put`, `mv`, `rm` or push on a layout 14 ledger renames the files that have no id. Layout 13 (0.40.0): a task, a decision and a question have a `uid`, so
 `tsk mission list <id> --json` prints a `urn` for each that survives a renumbering. Layout 12
 (ADR 0030, 0.39.0): an actor belongs to a session, never to a harness instance. `thread_bindings`, keyed by `instance`, replaces `bindings`; an actor has a
 `uid` and a name history (`actor_names`); a session's actors are rows of `session_actors`, one
@@ -261,7 +261,6 @@ tsk ledger push` once, and `tsk ledger status` shows a `Background publish:` lin
 - `tsk ledger discard` lists what it would drop, and `tsk ledger discard --yes` drops
   every local change before the push. Never use `dolt reset`.
 
-<!-- LEAD: confirm the T-05 migration ran before merging this section -->
 This repo's missions are records. A mission that is done has a bare record, with its
 final briefing as a document linked to it.
 
@@ -270,9 +269,7 @@ Design rationale for this setup: `docs/domain/bootstrap-rationale.md` and
 
 ## Run transcripts
 
-Disabled. Do not push session transcripts anywhere. The transcript repo
-`<gh-org>/<transcript-repo-name>` is not set up yet. When it is, this section states how
-to push to it (see M-EXAMPLE-AA, T-06).
+Disabled. Do not push session transcripts anywhere.
 
 ## Cloud environment set-up
 
@@ -284,19 +281,19 @@ This repo is public. Its ledger is in a private nexus repo. Never write these in
 in the repo, a commit message or a pull request, and write them into a ledger record or
 document only after `tsk ledger status` shows `refs branches (nexus)`:
 
-- The names of cloud environments, their network settings and allowed hosts, and
+- The names of the maintainer's cloud environments, their network settings and allowed hosts, and
   their setup scripts.
 - The names of environment variables and network secrets in those environments, and the
   hosts a secret is sent to.
 - The names of GitHub tokens, keys and other credentials, and where each is stored.
-- Any analysis of a weakness in the setup: which environment can leak a key, which
+- Any analysis of a weakness in the maintainer's setup: which environment can leak a key, which
   credential has admin rights, which control does not exist.
 
-Report such details to the user in the conversation only. When the private nexus exists, they
+Report such details to the maintainer in the conversation only. When the private nexus exists, they
 go into its ledger. A name that the code itself reads, such as `TSK_ROBOT_SIGNING_KEY`,
 is public by design and is not covered by this rule; what it is set in, and where, is.
 
-Before writing anything about the user's accounts, credentials or environments, check whether
+Before writing anything about the maintainer's accounts, credentials or environments, check whether
 the destination is public. If it is, or if you cannot tell, do not write it there.
 
 ## Branches
@@ -325,13 +322,13 @@ If `git merge-base` or `git log` ever reports two branches as unrelated and that
 surprises you, check `git rev-parse --is-shallow-repository` before concluding a
 history rewrite happened. If it prints `true`, run `git fetch --unshallow origin`
 and compare again. This is a real, recorded failure mode, found and fixed during
-M-EXAMPLE-AA: a session spent real time and real concern diagnosing `main` as
+a session that spent real time and real concern diagnosing `main` as
 force-pushed with a disjoint history, when the clone was shallow at two
 different boundaries.
 
 ## Recovery from a main rewrite
 
-M-EXAMPLE-AA (T-08) rewrites `main` once: `git filter-repo` corrects the author,
+One task rewrites `main` once: `git filter-repo` corrects the author,
 committer and trailers of every commit for attribution, re-signs each commit with the
 robot key, and force-pushes the result. The rewrite changes commit metadata only. Every
 tree stays identical to the commit it replaces.
@@ -344,8 +341,8 @@ above); `false` means the rewrite happened.
 
 A cloud session recovers through regeneration (`/tsk:regenerate-cloud-instance`): the
 new session clones `main` fresh, so there is nothing to reconcile, and the old session
-is marked for archive. This runs case by case, as each session is returned to, the rule
-M-EXAMPLE-AA set for the bootstrap migration. No bulk migration.
+is marked for archive. This runs case by case, as the maintainer returns to each session, the rule
+set for the bootstrap migration. No bulk migration.
 
 A local clone, or any worktree that outlives a cloud container, recovers by hand:
 
@@ -412,5 +409,5 @@ When a commit is blocked for a missing verdict:
 2. Give an agent a document check only with an instruction to run the skill and read
    the whole worklist. An agent that is denied reports the denial to its parent. The
    parent does not replay the agent's command.
-3. If the skill's record step is denied in your own session, stop and tell the user. Do not
+3. If the skill's record step is denied in your own session, stop and tell the maintainer. Do not
    commit with `--no-verify`, and do not change a permission setting.

@@ -4,9 +4,9 @@ Date: 2026-10-20
 
 ## Status
 
-Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The directory of the file remote is named `ledger` and is a worktree of the ledger home's bare clone.
+Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The directory of the file remote is named `ledger`, a worktree of the ledger home's bare clone.
 
-Accepted. Decided on 2026-10-20 after the review in
+Accepted. Decided by the maintainer on 2026-10-20 after the review in
 [2026-10-19-is-dolt-the-right-store.md](../arch/2026-10-19-is-dolt-the-right-store.md)
 (Option 5) and the two spikes in
 [2026-10-20-option-5-spikes.md](../arch/2026-10-20-option-5-spikes.md). It changes how the
@@ -19,7 +19,7 @@ Until 0.20.0 the ledger ref contained Dolt's own git blobstore. `dolt push` and 
 spoke to the git remote themselves. Each call ran many git processes and network round
 trips, and a publish took 3.4 s through a 330 ms network shim. The cost came from the
 round trips inside Dolt, not from the size of the data. tsk calls the publish at the start
-and the pause of every thread, so the cost sat on the commands people wait for.
+and the pause of every thread, so the cost applied to commands that people wait for.
 
 ## Decision
 

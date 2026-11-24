@@ -4,7 +4,7 @@ Date: 2026-09-17
 
 ## Status
 
-Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The worktrees of the ledger are worktrees of a bare clone in a ledger home, one per repo, not of the code repo.
+Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): the worktrees of the ledger are worktrees of a bare clone in a ledger home, one per repo. They are not worktrees of the code repo.
 
 Accepted. Refines ADR 0008, which stands: the data still lives on the branch
 `refs/heads/tsk/bootstrap`. Only the checkout location changes.
@@ -13,21 +13,21 @@ Accepted. Refines ADR 0008, which stands: the data still lives on the branch
 
 ADR 0008 kept the bootstrap worktree at
 `$(git rev-parse --git-common-dir)/tsk/bootstrap-ref-wt`, a path inside the
-repository's own `.git/` directory. The reasoning was that anything under `.git/`
+repository's `.git/` directory. The reasoning was that anything under `.git/`
 is per-clone and untracked by construction, with no `.gitignore` entry to
 maintain and no way for it to leak into `main`.
 
 That reasoning is correct, and the mechanism underneath it was never faulty: pushes
 from that worktree were saved on `refs/heads/tsk/bootstrap` correctly throughout. The
-location failed for a different reason, observed during M-EXAMPLE-AA on
+location failed for a different reason, observed on
 2026-09-17.
 
 1. **It reads as tampering with git internals.** A path containing `/.git/`
    has a strong convention: that directory is git's private state, not a
-   place to edit files. Work stopped twice in one session believing an agent
-   edited a ref, when it had edited an ordinary working-tree file in a
+   place to edit files. The maintainer twice stopped work in one session believing an agent
+   edited a ref, when it edited an ordinary working-tree file in a
    linked worktree. Both times the mechanism was correct and the reading was
-   reasonable. A path that repeatedly needs defending is a poor path.
+   reasonable.
 
 2. **Tooling makes the same judgement.** Claude Code's auto-mode permission
    classifier escalated `Edit` calls against that path to a human prompt, while
@@ -35,7 +35,7 @@ location failed for a different reason, observed during M-EXAMPLE-AA on
    mission-plan update therefore required a human approval, which defeats
    unattended operation. This is inference from observed behaviour rather than
    from documentation: the diagnostics log records no per-call permission
-   verdicts. The correlation was consistent, and the path is the obvious
+   verdicts. The correlation was consistent, and the path is the
    discriminator.
 
 3. **Local disk pollution was the original concern.** Keeping the checkout out
@@ -79,7 +79,7 @@ rather than destroying it.
 - The worktree no longer appears anywhere inside the repository. `git worktree
   list` still shows it, which is the correct place for it to be visible.
 - Two paths now need a machine-local home rather than one, since the nexus will
-  join it. That is the point of choosing a conventional root.
+  join it.
 - A second defect was found and fixed while making this change:
   `fetch-bootstrap-ref.sh` ran `git reset --hard` unconditionally, so calling it
   to resolve the worktree path silently discarded uncommitted work. Path
@@ -94,14 +94,13 @@ rather than destroying it.
   that state, by ending a turn between the commit and the push in
   `push-bootstrap-ref.sh`. The `SessionStart` hook calls the fetch at every
   session start, so that reset runs unattended. `push-bootstrap-ref.sh` is now
-  idempotent and recovers the state whenever it runs; guarding the fetch path is
-  tracked as M-EXAMPLE-AA T-11.
+  idempotent and recovers the state whenever it runs.
 - Anything with the old path is stale. `$TSK_BOOTSTRAP_WT` is re-exported by
   the `SessionStart` hook each session, so it corrects itself.
 - The deeper question of storing mission metadata separately from the main
-  repository is unaffected and remains future work.
+  repository is unaffected.
 
 ## References
 
-Decided during M-EXAMPLE-AA, 2026-09-17. Refines
+Decided with the maintainer, 2026-09-17. Refines
 [ADR 0008](0008-bootstrap-data-on-a-detached-branch-not-a-custom-ref.md).

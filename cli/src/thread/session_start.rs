@@ -1035,8 +1035,8 @@ mod tests {
     #[test]
     fn a_later_start_names_the_thread_and_says_not_to_resume() {
         assert_eq!(
-            later_start_context("aaaaaaaa", Some("M-EXAMPLE-AA")),
-            "This session is bound to thread aaaaaaaa (mission M-EXAMPLE-AA), and its first session start gave the thread's context. Continue the work. Do not run /tsk:resume-thread."
+            later_start_context("aaaaaaaa", Some("M-XXX-EXAMPLE-EQ")),
+            "This session is bound to thread aaaaaaaa (mission M-XXX-EXAMPLE-EQ), and its first session start gave the thread's context. Continue the work. Do not run /tsk:resume-thread."
         );
     }
     use std::path::PathBuf;

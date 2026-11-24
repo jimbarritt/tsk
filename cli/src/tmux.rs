@@ -386,7 +386,7 @@ pub fn tsk_conf(keys: &Keys) -> String {
          # your own session names.\n\
          set -g @tsk_rename_session on\n\
          \n\
-         # Room in the status line for a mission code such as M-EXAMPLE-AA.\n\
+         # Room in the status line for a mission code such as M-XXX-EXAMPLE-CH-06.\n\
          if -F '#{{e|<:#{{status-left-length}},30}}' 'set -g status-left-length 30'\n\
          \n\
          # The session chooser, on prefix {chooser}: state, mission, robot and directory on\n\
@@ -604,7 +604,7 @@ mod tests {
 
     #[test]
     fn session_names_replace_the_characters_tmux_replaces() {
-        assert_eq!(session_name_for("M-EXAMPLE-AA"), "M-EXAMPLE-AA");
+        assert_eq!(session_name_for("M-XXX-EXAMPLE-EA"), "M-XXX-EXAMPLE-EA");
         assert_eq!(session_name_for("a.b:c"), "a_b_c");
     }
 
@@ -645,7 +645,7 @@ mod tests {
     #[test]
     fn the_chooser_format_pads_a_session_name_of_nineteen_characters() {
         assert!(CHOOSER_FORMAT.starts_with("#{s/^#{session_name}//:#{p24:session_name}}"));
-        assert!("M-EXAMPLE-AA".len() < 24);
+        assert!("M-XXX-EXAMPLE-CB".len() < 24);
     }
 
     #[test]

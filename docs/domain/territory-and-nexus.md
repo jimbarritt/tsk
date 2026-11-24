@@ -121,12 +121,11 @@ it pushed.
 
 - Where the missions live in the tsk repository once cloud sessions must read them:
   a directory, or a git ref. (Resolved for the bootstrap: a directory,
-  `~/.planning/tsk/missions/` initially, moving into the repository before the first
-  cloud test, per M-EXAMPLE-AA.)
+  a directory outside the repository initially, moving into the repository before the first
+  cloud test.)
 - What the nexus index contains per project beyond the entry fields above.
 - Link direction: whether a link from nexus A to nexus B implies that B lists A, or
   links are one-way and a wider view is a traversal from wherever you start.
 - How the active territory filter is expressed in the command line interface.
 
-Expected territories, from the bootstrap sequence: work, personal, Ubiqtek, agentic
-research. Territories are independent of GitHub organisations.
+Territories are, for example: work, personal, a client, a research area. Territories are independent of GitHub organisations.

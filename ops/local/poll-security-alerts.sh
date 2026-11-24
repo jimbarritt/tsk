@@ -3,15 +3,8 @@ set -euo pipefail
 
 # Polls GitHub's Dependabot, code scanning and secret scanning alert APIs for one
 # repository, and appends each open alert as one event to the external event queue
-# on the ledger (M-EXAMPLE-AA T-19), in a single `tsk events append-batch` call covering
+# on the ledger, in a single `tsk events append-batch` call covering
 # every alert this run finds.
-#
-# Needs a real personal access token, not the Action's own automatic GITHUB_TOKEN:
-# Dependabot alerts and secret scanning alerts both reject an installation-type token
-# outright, confirmed live 2026-09-20, regardless of declared permissions. Only code
-# scanning alerts work with GITHUB_TOKEN. A classic PAT with the security_events
-# scope (or a fine-grained PAT with the matching per-endpoint read permissions) covers
-# all three, so this script uses one PAT throughout rather than mixing tokens.
 #
 # Usage: poll-security-alerts.sh <owner/repo>
 # Reads the token from the GH_PAT environment variable.

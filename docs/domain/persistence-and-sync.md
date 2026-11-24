@@ -40,9 +40,9 @@ support beads and Gas Town moving from SQLite to Dolt.
 - A custom ref is not fetched by a normal clone or fetch; it must be fetched
   explicitly.
 - Data is stored as git blobs using `git hash-object`. A blob has no filename;
-  filenames come from listing blobs in a tree object.
+  filenames are stored by listing blobs in a tree object.
 - The sequence: blob, then tree, then commit, then point the ref at the commit.
-- No working copy is needed. A bare repository holds only the git internals.
+- No working copy is needed. A bare repository contains only the git internals.
 - Concurrent writes use compare and swap: fetch the current remote ref state, build a
   new commit on top of it, then push with `--force-with-lease`. If another writer got
   there first, the push is rejected; fetch again, rebuild, retry.
@@ -71,5 +71,5 @@ Rust is confirmed. Go was considered for portfolio value and rejected.
 - Daemon addressing across projects: one `tskd` serving many projects, or one per
   project.
 
-These are decided by mission M-EXAMPLE-AA, the official ledger mission (not yet broken
+These are decided by the official ledger mission (not yet broken
 into its own briefing at the time of writing).

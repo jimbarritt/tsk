@@ -35,7 +35,7 @@ Every binding is one row of the ledger's `thread_bindings` table (`bindings`, ke
 `actor`, before layout 12): the instance key, its kind (`cloud` or `worktree`), the thread
 ID and the registration time. An instance has one row, so binding it to another thread
 replaces the row. The actors of a session are separate rows (`session_actors`, ADR 0030):
-the binding is on the instance, which is the key a new session holds, and the actor is on
+the binding is on the instance, whose ID a new session has, and the actor is on
 the session. A thread can have any number of rows. The
 table has no foreign key to `threads`: `tsk thread stop` deletes the thread and every row
 that names it, of either kind.
@@ -77,16 +77,16 @@ does not expose `<name>` directly; it has to be derived from `--git-dir`.
 The name is unique only within one clone, and the ledger is shared by every clone. So the
 actor key of a code worktree is `<clone-id>/<worktree-name>`. The clone ID is the one in
 `.git/tsk-clone-id`, minted once per clone from the clone directory's name and a random
-suffix, and kept when the directory moves. The worktree name is `main` for the main
+suffix, and kept when the directory is moved. The worktree name is `main` for the main
 worktree and the basename of `--git-dir` for a linked one. Two clones never share a key. A
-recycled worktree name in one clone reuses the key, and so the old row: the new
+recycled worktree name in one clone reuses the actor key, and so the old row: the new
 worktree's first bind replaces it.
 
-Decided 2026-10-16, built by M-EXAMPLE-AA T-11. Before that, the binding of a code
+Decided 2026-10-16, built by a task of the schema work. Before that, the binding of a code
 worktree was a marker file, `$(git rev-parse --git-dir)/tsk-thread-id`, with the thread ID in
 it. The first command that resolves a worktree binding, finds the file and finds no row
 for the actor key writes the row from the file and removes the file. Nothing writes the file
-again. A bind or a detach of a worktree is a ledger write in the local store only (ADR 0019, from 0.24.0). The command does not push. It prints `note: saved in the local ledger store; it goes out with the next push (tsk thread start, pause or stop, or tsk ledger push)` on stderr, and the change goes out with the next publish. A worktree command also goes on when its first refresh fails and a local store exists. A cloud command still fails on either.
+again. A bind or a detach of a worktree is a ledger write in the local store only (ADR 0019, from 0.24.0). The command does not push. It prints `note: saved in the local ledger store; it goes out with the next push (tsk thread start, pause or stop, or tsk ledger push)` on stderr, and the next publish sends the change. A worktree command also proceeds when its first refresh fails and a local store exists. A cloud command still fails on either.
 
 The Stop hook check and `tsk thread binding --no-fetch` read the local ledger store only
 and never fetch, so they work offline. They read one table with one query, and they read
@@ -102,20 +102,20 @@ A thread ID is a bare slug: 8 characters, lowercase base36, checked against exis
 to leave the `threads/` namespace; the directory itself is the namespace, so a bare
 slug is enough inside it.
 
-Each thread has a directory, `threads/<slug>/`, holding the following. In the Dolt ledger
+Each thread has a directory, `threads/<slug>/`, containing the following. In the Dolt ledger
 the directory is a row of the `threads` table: `mission_id`, and `briefing_path` only for a
 mission with no record.
 
 - `index.md` (file ledger only): a stable pointer. It names the mission by ID
   (`Mission: <id>`). A thread for a mission with no record also links the mission
   briefing document. A thread made before the ID was stored has the link only, and the
-  reader derives the ID from the link's file name. The Dolt ledger holds the mission ID
+  reader derives the ID from the link's file name. The Dolt ledger contains the mission ID
   in the `threads` row.
 - `continuation-state.jsonl`: an append only store of continuation contexts that were
   passed between thread pause and resume. Named "thread continuation" in
   `docs/domain/ubiquitous-language.md`, qualified because the record already lives
   inside the thread's own directory. It is a state store that keeps its history, not a
-  log: what it holds is the state a resume reads, and earlier entries are kept rather
+  log: it contains the state a resume reads, and earlier entries are kept rather
   than being the point of the file.
 
 ## Continuation state entries
@@ -128,12 +128,12 @@ One JSON object per line, appended, never rewritten. Fields:
 | Mission briefing link | Binary | The briefing document the thread works on. Written only for a thread whose mission has no record |
 | Task ID | Agent (usually already known from thread state) | The task in progress when the thread paused. When the mission has a record, the binary checks it against the mission's tasks |
 | What's next | Agent | A short account of where things stand |
-| Git state | Binary | A nested `git` object. `git.ledger.commit` is the commit the ledger branch was at when the pause began, read before this entry is appended. It cannot be the commit the push creates: that commit holds this entry, so its hash is unknown here. `git.code.ref` is the full ref of the branch the code worktree is on at pause time. `git.code.commit` is the commit at its `HEAD`. |
+| Git state | Binary | A nested `git` object. `git.ledger.commit` is the commit the ledger branch was at when the pause began, read before this entry is appended. It cannot be the commit the push creates: that commit contains this entry, so its hash is unknown here. `git.code.ref` is the full ref of the branch the code worktree is on at pause time. `git.code.commit` is the commit at its `HEAD`. |
 | Timestamp | Script | When the entry was appended |
-| Written by | Script | The `bindings` actor key of the actor that wrote this entry: the session ID in a cloud session, otherwise `<clone-id>/<worktree-name>` (`main` for a main worktree). An entry written by 0.16.0 or earlier holds `urn:tsk:worktree:<name>` or `urn:tsk:cloudsession:<session-id>`, which `thread resume` treats as an unknown writer |
+| Written by | Script | The `bindings` actor key of the actor that wrote this entry: the session ID in a cloud session, otherwise `<clone-id>/<worktree-name>` (`main` for a main worktree). An entry written by 0.16.0 or earlier contains `urn:tsk:worktree:<name>` or `urn:tsk:cloudsession:<session-id>`, which `thread resume` treats as an unknown writer |
 
 The commit and timestamp fields are deterministic: a script captures them, since the
-same script already handles the git side of a pause. The mission comes from the thread.
+same script already handles the git side of a pause. The thread supplies the mission.
 Only the task ID and what's-next text involve judgement, and the task ID is usually
 already known rather than freshly decided.
 
@@ -165,11 +165,11 @@ request naming a mission.
    path only in the second case.
 5. `tsk thread start` with no mission argument mints a thread with no mission. Use it for
    continuity without a mission. The thread has no tasks: tasks belong to missions, and a
-   thread that needs ad hoc tasks takes an administrative mission such as `M-EXAMPLE-AA`.
+   thread that needs ad hoc tasks takes an administrative mission such as `M-EXAMPLE-EC`.
    `tsk thread set mission <mission-id> [<thread-id>]` attaches a mission later or changes
    it, and `tsk thread set mission --none [<thread-id>]` removes it. Entries already
    written keep the mission they were written with. The session start context for a bound
-   thread with no mission says so, gives the thread's latest what's next (or `none yet`),
+   thread with no mission states that, gives the thread's latest what's next (or `none yet`),
    and names `tsk thread set mission <mission-id>`.
 
 Everything in this path is scriptable. No agent judgement is needed once the mission
@@ -185,14 +185,14 @@ mission has a record, a task ID that is not one of its tasks stops the pause. A 
 no mission has no tasks: its task ID must be empty, and any other value stops the pause.
 The entry records the mission current at the pause, `null` for a thread with no mission.
 
-The pause rule: `HEAD` of the code worktree must be reachable from some branch on origin,
-not only from origin's default branch, because work happens on feature branches and in
+The pause rule: `HEAD` of the code worktree must be in the history of some branch on origin,
+not only in the history of origin's default branch, because work happens on feature branches and in
 other code worktrees. A detached `HEAD` stops the pause, because there is no branch to
 record in `git.code.ref`. The command takes its context from the directory it runs in,
 so it needs no record of branch switches: each entry is a snapshot at pause.
 
-A session that moves into another code worktree resolves the binding of that code
-worktree, not the binding it started with. No mechanism carries a binding across code
+A session that changes to another code worktree resolves the binding of that code
+worktree, not the binding it started with. No mechanism transfers a binding across code
 worktrees yet.
 
 `/pause-thread` is invoked manually, in the supervised operating context: a human runs
@@ -211,7 +211,7 @@ all three pass. A check that cannot run prints `unknown (...)` and does not pass
 `tsk thread skip` records, in a file in the clone's git directory, that this session or
 code worktree works without a thread. The Stop hook check passes in silence while the file
 exists. The record is local and is never in the ledger. `tsk thread start` and
-`tsk thread resume` remove it. The Stop hook check also passes when the ledger holds no
+`tsk thread resume` remove it. The Stop hook check also passes when the ledger contains no
 missions, because there is nothing to bind to.
 
 ### `/resume-thread <thread-id>`
@@ -258,22 +258,22 @@ thread, deletes the thread's directory (`index.md` and `continuation-state.jsonl
 and deletes every `bindings` row still pointing at it, of either kind. A thread that no
 longer exists cannot be a valid binding target for anyone. With no argument it
 targets the thread currently bound; given an explicit thread ID, it targets that
-thread instead, regardless of the current binding — how `/switch-thread` composes it
+thread instead, regardless of the current binding, as `/switch-thread` composes it
 below.
 
 A marker file from before the `bindings` table, in some other code worktree, that still
 names the stopped thread cannot be reached or cleaned up from here: it is local metadata
-inside that other code worktree's own git directory, invisible to this script. It goes
+inside that other code worktree's own git directory, invisible to this script. It becomes
 stale silently, and its first resolve there writes a row for a thread that no longer
 exists. Every other binding is a row, so stopping the thread clears it.
 
 ### `/switch-thread [<thread-id>]`
 
 Composes the three commands above rather than duplicating their logic: detach from
-the current thread, ask whether to stop (delete) it or leave it for someone to
+the current thread, ask whether to stop (delete) it or keep it for someone to
 resume later, then resume a different thread. Given an explicit thread ID, resumes
-that thread directly. Given none, lists existing threads (`tsk thread list`) and asks
-which to resume.
+that thread directly. Given none, lists existing threads (`tsk thread list`) and prompts
+for the thread to resume.
 
 ## Resolution at session start
 
@@ -285,13 +285,13 @@ work and prints the context message. It extends the ledger fetch with:
 3. If not found, prompt the agent to ask the human directly, as a structured question
    (`AskUserQuestion`: selectable options plus free text), not a plain message: no
    thread found, which mission do they want to work, with an initial inference offered
-   as a candidate option. The candidates come from `tsk mission list`. Once answered, the
+   as a candidate option. `tsk mission list` supplies the candidates. Once answered, the
    agent runs `/tsk:start-thread`. A person who wants no thread gets `tsk thread skip`.
-4. If the ledger holds mission records and the session is unbound, the context also says
+4. If the ledger contains mission records and the session is unbound, the context also states
    `Run `tsk mission list` to see the missions.` It does not name `index.md`, which the
    record model retires. A bound thread gets its mission and open tasks instead.
 5. If the plugin that loaded the hook is older than the plugin version the binary
-   expects, the context says so and names the update command. The hook passes its own
+   expects, the context states this and names the update command. The hook passes its own
    version with `--plugin-version`.
 
 The hook never creates a thread itself. Both branches end by naming a command and
@@ -301,7 +301,7 @@ letting the agent invoke it, not by the hook doing the loading or the asking its
 
 The `SessionStart` hook above names the required action once, at the very start of a
 session. Naming it once is not the same as it happening. A binding check that runs
-once at session start can be skipped when conversation moves elsewhere, leaving the
+once at session start can be skipped when the conversation changes subject, leaving the
 session unbound for its entire duration.
 
 **Mechanism.** A `Stop` hook, which calls `tsk thread guard`, runs on every turn,
@@ -309,13 +309,13 @@ not once at session start. It checks the current binding; if none is found, it b
 the turn from completing (`{"decision": "block", "reason": "..."}`), and the agent
 continues the same turn instead of handing control back. The reason text is the same
 instruction `tsk thread session-start` gives on a miss (one constant in the binary), so the two call sites cannot drift apart the way the push sequence
-once did (see `CLAUDE.md`). This holds even when the human's first message after a
+once did (see `CLAUDE.md`). This applies even when the human's first message after a
 `SessionStart` firing, or after a `/clear`, is unrelated to any mission: the agent may
 answer it, but the turn cannot end until a thread is bound, so the binding instruction
 cannot be silently dropped as a casualty of that answer.
 
 **Why a `Stop` hook and not `/goal`.** `/goal`'s evaluator is a fast model judging
-whether a condition holds from the transcript alone; whether a thread is bound is a
+whether a condition is true from the transcript alone; whether a thread is bound is a
 plain boolean fact, checkable by a deterministic script with no judgement involved. Using
 `/goal` for it would also occupy the one-goal-per-session slot a mission's own
 verification work might later want, and `/goal` is documented as built for the
@@ -335,6 +335,6 @@ trying a ninth time.
 
 **Guarantee.** The mechanism ensures binding even when the first message is unrelated
 to any mission. The `/clear` scenario is not covered by a live run: no tool call lets
-an agent trigger `/clear` on itself, the same limitation M-EXAMPLE-AA's report
-recorded. The guarantee holds by construction instead: the guard depends on no
+an agent trigger `/clear` on itself, the same limitation an earlier report
+recorded. The guarantee follows from the construction instead: the guard depends on no
 conversational state, only on the actor's `bindings` row, which `/clear` does not change, so its behaviour cannot differ before and after one.

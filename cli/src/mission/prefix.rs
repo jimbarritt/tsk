@@ -33,7 +33,7 @@ pub fn with_prefix(prefix: &str, id: &str) -> String {
     }
 }
 
-/// The ID without its trailing number, when it has one: `M-EXAMPLE-AA` for `M-EXAMPLE-AA`.
+/// The ID without its trailing number, when it has one: `M-XXX-EXAMPLE-CH` for `M-XXX-EXAMPLE-CH-01`.
 pub fn whole_of(id: &str) -> Option<&str> {
     let (whole, last) = id.rsplit_once('-')?;
     (!last.is_empty() && last.chars().all(|c| c.is_ascii_digit())).then_some(whole)
@@ -176,62 +176,75 @@ mod tests {
         assert_eq!(with_prefix("XXX", "M-XXX-EXAMPLE-CH"), "M-XXX-EXAMPLE-CH");
         assert_eq!(with_prefix("XXX", "M-XXX"), "M-XXX");
         // Another letter group is a name, not a prefix.
-        assert_eq!(with_prefix("XXX", "M-EXAMPLE-CZ-01"), "M-XXX-EXAMPLE-CZ-01");
+        assert_eq!(with_prefix("XXX", "M-EXAMPLE-FC-01"), "M-XXX-EXAMPLE-FC-01");
         assert_eq!(with_prefix("XXX", "M-XXXY"), concat!("M-XXX-", "XXXY"));
     }
 
     #[test]
     fn with_no_prefix_nothing_changes() {
-        let all = missions(&["M-EXAMPLE-AA"]);
-        let placed = place(&all, None, "M-EXAMPLE-AA", Some("M-EXAMPLE-FL"), None).unwrap();
-        assert_eq!(placed.id, "M-EXAMPLE-AA");
+        let all = missions(&["M-EXAMPLE-CH"]);
+        let placed = place(&all, None, "M-EXAMPLE-CH-02", Some("M-EXAMPLE-FL"), None).unwrap();
+        assert_eq!(placed.id, "M-EXAMPLE-CH-02");
         assert_eq!(placed.parent.as_deref(), Some("M-EXAMPLE-FL"));
         assert!(!placed.added);
     }
 
     #[test]
     fn a_new_id_gets_the_prefix_and_a_numbered_one_takes_its_whole_as_parent() {
-        let all = missions(&["M-EXAMPLE-AA"]);
-        let placed = place(&all, Some("XXX"), "M-EXAMPLE-AA", None, None).unwrap();
-        assert_eq!(placed.id, "M-EXAMPLE-AA");
-        assert_eq!(placed.parent.as_deref(), Some("M-EXAMPLE-AA"));
+        let all = missions(&["M-XXX-EXAMPLE-CH"]);
+        let placed = place(&all, Some("XXX"), "M-EXAMPLE-CH-01", None, None).unwrap();
+        assert_eq!(placed.id, "M-XXX-EXAMPLE-CH-01");
+        assert_eq!(placed.parent.as_deref(), Some("M-XXX-EXAMPLE-CH"));
         assert!(placed.added);
-        let kept = place(&all, Some("XXX"), "M-EXAMPLE-AA", Some("M-EXAMPLE-AA"), None).unwrap();
+        let kept = place(
+            &all,
+            Some("XXX"),
+            "M-XXX-EXAMPLE-CH-01",
+            Some("M-XXX-EXAMPLE-CH"),
+            None,
+        )
+        .unwrap();
         assert!(!kept.added);
-        let plain = place(&all, Some("XXX"), "M-EXAMPLE-AA", None, None).unwrap();
-        assert_eq!((plain.id.as_str(), plain.parent), ("M-EXAMPLE-AA", None));
+        let plain = place(&all, Some("XXX"), "M-EXAMPLE-BI", None, None).unwrap();
+        assert_eq!((plain.id.as_str(), plain.parent), ("M-XXX-EXAMPLE-BI", None));
     }
 
     #[test]
     fn a_numbered_id_needs_the_mission_it_is_a_part_of() {
-        let all = missions(&["M-EXAMPLE-AA"]);
-        let err = place(&all, Some("XXX"), "M-EXAMPLE-AA", None, None)
+        let all = missions(&["M-XXX-EXAMPLE-CH"]);
+        let err = place(&all, Some("XXX"), "M-XXX-EXAMPLE-EN-03", None, None)
             .err()
             .unwrap();
-        assert!(err.contains("part of M-EXAMPLE-AA"), "{}", err);
+        assert!(err.contains("part of M-XXX-EXAMPLE-EN"), "{}", err);
         assert!(err.contains("name of its own"), "{}", err);
-        let err = place(&all, Some("XXX"), "M-EXAMPLE-AA", None, None)
+        let err = place(&all, Some("XXX"), concat!("M-XXX-", "2026"), None, None)
             .err()
             .unwrap();
         assert!(err.contains("part of M-XXX,"), "{}", err);
         let err = place(
             &all,
             Some("XXX"),
-            "M-EXAMPLE-AA",
-            Some("M-EXAMPLE-AA"),
+            "M-XXX-EXAMPLE-CH-01",
+            Some("M-XXX-EXAMPLE-EC"),
             None,
         )
         .err()
         .unwrap();
-        assert!(err.contains("its parent is M-EXAMPLE-AA"), "{}", err);
+        assert!(err.contains("its parent is M-XXX-EXAMPLE-EC"), "{}", err);
     }
 
     #[test]
     fn a_renamed_mission_is_not_its_own_parent() {
-        let all = missions(&["M-EXAMPLE-AA"]);
-        let err = place(&all, Some("XXX"), "M-EXAMPLE-AA", None, Some("M-EXAMPLE-AA"))
-            .err()
-            .unwrap();
+        let all = missions(&["M-XXX-EXAMPLE-CH"]);
+        let err = place(
+            &all,
+            Some("XXX"),
+            "M-XXX-EXAMPLE-CH-01",
+            None,
+            Some("M-XXX-EXAMPLE-CH"),
+        )
+        .err()
+        .unwrap();
         assert!(err.contains("no mission has that ID"), "{}", err);
     }
 }

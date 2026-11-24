@@ -9,13 +9,13 @@ no longer depends on `tskd`.
 
 ## Context
 
-`tskd` is a per-user daemon. It holds the original thread and task model in `~/.tsk/`
-and serves it over a Unix socket with JSON-RPC (ADR 0002, ADR 0003). The TUI reads from
-it by polling (ADR 0006). It also serialises writes: every write goes through one
-process, so writes never run concurrently.
+`tskd` is a per-user daemon that stores the original thread and task model in `~/.tsk/`
+and serves the model over a Unix socket with JSON-RPC (ADR 0002, ADR 0003). The TUI reads
+from the daemon by polling (ADR 0006). The daemon also serialises writes: every write
+passes through one process, so writes never run concurrently.
 
-M-EXAMPLE-AA moves missions, threads, continuation state and the external event queue
-into ledgers held in git. A ledger is a branch, either `refs/heads/tsk/ledger` in the
+The tsk ledger relocates missions, threads, continuation state and the external event queue
+into ledgers stored in git. A ledger is a branch, either `refs/heads/tsk/ledger` in the
 managed repo or a namespaced branch in the nexus (`ledger-layout.md`). The nexus
 records each managed repo in `nexus.json` and where its ledger lives. The `tsk` binary
 reads and writes ledgers with the `git` executable and no daemon.
@@ -43,18 +43,18 @@ names.
 - The `daemon` crate and its tests stay in the workspace until the TUI no longer depends
   on `tskd`, then they are removed. The tests sit in `daemon/tests/` so that removal
   touches the daemon crate only.
-- The thread and task data in `~/.tsk/` belongs to the original model. Its live usages
+- The thread and task data in `~/.tsk/` is part of the original model. Its live usages
   in other projects are migrated by hand.
-- A TUI that watches many ledgers fetches each on an interval. The cost of that is not
+- A TUI that shows many ledgers fetches each on an interval. The cost of that is not
   measured yet.
 
 ## Potential future extension: a local cache index
 
 A local process, or the binary itself, can populate a local index database from the
 ledgers it fetches, so that a view over many ledgers reads one local store instead of
-many git trees. This is an optimisation only. The ledgers stay the source of truth, and
-the index is a projection that can be rebuilt from them at any time.
+many git trees. The ledgers stay the source of truth, and the index is a projection that
+can be rebuilt from them at any time.
 
-It is deferred until the full model and measured performance justify it. Cache
+The extension is deferred until the full model and measured performance are available. Cache
 semantics, such as invalidation, staleness and the behaviour on a failed fetch, depend
 on both.

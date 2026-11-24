@@ -6,7 +6,7 @@ SETUP_DIR="${SETUP_DIR:-/usr/local/share/tsk-setup}"
 
 # Options, passed by the environment's setup script as
 #   curl -sSfL <this file's URL> | bash -s -- [--use-robot-attribution <email>] [--co-author "<Name <email>>"] [--nexus <url>] [--features <names>]
-# --use-robot-attribution <email>: turn on robot commit attribution (M-EXAMPLE-AA) for the
+# --use-robot-attribution <email>: turn on robot commit attribution for the
 # sessions of this environment, with <email> as the robot's git email. The environment also
 # needs the secret TSK_ROBOT_SIGNING_KEY. Without the option, attribution stays off.
 # --co-author "<Name <email>>": write [attribution] co_author to the user config, with the
@@ -68,7 +68,7 @@ case "$(uname -m)" in
   *) echo "unsupported machine: $(uname -m)" >&2; exit 1 ;;
 esac
 
-# ssh-keygen: git signs a robot commit with it (M-EXAMPLE-AA). A fresh container has no
+# ssh-keygen: git signs a robot commit with it. A fresh container has no
 # package lists, so apt-get install alone fails: update them first.
 command -v ssh-keygen >/dev/null || { apt-get update -qq && apt-get install -y openssh-client; }
 
@@ -166,7 +166,7 @@ else
   echo "WARNING: claude is not on PATH, so the plugins are not installed" >&2
 fi
 
-# Optional features (M-EXAMPLE-AA T-44), with --features only. The names go to [features]
+# Optional features, with --features only. The names go to [features]
 # enabled in the user config, and tsk thread session-start runs each enabled feature.
 # software-english installs the swe pre-commit check in the session's repo and in each git
 # checkout beside it, because .git/ is never cloned. An earlier version of this script
@@ -235,7 +235,7 @@ if [ -n "$ROBOT_EMAIL" ]; then
   cat >> "$HOME/.claude/AGENTS.md" <<'MD'
 # Robot commit attribution
 
-This environment signs commits as a robot (tsk, M-EXAMPLE-AA): the committer email is the
+This environment signs commits as a robot (tsk): the committer email is the
 robot email, and the robot key signs each commit. GitHub shows these commits as Verified.
 A robot commit carries an `Agent-Session` trailer and, in a supervised session with a
 co-author set, a `Co-authored-by` trailer.

@@ -1401,7 +1401,7 @@ mod cases {
             &[
                 "mission",
                 "create",
-                "M-EXAMPLE-AA",
+                "M-EXAMPLE-BI",
                 "Standing work",
                 "--category",
                 "administrative",
@@ -1412,12 +1412,12 @@ mod cases {
         assert_eq!(
             fx.ok(&a, &["mission", "list", "--porcelain"]),
             "M-EXAMPLE-BB\ttodo\t-\t-\tFirst one\n\
-             M-EXAMPLE-AA\tin-progress\t-\tM-EXAMPLE-BB\tStanding work\n\
+             M-EXAMPLE-BI\tin-progress\t-\tM-EXAMPLE-BB\tStanding work\n\
              M-EXAMPLE-BK\ttodo\t-\t-\tSecond\n"
         );
         assert_eq!(
-            fx.ok(&a, &["mission", "list", "M-EXAMPLE-AA", "--porcelain"]),
-            "M-EXAMPLE-AA\tin-progress\t-\tM-EXAMPLE-BB\tStanding work\n"
+            fx.ok(&a, &["mission", "list", "M-EXAMPLE-BI", "--porcelain"]),
+            "M-EXAMPLE-BI\tin-progress\t-\tM-EXAMPLE-BB\tStanding work\n"
         );
 
         let before = fx.ok(&a, &["mission", "list", "--porcelain"]);
@@ -2455,7 +2455,10 @@ mod cases {
             fx.ok(&other, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"]),
             before
         );
-        fx.ok(&other, &["decision", "add", "M-EXAMPLE-ET", "From B", "--by", "Alex"]);
+        fx.ok(
+            &other,
+            &["decision", "add", "M-EXAMPLE-ET", "From B", "--by", "Alex"],
+        );
         assert_eq!(
             fx.ok(&other, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"])
                 .lines()
@@ -6744,7 +6747,7 @@ fn a_version_five_ledger_reads_decisions_and_the_first_adr_write_adds_the_column
     // Reads see the decision with no ADR, and write nothing.
     assert_eq!(
         fx.ok(&other, &["decision", "list", "M-EXAMPLE-DX", "--porcelain"]),
-        "2026-01-02\tJim\tT-01\tOld call\t-\n"
+        "2026-01-02\tAlex\tT-01\tOld call\t-\n"
     );
     assert_eq!(
         fx.ok(
@@ -6809,7 +6812,7 @@ fn a_version_five_ledger_reads_decisions_and_the_first_adr_write_adds_the_column
     // The old decision keeps its row, with a null path.
     assert_eq!(
         fx.ok(&other, &["decision", "list", "M-EXAMPLE-DX", "--porcelain"]),
-        "2026-01-02\tJim\tT-01\tOld call\t-\n2026-01-03\tJim\t-\tNew call\tdocs/adr/0001-first.md\n"
+        "2026-01-02\tAlex\tT-01\tOld call\t-\n2026-01-03\tAlex\t-\tNew call\tdocs/adr/0001-first.md\n"
     );
     assert_eq!(
         fx.dolt_sql(&other, "select seq, adr_path from decisions order by seq"),
@@ -6842,7 +6845,7 @@ fn a_version_five_ledger_reads_decisions_and_the_first_adr_write_adds_the_column
                 "--porcelain"
             ]
         ),
-        "M-EXAMPLE-DX\t2026-01-03\tJim\t-\tNew call\tdocs/adr/0001-first.md\n"
+        "M-EXAMPLE-DX\t2026-01-03\tAlex\t-\tNew call\tdocs/adr/0001-first.md\n"
     );
 }
 
@@ -9522,7 +9525,7 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
     assert_eq!(fx.record(&b, "M-EXAMPLE-DO")["tasks"].as_array().unwrap().len(), 2);
 }
 
-/// M-EXAMPLE-AA T-59. A part moves under another parent: it takes the next free number
+/// A part moves under another parent: it takes the next free number
 /// there, and its tasks, a thread binding, a block and its URNs follow.
 #[test]
 fn mission_reparent_moves_a_part_under_another_parent() {
@@ -9533,56 +9536,56 @@ fn mission_reparent_moves_a_part_under_another_parent() {
     let fx = Fixture::new();
     let a = fx.a();
     fx.ok(&a, &["ledger", "fetch"]);
-    fx.ok(&a, &["mission", "prefix", "TSK"]);
+    fx.ok(&a, &["mission", "prefix", "XXX"]);
     for (id, name) in [
-        ("M-EXAMPLE-AA", "Boot"),
-        ("M-EXAMPLE-AA", "Auto"),
+        ("M-EXAMPLE-CH", "Widgets"),
+        ("M-EXAMPLE-CN", "Gadgets"),
         ("M-EXAMPLE-BW", "Dependency"),
         ("M-EXAMPLE-EC", "Other"),
     ] {
         fx.ok(&a, &["mission", "create", id, name]);
     }
-    fx.ok(&a, &["mission", "create", "M-EXAMPLE-AA", "Part three"]);
-    fx.ok(&a, &["mission", "block", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]);
-    fx.ok(&a, &["mission", "block", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]);
-    fx.ok(&a, &["task", "add", "M-EXAMPLE-AA", "First"]);
-    fx.ok(&a, &["task", "add", "M-EXAMPLE-AA", "Second"]);
-    let thread = fx.started(&a, &["thread", "start", "M-EXAMPLE-AA"]);
-    let before = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-AA", "--json"]));
-    assert_eq!(before["parent"], "M-EXAMPLE-AA");
+    fx.ok(&a, &["mission", "create", "M-EXAMPLE-CH-03", "Part three"]);
+    fx.ok(&a, &["mission", "block", "M-XXX-EXAMPLE-CH-03", "M-XXX-EXAMPLE-BW"]);
+    fx.ok(&a, &["mission", "block", "M-XXX-EXAMPLE-EC", "M-XXX-EXAMPLE-CH-03"]);
+    fx.ok(&a, &["task", "add", "M-XXX-EXAMPLE-CH-03", "First"]);
+    fx.ok(&a, &["task", "add", "M-XXX-EXAMPLE-CH-03", "Second"]);
+    let thread = fx.started(&a, &["thread", "start", "M-XXX-EXAMPLE-CH-03"]);
+    let before = json(&fx.ok(&a, &["mission", "list", "M-XXX-EXAMPLE-CH-03", "--json"]));
+    assert_eq!(before["parent"], "M-XXX-EXAMPLE-CH");
 
-    let lines = "mission M-EXAMPLE-AA -> M-EXAMPLE-AA\n\
-                 parent M-EXAMPLE-AA M-EXAMPLE-AA -> M-EXAMPLE-AA\n";
+    let lines = "mission M-XXX-EXAMPLE-CH-03 -> M-XXX-EXAMPLE-CN-01\n\
+                 parent M-XXX-EXAMPLE-CN-01 M-XXX-EXAMPLE-CH -> M-XXX-EXAMPLE-CN\n";
     let dry = fx.tsk(
         &a,
         &[
             "mission",
             "reparent",
-            "M-EXAMPLE-AA",
-            "M-EXAMPLE-AA",
+            "M-XXX-EXAMPLE-CH-03",
+            "M-XXX-EXAMPLE-CN",
             "--dry-run",
         ],
     );
     assert_success(&dry);
     assert_eq!(stdout(&dry), lines);
     assert!(stderr(&dry).contains("dry run"), "{}", stderr(&dry));
-    assert!(fx.ok(&a, &["mission", "list"]).contains("M-EXAMPLE-AA"));
+    assert!(fx.ok(&a, &["mission", "list"]).contains("M-XXX-EXAMPLE-CH-03"));
 
     for (args, needle) in [
         (
-            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            ["mission", "reparent", "M-XXX-EXAMPLE-CH", "M-XXX-EXAMPLE-CH"],
             "or a part of it",
         ),
         (
-            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            ["mission", "reparent", "M-XXX-EXAMPLE-CH", "M-XXX-EXAMPLE-CH-03"],
             "or a part of it",
         ),
         (
-            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            ["mission", "reparent", "M-XXX-EXAMPLE-CH-03", "M-XXX-EXAMPLE-DR"],
             "no such parent",
         ),
         (
-            ["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"],
+            ["mission", "reparent", "M-XXX-EXAMPLE-CH-03", "M-XXX-EXAMPLE-CH"],
             "already a part of",
         ),
     ] {
@@ -9592,29 +9595,35 @@ fn mission_reparent_moves_a_part_under_another_parent() {
     }
 
     assert_eq!(
-        fx.ok(&a, &["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]),
+        fx.ok(
+            &a,
+            &["mission", "reparent", "M-XXX-EXAMPLE-CH-03", "M-XXX-EXAMPLE-CN"]
+        ),
         lines
     );
-    assert!(stderr(&fx.tsk(&a, &["mission", "list", "M-EXAMPLE-AA"])).contains("no such mission"));
-    let after = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-AA", "--json"]));
-    assert_eq!(after["parent"], "M-EXAMPLE-AA");
+    assert!(stderr(&fx.tsk(&a, &["mission", "list", "M-XXX-EXAMPLE-CH-03"])).contains("no such mission"));
+    let after = json(&fx.ok(&a, &["mission", "list", "M-XXX-EXAMPLE-CN-01", "--json"]));
+    assert_eq!(after["parent"], "M-XXX-EXAMPLE-CN");
     assert_eq!(after["uid"], before["uid"]);
     assert_eq!(after["urn"], before["urn"]);
-    assert_eq!(after["blocked_by"][0]["id"], "M-EXAMPLE-AA");
+    assert_eq!(after["blocked_by"][0]["id"], "M-XXX-EXAMPLE-BW");
     assert_eq!(after["tasks"], before["tasks"]);
     assert_eq!(after["tasks"].as_array().unwrap().len(), 2);
     assert_eq!(
-        fx.record(&a, "M-EXAMPLE-AA")["blocked_by"][0]["id"],
-        "M-EXAMPLE-AA"
+        fx.record(&a, "M-XXX-EXAMPLE-EC")["blocked_by"][0]["id"],
+        "M-XXX-EXAMPLE-CN-01"
     );
-    assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-EXAMPLE-AA");
-    // The next part under M-EXAMPLE-AA's old parent is free again, and a second move counts on.
-    fx.ok(&a, &["mission", "create", "M-EXAMPLE-AA", "Part four"]);
-    fx.ok(&a, &["mission", "reparent", "M-EXAMPLE-AA", "M-EXAMPLE-AA"]);
-    assert_eq!(fx.record(&a, "M-EXAMPLE-AA")["parent"], "M-EXAMPLE-AA");
+    assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-XXX-EXAMPLE-CN-01");
+    // The next part under M-XXX-EXAMPLE-CH-03's old parent is free again, and a second move counts on.
+    fx.ok(&a, &["mission", "create", "M-EXAMPLE-CH-04", "Part four"]);
+    fx.ok(
+        &a,
+        &["mission", "reparent", "M-XXX-EXAMPLE-CH-04", "M-XXX-EXAMPLE-CN"],
+    );
+    assert_eq!(fx.record(&a, "M-XXX-EXAMPLE-CN-02")["parent"], "M-XXX-EXAMPLE-CN");
 }
 
-/// M-EXAMPLE-AA T-30. A thread made from a briefing document stores the path of the document
+/// A thread made from a briefing document stores the path of the document
 /// and not the internal ID of a mission. A rename moves the document, so the thread follows
 /// the new path and reads the new code in `thread list` and `thread title`.
 #[test]
@@ -9897,7 +9906,7 @@ fn task_mv_moves_the_task_and_its_decisions_and_refuses_blocks() {
     );
     assert_eq!(
         fx.ok(&a, &["decision", "list", "M-EXAMPLE-EC", "--porcelain"]),
-        "2026-01-02\tJim\tT-02\tOn one\t-\n"
+        "2026-01-02\tAlex\tT-02\tOn one\t-\n"
     );
     // The first mission does not give the number again.
     assert_eq!(fx.ok(&a, &["task", "add", "M-EXAMPLE-DX", "Third"]), "T-03\n");
@@ -9929,7 +9938,7 @@ fn decision_mv_and_question_mv_move_by_place_and_by_number() {
     );
     assert_eq!(
         fx.ok(&a, &["decision", "list", "M-EXAMPLE-DX", "--porcelain"]),
-        "2026-01-02\tJim\t-\tOn none\t-\n"
+        "2026-01-02\tAlex\t-\tOn none\t-\n"
     );
     // The next one is the first of the list now.
     fx.ok(&a, &["task", "add", "M-EXAMPLE-EC", "Target task"]);
@@ -10075,42 +10084,42 @@ fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
         assert_exit(&refused, 1);
         assert!(stderr(&refused).contains("is not a mission prefix"));
     }
-    assert_eq!(fx.ok(&a, &["mission", "prefix", "TSK"]), "TSK\n");
-    assert_eq!(fx.ok(&a, &["mission", "prefix"]), "TSK\n");
-    assert_eq!(fx.ok(&a, &["mission", "prefix", "TSK"]), "TSK\n");
+    assert_eq!(fx.ok(&a, &["mission", "prefix", "XXX"]), "XXX\n");
+    assert_eq!(fx.ok(&a, &["mission", "prefix"]), "XXX\n");
+    assert_eq!(fx.ok(&a, &["mission", "prefix", "XXX"]), "XXX\n");
     fx.ok(&a, &["ledger", "push", "Set the prefix"]);
     fx.ok(&b, &["ledger", "fetch"]);
-    assert_eq!(fx.ok(&b, &["mission", "prefix"]), "TSK\n");
+    assert_eq!(fx.ok(&b, &["mission", "prefix"]), "XXX\n");
 
     // The prefix is added when it is missing, and the new ID is printed.
-    let boot = fx.tsk(&a, &["mission", "create", "M-EXAMPLE-AA", "Boot"]);
+    let boot = fx.tsk(&a, &["mission", "create", "M-EXAMPLE-CH", "Widgets"]);
     assert_success(&boot);
-    assert_eq!(stdout(&boot), "M-EXAMPLE-AA\n");
+    assert_eq!(stdout(&boot), "M-XXX-EXAMPLE-CH\n");
     assert!(
         stderr(&boot).contains("prefix was added"),
         "{}",
         stderr(&boot)
     );
-    let named = fx.tsk(&a, &["mission", "create", "M-EXAMPLE-AA", "Names"]);
+    let named = fx.tsk(&a, &["mission", "create", "M-XXX-EXAMPLE-BX", "Dials"]);
     assert_success(&named);
     assert_eq!(stdout(&named), "");
     let ids = fx.ok(&a, &["mission", "list", "--porcelain"]);
     assert!(
-        ids.contains("M-EXAMPLE-AA\t") && ids.contains("M-EXAMPLE-AA\t"),
+        ids.contains("M-XXX-EXAMPLE-CH\t") && ids.contains("M-XXX-EXAMPLE-BX\t"),
         "{}",
         ids
     );
     assert!(ids.contains("M-EXAMPLE-DX\t"), "{}", ids);
 
     // A number is a part of a mission that exists, which becomes its parent.
-    let part = fx.tsk(&a, &["mission", "create", "M-EXAMPLE-AA", "Part"]);
+    let part = fx.tsk(&a, &["mission", "create", "M-EXAMPLE-CH-01", "Part"]);
     assert_success(&part);
-    assert_eq!(stdout(&part), "M-EXAMPLE-AA\n");
-    assert_eq!(fx.record(&a, "M-EXAMPLE-AA")["parent"], "M-EXAMPLE-AA");
-    let nothing = fx.tsk(&a, &["mission", "create", "M-EXAMPLE-AA", "Series"]);
+    assert_eq!(stdout(&part), "M-XXX-EXAMPLE-CH-01\n");
+    assert_eq!(fx.record(&a, "M-XXX-EXAMPLE-CH-01")["parent"], "M-XXX-EXAMPLE-CH");
+    let nothing = fx.tsk(&a, &["mission", "create", "M-XXX-EXAMPLE-EN-03", "Series"]);
     assert_exit(&nothing, 1);
     assert!(
-        stderr(&nothing).contains("part of M-EXAMPLE-AA"),
+        stderr(&nothing).contains("part of M-XXX-EXAMPLE-EN"),
         "{}",
         stderr(&nothing)
     );
@@ -10119,27 +10128,27 @@ fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
         &[
             "mission",
             "create",
-            "M-EXAMPLE-AA",
+            "M-XXX-EXAMPLE-CH-02",
             "Wrong parent",
             "--parent",
-            "M-EXAMPLE-AA",
+            "M-XXX-EXAMPLE-BX",
         ],
     );
     assert_exit(&wrong, 1);
     assert!(
-        stderr(&wrong).contains("its parent is M-EXAMPLE-AA"),
+        stderr(&wrong).contains("its parent is M-XXX-EXAMPLE-BX"),
         "{}",
         stderr(&wrong)
     );
 
     // A rename takes the prefix too, and a number needs the parent the mission has.
-    let moved = fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-CZ"]);
+    let moved = fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-FC"]);
     assert!(
-        moved.starts_with("mission M-EXAMPLE-DX -> M-EXAMPLE-AA\n"),
+        moved.starts_with("mission M-EXAMPLE-DX -> M-XXX-EXAMPLE-FC\n"),
         "{}",
         moved
     );
-    let refused = fx.tsk(&a, &["mission", "mv", "M-EXAMPLE-DY", "M-EXAMPLE-AA"]);
+    let refused = fx.tsk(&a, &["mission", "mv", "M-EXAMPLE-DY", "M-XXX-EXAMPLE-CH-02"]);
     assert_exit(&refused, 1);
     assert!(
         stderr(&refused).contains("has the parent none"),
@@ -10583,7 +10592,7 @@ fn a_new_session_takes_the_actors_of_the_pause_its_instance_wrote() {
     assert_eq!(
         fx.ok(&a, &["session", "actor"]),
         format!(
-            "primary\tRobot One\trobot\t{}\nsupporting\tJim\thuman\t{}\n",
+            "primary\tRobot One\trobot\t{}\nsupporting\tAlex\thuman\t{}\n",
             robot, alex
         )
     );
@@ -10633,7 +10642,7 @@ fn a_new_session_takes_the_actors_of_the_pause_its_instance_wrote() {
     assert_eq!(
         fx.ok(&a, &["session", "actor"]),
         format!(
-            "primary\tRobot One\trobot\t{}\nsupporting\tJim\thuman\t{}\n",
+            "primary\tRobot One\trobot\t{}\nsupporting\tAlex\thuman\t{}\n",
             robot, alex
         )
     );

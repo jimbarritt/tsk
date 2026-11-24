@@ -6,16 +6,17 @@ reason.
 The terms form a graph: a mission has tasks, decisions, questions, documents and threads;
 a thread has a mission and continuations, and its timeline is its sessions; a session has
 a primary actor and supporting actors, and runs in a harness instance; a harness instance
-binds to a thread. The aim is to navigate that graph in tsk from different perspectives. Two terms divide it. A mission is definition of work: it changes over time,
+binds to a thread. The aim is to navigate that graph in tsk from different perspectives (the maintainer,
+2026-10-16). Two terms divide it. A mission is definition of work: it changes over time,
 but it represents state, not execution. A thread is temporal: it represents the
-execution of work.
+execution of work (the maintainer, 2026-10-16).
 
 ## Territory
 
 A grouping over repos or missions, recorded in a [nexus](#nexus). It is local to the
 nexus: the same repo or mission can be in several territories, one per nexus that indexes
 it. A territory lists its missions. A mission does not record its territory, and a
-briefing records none. Expected territories: work, personal, Ubiqtek, agentic research.
+briefing records none. Territories are, for example: work, personal, a client, a research area.
 Territories are independent of GitHub organisations. Revised 2026-10-16; the analysis is
 in `docs/domain/personal-and-team-territories.md`.
 
@@ -37,7 +38,7 @@ shares a nexus. It is optional: tsk works in a repo with no nexus, and nobody ne
 personal nexus to take part. A nexus contains the index of the repos in its area, its
 [territories](#territory), and a related-nexus list (designed, not built). A repo keeps
 its own [ledger](#ledger), and the nexus records where to find it. The nexus repo may
-have a ledger of its own, for missions that belong to no single repo or cut across
+have a ledger, for missions that belong to no single repo or cut across
 several (decided, not built). Which nexuses an install attaches, and which an interface
 shows, is local config. Revised 2026-10-16.
 
@@ -51,12 +52,13 @@ collision.
 
 Whoever or whatever does the work in a session: a human, or a [robot](#robot). An actor
 has a uid, the identity every link names; a name, which can be chosen and changed, with
-the earlier names kept as a history; and a kind. An actor is a record of its own (the
+the earlier names kept as a history; and a kind. An actor is a record (the
 `actors` table, from layout 9; the uid and the name history from layout 12), so a robot's
 identity persists outside any [session](#session) or [harness instance](#harness-instance).
 Its URN is `urn:tsk:actor:<uid>` (ADR 0030).
 
-An actor is associated with a session, never with a harness instance (ADR 0030). A session has one primary actor and any number of supporting actors. A
+An actor is associated with a session, never with a harness instance (ADR 0030, decided by
+the maintainer on 2026-10-30). A session has one primary actor and any number of supporting actors. A
 human who supervises a robot's session is a supporting actor of that session. The session
 title, the commit author and a task claim use the primary actor. The actors of a thread are
 the actors of its sessions, a query over the timeline and not a field on the thread.
@@ -64,17 +66,18 @@ the actors of its sessions, a query over the timeline and not a field on the thr
 `tsk actor register <name> --kind robot|human` makes the actor when the name is new, and
 makes it the primary actor of the current session; the same command in a new session with
 an existing name is that actor returning. Construction is the creation of a new robot: the
-robot's birth. A human actor's name is the person's name. A robot's name
+robot's birth (the maintainer, 2026-10-24). A human actor's name is the person's name. A robot's name
 is a thread name and not a mission name: an interactive session runs more than one mission
-over its life, so the identity sits with the actor. The first registered
+over its life, so the identity sits with the actor (the maintainer, 2026-10-24). The first registered
 robot was the cloud session that built the field, Still Here After The Compaction.
 `tsk actor join <uid>` adds an actor to a session.
 
 Cardinality is the distinguishing fact, and it settles whether a thread is about the actor
 or about the work. A human actor attends to one line of work at a time and switches
 between several. A robot's session is bound, through its instance, to one thread and runs
-beside other sessions. The human case and the robot case differ in who does the scheduling. A robot is an identity: it works in any number of sessions at the same
-time, in any number of harness instances, and no rule limits it (ADR
+beside other sessions. The human case and the robot case differ in who does the scheduling
+(the maintainer, 2026-10-16). A robot is an identity: it works in any number of sessions at the same
+time, in any number of harness instances, and no rule limits it (the maintainer, 2026-11-14, ADR
 0032). The limit is on the [thread](#thread), which has one open session at a time.
 
 Related: operating context (`docs/kb/agent-context-self-regulation-and-unattended-handoff.md`
@@ -97,7 +100,7 @@ autonomous session has no `Co-authored-by` trailer.
 
 ## Robot
 
-The non-human kind of [actor](#actor). Chosen over "agent" because
+The non-human kind of [actor](#actor). Chosen over "agent" (the maintainer, 2026-10-24) because
 Claude Code uses "agent" for the product as a whole and for a subagent spawned by its
 Agent tool, which is one session with its own context: smaller than a harness instance,
 not larger. A Claude Code subagent is a session, not a robot in tsk's sense, unless it
@@ -107,7 +110,8 @@ prose in this repo uses "agent" where the term defined here is robot.
 ## Harness instance
 
 A place where a harness runs: its harness, its environment and its capabilities (plugins,
-connectors). It is infrastructure, and it has no direct connection to an actor (ADR 0030). Its identifier is the one the platform gives it: the cloud session ID
+connectors). It is infrastructure, and it has no direct connection to an actor (ADR 0030,
+the maintainer, 2026-10-30). Its identifier is the one the platform gives it: the cloud session ID
 (`cse_...`), which survives `/clear` and compaction, or `<clone-id>/<worktree-name>`
 locally, where the CLI mints a new session ID at every `/clear`. An instance runs one or
 many [sessions](#session). It [binds](#binding) to a thread, and that key is how a new
@@ -115,13 +119,13 @@ session finds its thread: the instance is the continuity key. The `thread_bindin
 is keyed by `instance` (from layout 12; `bindings.actor` had the same key from layout 8
 to 11). Its URN is `urn:tsk:instance:<cloud|worktree>:<key>` (ADR 0029), which replaces
 `urn:tsk:cloudsession:<id>` and `urn:tsk:worktree:<name>`. Chosen over "instance" alone
-(too general) and "session" (the platforms do not use it consistently).
+(too general) and "session" (the platforms do not use it consistently). The maintainer, 2026-10-24.
 
 ## Session
 
 One conversation in a [harness instance](#harness-instance): the unit of execution. It
 starts, and it ends at a `/clear` or when the work stops. A session is a term of the model
-and differs from an instance: an instance lasts, a session is one run in
+and differs from an instance (the maintainer, 2026-10-30): an instance lasts, a session is one run in
 it. In the cloud an instance has one session, because the session ID survives `/clear`. In
 a terminal the code worktree is the instance and each `/clear` starts a new session. A
 session is named by `urn:tsk:session:<harness>:<id>` (ADR 0029), recorded at session start
@@ -130,19 +134,20 @@ as a row of `sessions`, and its [actors](#actor) are rows of `session_actors`
 through its instance's binding and its actors from the session it continues: the one that
 wrote the latest pause on that thread from the same instance, else the latest recorded
 session of the instance. A session is closer to a thread of an operating system than to
-the [thread](#thread) of this model; that dissonance is noted and parked.
+the [thread](#thread) of this model; that dissonance is noted and parked (the maintainer, 2026-10-30).
 
 ## Thread
 
 The execution sequence. A thread is temporal: it represents the execution of work,
-where a [mission](#mission) represents the work's state. A thread
-has its own context and can be paused, suspended and resumed. This is what lets a human or an agent continue a set of tasks from one
+where a [mission](#mission) represents the work's state (the maintainer, 2026-10-16). A thread
+has its own context and can be paused, suspended and resumed. A thread lets a human or an agent continue a set of tasks from one
 session to the next, possibly as a different actor. See Actor for what "different
 actor" means, and why thread identity is tsk's own rather than borrowed from a
 session's platform identifier. In a supervised session the thread is the human's
-attention with one robot.
+attention with one robot (the maintainer, 2026-10-31).
 
-A thread only ties sessions together. The mission and the task bind the work. A thread has at most one open session at a time, its holder: two robots never
+A thread only ties sessions together. The mission and the task bind the work (the maintainer,
+2026-11-14). A thread has at most one open session at a time, its holder: two robots never
 work one thread at the same time, and one robot does not work one thread from two sessions
 at the same time. A session takes a thread with a start or a resume and gives it up with a
 pause, a stop or a detach. A thread whose latest event is a pause is paused, and any
@@ -153,7 +158,7 @@ Distinguished from: step, a movement made, independent of people and mostly of t
 leaving a trail behind similar to a log. Step is not adopted as a unit in tsk.
 
 Relationship to Mission: loose, not fixed. A thread has at most one mission at a time,
-and may have none (decided 2026-10-16, built by M-EXAMPLE-AA T-10): `tsk thread start`
+and may have none (decided 2026-10-16, built by a task of the schema work): `tsk thread start`
 with no argument mints a thread with no mission, and `tsk thread set mission` attaches
 or changes one later. The mission of a thread is its current focus. A mission switch
 keeps the thread, because one line of work can cross missions. Each continuation records
@@ -162,7 +167,7 @@ missions over its life. A thread is created only for a harness instance with no 
 thread and no thread to join (ADR 0031). A mission can have several threads, at once or
 over time, and a thread can have several actors. Tasks never belong to a thread: they
 belong to a mission, so a thread that needs ad hoc tasks takes an administrative
-mission such as M-EXAMPLE-AA. Most threads are one to one with a mission; the model
+mission such as `M-EXAMPLE-EC`. Most threads are one to one with a mission; the model
 does not force it.
 
 The four cases: `tsk thread skip` (no thread, nothing persists); a thread without a
@@ -191,7 +196,7 @@ pauses.
 Named "thread continuation" rather than "continuation" alone because, on the file
 ledger, the record lived inside the thread's own directory. Since 2026-10-12 it is a row
 of `continuation_entries` in the Dolt ledger. The command that writes one is
-`tsk thread pause`, and the M-EXAMPLE-AA design doc calls the same record a pause entry.
+`tsk thread pause`, and the schema design doc calls the same record a pause entry.
 One term should win; not decided.
 
 ## Post
@@ -221,7 +226,7 @@ and Thread continuation. The full mapping, and the doctrine sources, are in
 [`docs/kb/orchestration-ecosystem/tsk-market-position-analysis.md`](../kb/orchestration-ecosystem/tsk-market-position-analysis.md)
 under Seats.
 
-Rejected: seat (Wheelhouse's term; does not read intuitively in tsk's context), billet
+Rejected: seat (Wheelhouse's term; reads unintuitively in tsk's context), billet
 (the US term for the same position), role (JP 1's sense is organisation-level, "the broad
 and enduring purposes for which the Services and the combatant commands were
 established", one level above an individual position).
@@ -236,8 +241,7 @@ data rather than a line of development, which is why it is kept apart from the
 [artefacts](#artefact) instead of sitting beside them.
 
 Today the ledger is a Dolt database synced over the branch `refs/heads/tsk/ledger`, with
-its documents as Markdown files on a second branch, `refs/heads/tsk/docs` (M-EXAMPLE-AA,
-2026-10-12; M-EXAMPLE-AA T-01, 2026-10-15). Before that it was files on the one branch;
+its documents as Markdown files on a second branch, `refs/heads/tsk/docs` (2026-10-12 and 2026-10-15). Before that it was files on the one branch;
 that history is on `archive/tsk-ledger-files`. A separate branch, not a directory
 committed on `main`, is itself a decision
 (`docs/adr/0010-ledger-stays-a-branch-not-a-directory-on-main.md`); a branch rather than
@@ -252,12 +256,12 @@ appears in the other's diff.
 
 Supersedes "data ref", which named a mechanism rather than the thing, and which stopped
 being accurate the moment ADR 0008 moved the store off a custom git ref and onto a
-branch. Renamed everywhere it appeared, including mission M-EXAMPLE-AA's title, 2026-09-17.
+branch. Renamed everywhere it appeared, including the title of the official ledger mission, 2026-09-17.
 
 Rejected: account (the mission briefing template already uses "your account" for the
-actor's own report), record (M-EXAMPLE-AA's run record uses that word), chronicle (says
+actor's own report), record (a run record uses that word), chronicle (says
 nothing ledger does not), data branch and bootstrap branch (name the mechanism, so they
-rot when the mechanism changes, exactly as "data ref" did).
+go stale when the mechanism changes, exactly as "data ref" did).
 
 ## Record
 
@@ -272,8 +276,7 @@ as blocked, are computed from records and never stored.
 ## Document
 
 A plain Markdown file on the `tsk/docs` branch, referenced from records by path:
-intelligence, a report, a design, or a briefing from the file era. Written with
-`tsk ledger doc put`. Free text that nobody needs to query. A mission links to a
+intelligence, a report, a design, or a briefing from the file era. `tsk ledger doc put` writes it. Free text that nobody needs to query. A mission links to a
 document with a role: `intelligence`, `report` or `design`.
 
 ## Ledger home
@@ -287,7 +290,7 @@ repo has `_<clone-id>`. Written "ledger home", never "ledger directory".
 
 ## Ledger clone
 
-The bare git clone in `git/` of a [ledger home](#ledger-home), which tsk owns. It contains the
+The bare git clone in `git/` of a [ledger home](#ledger-home), which tsk manages. It contains the
 commits, trees and refs of the ledger and of its documents. The worktrees `ledger/` (the Dolt file
 remote) and `docs/` (the documents) belong to it. The code repo has none of it. Not the
 clone of the code repo, which is the [clone state directory](#clone-state-directory)'s
@@ -349,7 +352,7 @@ session, because the thread continues across sessions and the instance key is th
 thing a new session has that it did not mint (ADR 0030). A binding is not an actor:
 `thread stop` deletes the binding; the actors of the sessions stay.
 
-Decided 2026-10-16, built by M-EXAMPLE-AA T-11: every binding is a row of one table. The
+Decided 2026-10-16, built by a task of the schema work: every binding is a row of one table. The
 `tsk-thread-id` marker file that a code worktree used to contain becomes a row the first time
 a command resolves it, and nothing writes the file again. Layout 12 renamed the table and
 its key column from `bindings.actor` to `thread_bindings.instance` (ADR 0030).
@@ -383,9 +386,9 @@ started at.
    a task. See Mission for the test.
 
 Discovered, not assigned. A task can start at one step and advance to a higher one as work
-on it reveals more than was visible when it was scoped. Case in point: M-EXAMPLE-AA's T-14
+on it reveals more than was visible when it was scoped. Case in point: a task
 was raised as a short bugfix, then found during its own investigation to need the scope
-of a delegated mission, M-EXAMPLE-AA.
+of a delegated mission.
 
 Distinct from [Scale](#scale) despite the similar name: Scale is the continuous zoom
 dimension across Navigation, Delta, Product and Scale itself; this is four distinct
@@ -401,7 +404,7 @@ duration is a second, independent trigger for mission-hood, is undecided.
 
 The way an agent or a human receives instructions, and the holder of the work's state.
 A mission is definition of work: it changes over time, but it represents state, not
-execution; execution is the [thread](#thread). A mission has an
+execution; execution is the [thread](#thread) (the maintainer, 2026-10-16). A mission has an
 objective, which also serves as its definition of done, and breaks down into tasks.
 Mission is a first-class domain object, not only a link to a parent task, and can have
 its own metadata.
@@ -411,10 +414,10 @@ Since 0.9.0 a mission is a [record](#record): ID, name, category, status (`todo`
 decision authority, constraints, out of scope, objective outcomes, blocks on other
 missions, and links to documents. A mission is done when its status is set to `done`;
 tsk does not check its objectives. There is no current mission: a session's mission is
-the one its thread is bound to.
+the one its thread is bound to (the maintainer, 2026-10-15).
 
-A mission has two IDs. The **code** is the one a person types and sees,
-such as `M-EXAMPLE-AA`, and a rename changes it. The **internal ID** never changes, and every
+A mission has two IDs (the maintainer, 2026-10-24). The **code** is the one a person types and sees,
+such as `M-EXAMPLE-BI`, and a rename changes it. The **internal ID** never changes, and every
 other record names the mission by it. Commands take and print the code. A mission made
 before layout 10 has its first code as its internal ID, and one made later has a random
 UUID. See ADR 0026.
@@ -437,7 +440,7 @@ under `missions/<category>/`, and documents keep that layout):
 
 The category does not change a mission's structure or how it is executed. An
 administrative mission has no end point, which is why its status stays `in-progress`,
-and why it is the place for ad hoc tasks (M-EXAMPLE-AA).
+and why it is the place for ad hoc tasks.
 
 Rejected: work package, replaced by mission. Rejected: classifying a mission or its
 objective as standing, attainable or maintained.
@@ -447,7 +450,7 @@ objective as standing, attainable or maintained.
 The document handed to an agent, rendering a mission for a specific actor. The same
 mission renders differently for a human and for a cloud agent.
 
-In the file era the briefing was the mission. Since M-EXAMPLE-AA the mission is a
+In the file era the briefing was the mission. Since the schema work the mission is a
 record, and a briefing is a rendering of it, a projection, which is not built yet. What
 stays a [document](#document) is free text: intelligence, reports and designs, linked
 from the mission.
@@ -490,7 +493,7 @@ counter that only grows: `tsk mission objective add`, `done` and `remove`.
 ## Decision
 
 A record of a choice made on a mission: the text, who decided, the date, and the task it
-concerns, if any. Written with `tsk decision add`. A decision has no status; once
+concerns, if any. `tsk decision add` writes it. A decision has no status; once
 recorded it is a fact. Supersedes the Decisions section of a briefing.
 
 ## Question
@@ -534,8 +537,7 @@ Distinguished from: the mission, which has the objective and therefore the defin
 of done. Reaching the end of a plan does not mean the objective is met, and meeting the
 objective does not require that the plan was followed.
 
-Not adopted as the name of a file or of a top-level artefact. The prior plan format
-(`jimbarritt/dotfiles`, `home/claude/skills/plan-format/PLAN-FORMAT.md`) used "plan" for
+Not adopted as the name of a file or of a top-level artefact. The earlier plan format used "plan" for
 the whole tracking document, containing state for every mission at once. That usage is
 superseded. Mission status is asked for at whatever level of scale is meant, per
 [Scale](#scale), rather than read from one document.

@@ -36,7 +36,7 @@ mod tests {
     #[test]
     fn the_forms_carry_the_ledger_and_the_record_id() {
         assert_eq!(ledger_urn("L"), "urn:tsk:ledger:L");
-        assert_eq!(thread_urn("L", "aaaaaaaa"), "urn:tsk:thread:L:aaaaaaaa");
+        assert_eq!(thread_urn("L", "bbbbbbbb"), "urn:tsk:thread:L:bbbbbbbb");
         assert_eq!(mission_urn("L", "uuid-1"), "urn:tsk:mission:L:uuid-1");
         assert_eq!(
             record_urn("task", "L", "u1").as_deref(),
