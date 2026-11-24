@@ -9,7 +9,7 @@ Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code
 Accepted. Supersedes the part of ADR 0008 that states the ledger is a branch and never a
 custom ref, for a new ledger. The rest of ADR 0008 stands: the Claude Code cloud proxy
 fails to push or update a ref outside `refs/heads/*`, tsk passes full ref names to git,
-and a repo used from cloud sessions keeps branches. Decided by the maintainer on 2026-10-15 and
+and a repo used from cloud sessions keeps branches. Decided on 2026-10-15 and
 2026-10-16.
 
 ## Context
@@ -42,7 +42,7 @@ the full name is given.
 | B. A custom ref for everyone | Drop branches | Hides the data. A cloud session cannot push it |
 | C. A custom ref by default, branches as an override | A setting per repo, read from the nexus, the repo, or discovery | Hides the data where it can be hidden. A cloud repo opts out once |
 | D. An Action in each repo that converts the branch to a custom ref after each push | The cloud session pushes a branch, a workflow renames it | Adds a workflow and a delay to every repo, and the branch exists in between |
-| E. A nexus repo per user for every ledger | Keep ledgers out of the code repo | The maintainer declined it: it requires every user to run a second repo |
+| E. A nexus repo per user for every ledger | Keep ledgers out of the code repo | Declined: it requires every user to run a second repo |
 
 ## Decision
 

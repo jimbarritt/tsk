@@ -4,8 +4,7 @@ Date: 2026-10-23
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-18. Built in 0.19.0.
-Extracted from the decision records. ADR 0017 (the ledger
+Accepted. Built in 0.19.0. ADR 0017 (the ledger
 is a Dolt file remote carried by plain git) stands: the renumbering runs inside its
 publish.
 
@@ -17,8 +16,7 @@ because a write never waits for origin (ADR 0019). Two clones that each add a ta
 same mission before either publishes mint the same number. Before 0.19.0 the publish then
 stopped with a merge conflict, and a person had to resolve it by hand.
 
-The maintainer wanted the short numbers kept, because people say them across sessions, and wanted
-`tsk` to handle the collision.
+The short numbers stay, because people say them across sessions, and `tsk` handles the collision.
 
 ## Decision
 

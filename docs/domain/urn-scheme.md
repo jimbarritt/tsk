@@ -1,7 +1,6 @@
 # The URN scheme for the domain types
 
-Every domain type of tsk can be named by a URN in the `urn:tsk:` namespace, as the maintainer
-directed on 2026-10-30. ADR 0029 set the first two forms, for a session and a harness
+Every domain type of tsk can be named by a URN in the `urn:tsk:` namespace. ADR 0029 set the first two forms, for a session and a harness
 instance, and the rules of the scheme. The forms marked *decided* are in an ADR. The others are proposed here and become
 decided when an ADR names them.
 

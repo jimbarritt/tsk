@@ -2,7 +2,7 @@
 
 Status: design, 2026-11-14. The diagrams of session start, of moving a thread and of
 thread states show built behaviour (tsk 0.57.0 to 0.63.0, ADR 0030 and ADR 0032). The
-diagram of `tsk harness new` is a design by the maintainer. The `tsk harness new` command
+diagram of `tsk harness new` is a design. The `tsk harness new` command
 does not exist yet, and this page gives no date for it.
 
 The steps in words are in

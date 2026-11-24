@@ -4,10 +4,10 @@ Date: 2026-10-24
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-24: where the prefix is stored and who
+Accepted: where the prefix is stored and who
 chooses it, what a trailing number means, and what `tsk mission create` does with an ID
 that lacks the prefix. Built in 0.31.0, except the check in a nexus
-(decision 4), which the maintainer settled on 2026-10-25 and 0.36.0 built. ADR 0026 (a mission has an internal ID and a
+(decision 4), which 0.36.0 built. ADR 0026 (a mission has an internal ID and a
 code) stands: a rename of every mission to the new form uses `tsk mission mv`.
 
 ## Context
@@ -17,8 +17,7 @@ or `M-EXAMPLE-EC`. `tsk` checks only its form (`valid_id` in `cli/src/mission/mo
 and that no mission has it. Nothing generates or numbers an ID, and nothing names the repo
 or context the mission belongs to.
 
-Several ledgers have a mission with the same name, such as `M-EXAMPLE-EC`. The maintainer reads missions
-from many repos in one mobile session list. The ID alone must show which ledger a
+Several ledgers have a mission with the same name, such as `M-EXAMPLE-EC`. The ID alone must show which ledger a
 mission is in. The new default form is `M-<prefix>-<name>`, with a prefix of 3 to 4
 capital letters.
 

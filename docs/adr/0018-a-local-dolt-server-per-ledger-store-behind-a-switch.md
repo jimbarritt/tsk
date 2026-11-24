@@ -6,7 +6,7 @@ Date: 2026-10-21
 
 Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The server belongs to the ledger home, so two clones of one repo share it.
 
-Accepted. Decided by the maintainer on 2026-10-21 after the spike in
+Accepted after the spike in
 [2026-10-21-local-dolt-server-spike.md](../arch/2026-10-21-local-dolt-server-spike.md).
 Built in 0.23.0 with the switch off by default. On by default from 0.29.0 (see the last amendment). The measurements are in
 [2026-10-21-local-dolt-server-results.md](../arch/2026-10-21-local-dolt-server-results.md).
@@ -24,8 +24,8 @@ to 1.9 s, of which about 0.3 s is `dolt` starts. The network remains the larger 
 publish, and this change does not touch it.
 
 A Dolt server on the same machine serves a query in under a millisecond, and Dolt can run fetch,
-push and merge as SQL procedures. The maintainer ruled out a remote server and accepted a long-lived
-local process.
+push and merge as SQL procedures. A remote server is ruled out. A long-lived
+local process is accepted.
 
 ## Decision
 
@@ -128,7 +128,7 @@ local process.
 
 ### Amendment, 0.25.0: the default idle time is 1800 s
 
-The maintainer raised the default idle stop from 120 s to 1800 s (30 minutes) on 2026-10-22. A
+The default idle stop is raised from 120 s to 1800 s (30 minutes). A
 working session should never see a restart of the server between two turns. A server that
 nobody uses still ends after 30 minutes. `TSK_DOLT_SERVER_IDLE_SECS` overrides the default,
 and the test fixtures set about 3 s so that servers do not pile up. Nothing else about the idle mechanism changed.

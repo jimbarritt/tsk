@@ -4,7 +4,7 @@ Date: 2026-10-29
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-29. ADR 0011 (logic
+Accepted. ADR 0011 (logic
 lives in the binary), ADR 0014 (Dolt is the ledger store, behind a storage seam) and ADR 0021
 (records are written only through `tsk`) stand. This ADR states the rule that they imply as
 one rule, with its reason.

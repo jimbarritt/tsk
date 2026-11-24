@@ -4,7 +4,7 @@ Date: 2026-09-17
 
 ## Status
 
-Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): the worktrees of the ledger are worktrees of a bare clone in a ledger home, one per repo. They are not worktrees of the code repo.
+Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): the ledger worktrees are worktrees of a bare clone in a ledger home, one per repo. They are not worktrees of the code repo.
 
 Accepted. Refines ADR 0008, which stands: the data still lives on the branch
 `refs/heads/tsk/bootstrap`. Only the checkout location changes.
@@ -24,15 +24,15 @@ location failed for a different reason, observed on
 
 1. **It reads as tampering with git internals.** A path containing `/.git/`
    has a strong convention: that directory is git's private state, not a
-   place to edit files. The maintainer twice stopped work in one session believing an agent
+   place to edit files. Work stopped twice in one session on the belief that an agent
    edited a ref, when it edited an ordinary working-tree file in a
    linked worktree. Both times the mechanism was correct and the reading was
    reasonable.
 
-2. **Tooling makes the same judgement.** Claude Code's auto-mode permission
+2. **Tooling treats the path the same way.** Claude Code's auto-mode permission
    classifier escalated `Edit` calls against that path to a human prompt, while
    `git commit` and `git push` from the same session ran unprompted. Every
-   mission-plan update therefore required a human approval, which defeats
+   mission-plan update therefore required a human approval, which prevents
    unattended operation. This is inference from observed behaviour rather than
    from documentation: the diagnostics log records no per-call permission
    verdicts. The correlation was consistent, and the path is the
@@ -51,14 +51,14 @@ ${XDG_STATE_HOME:-$HOME/.local/state}/tsk/repos/<clone-id>/bootstrap
 ```
 
 - **Still a linked worktree**, not a separate clone. The metadata stays in the
-  repository's `.git/worktrees/`, which is git's own business and is never
+  repository's `.git/worktrees/`, which git manages and which is never
   edited by hand. A separate clone was considered and rejected: it would have a
   second object store for no gain.
 - **XDG state home**, not cache home. The worktree is regenerable from `origin`
   only while everything in it is pushed; an in-progress mission edit sitting in
   it is not regenerable. `~/.cache` has a contract that its contents may be
   deleted at any time, which that work would not survive.
-- **Per clone, not per machine.** A linked worktree belongs to one specific
+- **Per clone, not per machine.** A linked worktree is registered to one specific
   clone. A fixed path shared by two clones of tsk on one machine would make the
   second clone reset a worktree registered to the first.
 - **`<clone-id>` is minted once and stored in `.git/tsk-clone-id`.** A hash of
@@ -102,5 +102,5 @@ rather than destroying it.
 
 ## References
 
-Decided with the maintainer, 2026-09-17. Refines
+Refines
 [ADR 0008](0008-bootstrap-data-on-a-detached-branch-not-a-custom-ref.md).

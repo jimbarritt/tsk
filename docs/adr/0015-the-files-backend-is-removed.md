@@ -16,7 +16,7 @@ store could be swapped back.
 
 Two changes occurred by 2026-10-18:
 
-- The maintainer decided that tsk is committed to Dolt. The ledger of this
+- tsk is committed to Dolt. The ledger of this
   repo moved to Dolt on 2026-10-12, and no ledger of any user has live data in files.
 - The 2026-10-17 architecture and performance review measured the price. Every feature
   since the Dolt schema work was built twice, once for each backend, with a conformance case

@@ -6,7 +6,7 @@ Date: 2026-10-24
 
 Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The ledger worktrees are worktrees of the bare clone in the ledger home. The hook scope and the hook files in the clone state directory are unchanged.
 
-Accepted. Decided by the maintainer on 2026-10-24 after a field test of 0.26.0. ADR 0017 (the ledger
+Accepted. ADR 0017 (the ledger
 is carried by plain git) and ADR 0020 (background publish) stand.
 
 ## Context

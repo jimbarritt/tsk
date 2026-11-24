@@ -4,7 +4,7 @@ Date: 2026-10-23
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-18. Built in 0.18.0.
+Accepted. Built in 0.18.0.
 
 ## Context
 
@@ -14,7 +14,7 @@ on its first write. An older `tsk` then stops with `unsupported ledger version` 
 through its work when another session upgrades the ledger. Before 0.18.0 that session
 stopped, and a person had to update `tsk` and run the command again.
 
-The maintainer ruled that a command that fails because the ledger is newer should warn and do the
+A command that fails because the ledger is newer warns and does the
 upgrade itself.
 
 ## Decision

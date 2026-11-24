@@ -35,7 +35,7 @@ option 3 open.
 fetch/push scripts, no fixed worktree. It mixes two kinds of commit on one line of history. `main`'s history is
 meant to read as the product's development, one commit per meaningful code change. A
 mission's bookkeeping, an idea captured, a continuation state entry appended, a
-task's status flipped, is frequent, small, and not development in that sense. The maintainer's
+task's status flipped, is frequent, small, and not development in that sense. The
 words for what this produces: "lots of minor commits of agent chatter." Every one of
 those appears in `git log main`, `git blame`, and every PR built off `main`, which hides the
 development commits a reader of the product's history needs. The branch keeps that

@@ -4,8 +4,7 @@ Date: 2026-10-30
 
 ## Status
 
-Accepted. Worked out by the maintainer and the robot Plain Statement Of Fact on 2026-10-30,
-and built in 0.39.0 as layout 12. The
+Accepted. Built in 0.39.0 as layout 12. The
 decisions are recorded in the ledger. ADR 0024 (a thread is
 the unit of continuation) and ADR 0029 (sessions and harness instances are named by URNs)
 stand; this ADR states how the two relate to an actor. It replaces the earlier design,
@@ -32,9 +31,9 @@ It also has three unclear points, found during T-35:
 - Who the actor is in a supervised session. One earlier answer names the person. The code
   registers the robot. Commit attribution names the robot, with the person as a co-author.
 - What an instance is. It has the actor, so it is more than a place where a harness runs.
-  The maintainer's reading, 2026-10-30: an instance is infrastructure, the harness, the environment and
+  An instance is infrastructure, the harness, the environment and
   its capabilities, and has no direct connection to an actor.
-- What a thread is to its sessions. The maintainer, 2026-10-30: the thread is the context that binds
+- What a thread is to its sessions. The thread is the context that binds
   several sessions. Its timeline is a sequence of sessions, each one a unit of execution.
   The thread is the coordination point for the work. The ledger cannot show that timeline,
   because the ledger has no link from a pause to the session that wrote it.
@@ -122,5 +121,5 @@ only because each regeneration registers the name again.
   sessions, the sessions name instances and actors. `tsk thread list` can show it.
 - **A URN for an actor**, `urn:tsk:actor:<uid>`, follows the form of ADR 0029. The rest of
   the scheme for the domain types (ledger, thread, mission) is a separate decision.
-- The dissonance the maintainer noted stays parked: a session in this model is the unit of execution,
+- The dissonance stays parked: a session in this model is the unit of execution,
   which is what an operating system calls a thread.

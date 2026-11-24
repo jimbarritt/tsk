@@ -4,7 +4,7 @@ Date: 2026-11-14
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-11-13 and 2026-11-14. ADR
+Accepted. ADR
 0024 (a thread is the unit of continuation), ADR 0030 (an actor belongs to a session, and a
 harness instance is the continuity key) and ADR 0031 remain in force. This ADR states how
 many sessions work a thread at once, and how many sessions a robot works in.

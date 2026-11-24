@@ -4,7 +4,7 @@ Date: 2026-10-23
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-15 and 2026-10-16 (the schema
+Accepted (the schema
 decisions). Extracted from the decision records. ADR 0021 (state
 is typed records) stands.
 

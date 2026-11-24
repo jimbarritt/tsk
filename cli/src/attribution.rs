@@ -2552,10 +2552,10 @@ mod tests {
 
     #[test]
     fn the_session_trailers_of_the_harness_are_stripped_and_other_trailers_kept() {
-        let message = "Subject\n\nBody.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by: claude <x@y>\nClaude-Session: https://claude.ai/code/session_1\nAgent-Session: urn:tsk:session:claude-cloud:cse_old\nCo-Authored-By: Alex Barritt <alex@example.com>\n";
+        let message = "Subject\n\nBody.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by: claude <x@y>\nClaude-Session: https://claude.ai/code/session_1\nAgent-Session: urn:tsk:session:claude-cloud:cse_old\nCo-Authored-By: Alex Sample <alex@example.com>\n";
         assert_eq!(
             strip_session_trailers(message),
-            "Subject\n\nBody.\n\nCo-Authored-By: Alex Barritt <alex@example.com>\n"
+            "Subject\n\nBody.\n\nCo-Authored-By: Alex Sample <alex@example.com>\n"
         );
     }
 

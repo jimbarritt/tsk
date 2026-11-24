@@ -4,7 +4,7 @@ Date: 2026-10-30
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-30.
+Accepted.
 Refines an earlier decision, which replaced the `Claude-Session` trailer with one
 named for an agent session.
 
@@ -85,4 +85,4 @@ without a rewrite.
   instance". The namespace `urn:tsk:` supplies the qualifier, so the segment stays short.
 - The harness names are `claude-cloud`, `claude-cli`, `copilot-cli` and `pi`. Claude Code in
   the cloud and Claude Code on a machine are two harnesses: they mint different ID forms
-  and a reader looks each up in a different place (the maintainer, 2026-10-30).
+  and a reader looks each up in a different place.

@@ -4,7 +4,7 @@ Date: 2026-10-21
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-18 and 2026-10-20 (a mission on performance). Built
+Accepted (a mission on performance). Built
 in 0.24.0. ADR 0014 (Dolt is the store) and ADR 0017 (the ledger is a file remote carried
 by plain git) stand. This ADR changes when `tsk` pushes, and nothing about how.
 
@@ -17,9 +17,8 @@ changes of `resume`, `detach` and `set mission`. The record commands (`tsk missi
 `task`, `decision`, `question`, `ledger doc put`) never pushed, but the skills told an
 agent to run `tsk ledger push` after them, so a session paid the publish many times.
 
-The maintainer ruled on 2026-10-18 that a write must never wait for origin and that tsk should push
-less often. On 2026-10-19 he chose to push at the end of a session, as beads does, and
-noted that conflicts arise only from new numbers in the same mission and from edits to the
+A write never waits for origin, and tsk pushes less often. tsk pushes at the end of a session, as beads does.
+Conflicts arise only from new numbers in the same mission and from edits to the
 same field of the same row, because two actors do not work the same task. The cost of the
 rule is a window: a container reclaimed before a publish loses the records written since
 the last one.
@@ -91,13 +90,11 @@ open too.
   refresh of a thread command, a session start and `thread list` keeps local changes and
   does not merge origin into them (`tsk ledger fetch` fails while they exist). A clone that must
   see another actor's claim while it contains unpushed work runs `tsk ledger push` first,
-  which merges. This is the stale read that the maintainer accepted.
+  which merges. This is the stale read that the rule accepts.
 - An older plugin that directs an agent to push after every write still works. It spends
   publishes that the rule would save.
 
 ## Amendment, 2026-10-22: thread pause stays synchronous
-
-Decided by the maintainer on 2026-10-22. Recorded here later.
 
 `tsk thread pause` pushes before it returns. Its budget is 2 s, not 1 s. A `git push`
 through the cloud proxy costs 1.2 to 1.4 s whatever its size, so 1 s cannot be met while

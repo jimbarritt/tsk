@@ -4,9 +4,7 @@ Date: 2026-10-23
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-15 to 2026-10-17, and
-confirmed on 2026-10-20. Built from 0.14.0 (ledger layout 8). Extracted
-from the decision records. ADR 0014 (Dolt is the store) stands. ADR 0007
+Accepted. Built from 0.14.0 (ledger layout 8). ADR 0014 (Dolt is the store) stands. ADR 0007
 (an event log as the source of truth, Markdown as a read-only projection) is replaced for
 missions and tasks: the source of truth is the typed records. Its idea of a read-only
 projection survives as a planned task.
@@ -34,7 +32,7 @@ across missions without parsing Markdown.
    documents branch.
 4. **The index is a query.** `tsk mission list` prints every mission.
    `tsk mission list <id> --json` prints one mission in full. There is no `show` command
-   and no Markdown output. An agent renders its own summary until projections exist.
+   and no Markdown output. An agent renders a summary until projections exist.
 5. **Status values are `todo`, `in-progress` and `done`,** for missions and tasks.
    Blocked is derived from the blocks. An administrative mission stays `in-progress`.
    There is no deferred status.

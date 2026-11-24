@@ -4,7 +4,7 @@ Date: 2026-10-22
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-22. Built in 0.25.0. It changes
+Accepted. Built in 0.25.0. It changes
 decision 8 of [ADR 0019](0019-publish-less-often-by-rule.md), which had the `Stop` hook
 ask the agent to run `tsk ledger push`. Nothing else in ADR 0019 changes.
 

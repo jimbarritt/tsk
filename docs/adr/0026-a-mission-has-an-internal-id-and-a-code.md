@@ -4,7 +4,7 @@ Date: 2026-10-24
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-24: a mission gets an internal ID
+Accepted: a mission gets an internal ID
 now, because renames could happen often. The form below replaces the first design, which
 keyed every table by a new `uid`. Built in 0.30.0. ADR 0022 (numbers per mission) stands.
 
@@ -12,7 +12,7 @@ keyed every table by a new `uid`. Built in 0.30.0. ADR 0022 (numbers per mission
 
 Every table named a mission by its ID, the text a person types, such as `M-EXAMPLE-AA`. A
 rename was then a change of the primary key of the mission and of a column in ten more
-tables, and in the threads. The maintainer wants renames to be cheap and safe, for example to put a
+tables, and in the threads. Renames must be cheap and safe, for example to put a
 repo prefix on every mission ID.
 
 The first design gave each mission a `uid` as its new primary key, and made every other

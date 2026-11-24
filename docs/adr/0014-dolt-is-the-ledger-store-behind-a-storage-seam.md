@@ -18,7 +18,7 @@ git. Agents read `index.md` and the briefings straight from the worktree.
 
 On 2026-10-09:
 
-- The maintainer stated the direction: move the ledger to a binary store, with markdown as a
+- Direction: move the ledger to a binary store, with markdown as a
   projection published for humans, and build tsk on platforms that already have
   momentum rather than compete at the storage layer.
 - An experiment (`docs/kb/orchestration-ecosystem/beads-as-backing-store-analysis.md`)
@@ -30,7 +30,7 @@ On 2026-10-09:
 `persistence-and-sync.md` rejected Dolt on 2026-09-14 for three reasons: a Go core
 reached from Rust, SQL tables against an append-only NDJSON design, and a per-actor
 log that avoids write contention. The first is answered by calling the `dolt` binary as
-tsk already calls `git` (the official ledger work). The second is withdrawn by the maintainer's direction.
+tsk already calls `git` (the official ledger work). The second is withdrawn, by the direction above.
 The third was a design, not a measured problem: the one recorded concurrency gap is a
 missing lock on same-clone writes, which neither design fixes.
 
@@ -89,7 +89,7 @@ is not taken now. The reasons are in `tsk-market-position-analysis.md` under
 
 ## Potential future evolution: a server in place of branch storage
 
-Raised by the maintainer, 2026-10-16, from the Pi Durable research. Pi Durable's storage interface
+Idea, from the Pi Durable research: Pi Durable's storage interface
 accepts a store the user already runs, such as Postgres
 (`docs/kb/orchestration-ecosystem/pi-durable.md`). The same applies here: because the
 ledger sits behind the storage seam, a deployment that already runs a server could use

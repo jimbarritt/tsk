@@ -4,7 +4,7 @@ Date: 2026-10-31
 
 ## Status
 
-Accepted. Decided by the maintainer on 2026-10-31 (decisions of that date). ADR 0024 (a thread is the unit of continuation) and ADR 0030 (an actor
+Accepted. ADR 0024 (a thread is the unit of continuation) and ADR 0030 (an actor
 belongs to a session, and a harness instance is the continuity key) remain in force. This
 ADR states what a change of mission does to a thread, and when a thread is created.
 
@@ -17,7 +17,7 @@ request that named a mission, and `switch-thread` offered to stop the thread lef
 
 The ledger shows threads that cross missions. One thread ran one mission and then another. A thread bound to one mission can cover the work of several others.
 
-The maintainer, 2026-10-31: in a supervised session the thread is the human's attention with one
+In a supervised session the thread is the human's attention with one
 robot. A robot that runs on a schedule is different. Its thread and its mission are the
 same line of work.
 

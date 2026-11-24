@@ -59,6 +59,6 @@ The research of 2026-10-05 to 2026-10-10 read five more tools: tmux, Herdr, Rex,
 and Efrit. Each is where a human sees and steers agent work, and none models a mission, an
 objective, a ledger or thread continuation. They differ in openness and maturity: tmux
 is open and nineteen years old, and Rex is a closed beta. That strengthens decision 1
-and decision 3. The comparison is in `tsk-market-position-analysis.md`, under
-"Surfaces: the core of tsk stays independent". The maintainer adopted OSC 7501, the Program Status
-Protocol, on 2026-10-09 as the way `tsk` reports status to any tool that reads it.
+and decision 3. The comparison is in `tsk-market-position-analysis.md`, in the
+section on keeping the core of tsk independent. OSC 7501, the Program Status
+Protocol, is adopted as the way `tsk` reports status to any tool that reads it.

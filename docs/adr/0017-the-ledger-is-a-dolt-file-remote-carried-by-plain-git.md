@@ -6,7 +6,7 @@ Date: 2026-10-20
 
 Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The directory of the file remote is named `ledger`, a worktree of the ledger home's bare clone.
 
-Accepted. Decided by the maintainer on 2026-10-20 after the review in
+Accepted after the review in
 [2026-10-19-is-dolt-the-right-store.md](../arch/2026-10-19-is-dolt-the-right-store.md)
 (Option 5) and the two spikes in
 [2026-10-20-option-5-spikes.md](../arch/2026-10-20-option-5-spikes.md). It changes how the

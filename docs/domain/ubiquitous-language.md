@@ -6,10 +6,9 @@ reason.
 The terms form a graph: a mission has tasks, decisions, questions, documents and threads;
 a thread has a mission and continuations, and its timeline is its sessions; a session has
 a primary actor and supporting actors, and runs in a harness instance; a harness instance
-binds to a thread. The aim is to navigate that graph in tsk from different perspectives (the maintainer,
-2026-10-16). Two terms divide it. A mission is definition of work: it changes over time,
+binds to a thread. The aim is to navigate that graph in tsk from different perspectives. Two terms divide it. A mission is definition of work: it changes over time,
 but it represents state, not execution. A thread is temporal: it represents the
-execution of work (the maintainer, 2026-10-16).
+execution of work.
 
 ## Territory
 
@@ -57,8 +56,7 @@ the earlier names kept as a history; and a kind. An actor is a record (the
 identity persists outside any [session](#session) or [harness instance](#harness-instance).
 Its URN is `urn:tsk:actor:<uid>` (ADR 0030).
 
-An actor is associated with a session, never with a harness instance (ADR 0030, decided by
-the maintainer on 2026-10-30). A session has one primary actor and any number of supporting actors. A
+An actor is associated with a session, never with a harness instance (ADR 0030). A session has one primary actor and any number of supporting actors. A
 human who supervises a robot's session is a supporting actor of that session. The session
 title, the commit author and a task claim use the primary actor. The actors of a thread are
 the actors of its sessions, a query over the timeline and not a field on the thread.
@@ -66,18 +64,18 @@ the actors of its sessions, a query over the timeline and not a field on the thr
 `tsk actor register <name> --kind robot|human` makes the actor when the name is new, and
 makes it the primary actor of the current session; the same command in a new session with
 an existing name is that actor returning. Construction is the creation of a new robot: the
-robot's birth (the maintainer, 2026-10-24). A human actor's name is the person's name. A robot's name
+robot's birth. A human actor's name is the person's name. A robot's name
 is a thread name and not a mission name: an interactive session runs more than one mission
-over its life, so the identity sits with the actor (the maintainer, 2026-10-24). The first registered
+over its life, so the identity sits with the actor. The first registered
 robot was the cloud session that built the field, Still Here After The Compaction.
 `tsk actor join <uid>` adds an actor to a session.
 
 Cardinality is the distinguishing fact, and it settles whether a thread is about the actor
 or about the work. A human actor attends to one line of work at a time and switches
 between several. A robot's session is bound, through its instance, to one thread and runs
-beside other sessions. The human case and the robot case differ in who does the scheduling
-(the maintainer, 2026-10-16). A robot is an identity: it works in any number of sessions at the same
-time, in any number of harness instances, and no rule limits it (the maintainer, 2026-11-14, ADR
+beside other sessions. The human case and the robot case differ in who does the scheduling.
+A robot is an identity: it works in any number of sessions at the same
+time, in any number of harness instances, and no rule limits it (ADR
 0032). The limit is on the [thread](#thread), which has one open session at a time.
 
 Related: operating context (`docs/kb/agent-context-self-regulation-and-unattended-handoff.md`
@@ -100,7 +98,7 @@ autonomous session has no `Co-authored-by` trailer.
 
 ## Robot
 
-The non-human kind of [actor](#actor). Chosen over "agent" (the maintainer, 2026-10-24) because
+The non-human kind of [actor](#actor). Chosen over "agent" because
 Claude Code uses "agent" for the product as a whole and for a subagent spawned by its
 Agent tool, which is one session with its own context: smaller than a harness instance,
 not larger. A Claude Code subagent is a session, not a robot in tsk's sense, unless it
@@ -110,8 +108,7 @@ prose in this repo uses "agent" where the term defined here is robot.
 ## Harness instance
 
 A place where a harness runs: its harness, its environment and its capabilities (plugins,
-connectors). It is infrastructure, and it has no direct connection to an actor (ADR 0030,
-the maintainer, 2026-10-30). Its identifier is the one the platform gives it: the cloud session ID
+connectors). It is infrastructure, and it has no direct connection to an actor (ADR 0030). Its identifier is the one the platform gives it: the cloud session ID
 (`cse_...`), which survives `/clear` and compaction, or `<clone-id>/<worktree-name>`
 locally, where the CLI mints a new session ID at every `/clear`. An instance runs one or
 many [sessions](#session). It [binds](#binding) to a thread, and that key is how a new
@@ -119,13 +116,13 @@ session finds its thread: the instance is the continuity key. The `thread_bindin
 is keyed by `instance` (from layout 12; `bindings.actor` had the same key from layout 8
 to 11). Its URN is `urn:tsk:instance:<cloud|worktree>:<key>` (ADR 0029), which replaces
 `urn:tsk:cloudsession:<id>` and `urn:tsk:worktree:<name>`. Chosen over "instance" alone
-(too general) and "session" (the platforms do not use it consistently). The maintainer, 2026-10-24.
+(too general) and "session" (the platforms do not use it consistently).
 
 ## Session
 
 One conversation in a [harness instance](#harness-instance): the unit of execution. It
 starts, and it ends at a `/clear` or when the work stops. A session is a term of the model
-and differs from an instance (the maintainer, 2026-10-30): an instance lasts, a session is one run in
+and differs from an instance: an instance lasts, a session is one run in
 it. In the cloud an instance has one session, because the session ID survives `/clear`. In
 a terminal the code worktree is the instance and each `/clear` starts a new session. A
 session is named by `urn:tsk:session:<harness>:<id>` (ADR 0029), recorded at session start
@@ -134,20 +131,19 @@ as a row of `sessions`, and its [actors](#actor) are rows of `session_actors`
 through its instance's binding and its actors from the session it continues: the one that
 wrote the latest pause on that thread from the same instance, else the latest recorded
 session of the instance. A session is closer to a thread of an operating system than to
-the [thread](#thread) of this model; that dissonance is noted and parked (the maintainer, 2026-10-30).
+the [thread](#thread) of this model; that dissonance is noted and parked.
 
 ## Thread
 
 The execution sequence. A thread is temporal: it represents the execution of work,
-where a [mission](#mission) represents the work's state (the maintainer, 2026-10-16). A thread
+where a [mission](#mission) represents the work's state. A thread
 has its own context and can be paused, suspended and resumed. A thread lets a human or an agent continue a set of tasks from one
 session to the next, possibly as a different actor. See Actor for what "different
 actor" means, and why thread identity is tsk's own rather than borrowed from a
 session's platform identifier. In a supervised session the thread is the human's
-attention with one robot (the maintainer, 2026-10-31).
+attention with one robot.
 
-A thread only ties sessions together. The mission and the task bind the work (the maintainer,
-2026-11-14). A thread has at most one open session at a time, its holder: two robots never
+A thread only ties sessions together. The mission and the task bind the work. A thread has at most one open session at a time, its holder: two robots never
 work one thread at the same time, and one robot does not work one thread from two sessions
 at the same time. A session takes a thread with a start or a resume and gives it up with a
 pause, a stop or a detach. A thread whose latest event is a pause is paused, and any
@@ -404,7 +400,7 @@ duration is a second, independent trigger for mission-hood, is undecided.
 
 The way an agent or a human receives instructions, and the holder of the work's state.
 A mission is definition of work: it changes over time, but it represents state, not
-execution; execution is the [thread](#thread) (the maintainer, 2026-10-16). A mission has an
+execution; execution is the [thread](#thread). A mission has an
 objective, which also serves as its definition of done, and breaks down into tasks.
 Mission is a first-class domain object, not only a link to a parent task, and can have
 its own metadata.
@@ -414,9 +410,9 @@ Since 0.9.0 a mission is a [record](#record): ID, name, category, status (`todo`
 decision authority, constraints, out of scope, objective outcomes, blocks on other
 missions, and links to documents. A mission is done when its status is set to `done`;
 tsk does not check its objectives. There is no current mission: a session's mission is
-the one its thread is bound to (the maintainer, 2026-10-15).
+the one its thread is bound to.
 
-A mission has two IDs (the maintainer, 2026-10-24). The **code** is the one a person types and sees,
+A mission has two IDs. The **code** is the one a person types and sees,
 such as `M-EXAMPLE-BI`, and a rename changes it. The **internal ID** never changes, and every
 other record names the mission by it. Commands take and print the code. A mission made
 before layout 10 has its first code as its internal ID, and one made later has a random
