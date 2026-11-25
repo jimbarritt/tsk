@@ -6,10 +6,8 @@ Date: 2026-10-20
 
 Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The directory of the file remote is named `ledger`, a worktree of the ledger home's bare clone.
 
-Accepted after the review in
-[2026-10-19-is-dolt-the-right-store.md](../arch/2026-10-19-is-dolt-the-right-store.md)
-(Option 5) and the two spikes in
-[2026-10-20-option-5-spikes.md](../arch/2026-10-20-option-5-spikes.md). It changes how the
+Accepted after a review of whether Dolt is still the right store (Option 5) and two
+spikes on the git-carried Dolt file remote. It changes how the
 Dolt data of a ledger is transferred between clones. ADR 0014 (Dolt is the store) and ADR 0016
 (which ref contains the ledger) stand.
 

@@ -6,10 +6,8 @@ Date: 2026-10-21
 
 Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The server belongs to the ledger home, so two clones of one repo share it.
 
-Accepted after the spike in
-[2026-10-21-local-dolt-server-spike.md](../arch/2026-10-21-local-dolt-server-spike.md).
-Built in 0.23.0 with the switch off by default. On by default from 0.29.0 (see the last amendment). The measurements are in
-[2026-10-21-local-dolt-server-results.md](../arch/2026-10-21-local-dolt-server-results.md).
+Accepted after a spike that measured a local Dolt server on a socket.
+Built in 0.23.0 with the switch off by default. On by default from 0.29.0 (see the last amendment).
 ADR 0014 (Dolt is the store) and ADR 0017 (the ledger is a file remote carried by plain
 git) stand. This ADR changes how `tsk` sends SQL to the store on one machine, and nothing
 about what is sent between clones.
