@@ -31,5 +31,7 @@
 - [29. Sessions and harness instances are named by URNs in the tsk namespace](0029-sessions-and-harness-instances-are-named-by-urns.md)
 - [30. An actor belongs to a session, and a harness instance is the continuity key](0030-an-actor-belongs-to-a-session-and-an-instance-is-the-continuity-key.md)
 - [31. A thread's mission is its current focus, and only an instance with no thread creates one](0031-a-threads-mission-is-its-current-focus-and-an-instance-without-a-thread-creates-one.md)
+- [32. A thread has one open session at a time, and a robot works in many sessions](0032-a-thread-has-one-open-session-and-a-robot-works-in-many.md)
+- [33. A commit run inside a robot session gets the robot attribution from the session environment](0033-a-commit-run-inside-a-robot-session-gets-the-robot-attribution-from-the-session-environment.md)
 - [34. One writer at a time in a clone](0034-one-writer-at-a-time-in-a-clone.md)
 - [35. The ledger state is in one home per repo, outside the code repo](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md)

@@ -9,8 +9,7 @@ Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code
 Accepted. Supersedes the part of ADR 0008 that states the ledger is a branch and never a
 custom ref, for a new ledger. The rest of ADR 0008 stands: the Claude Code cloud proxy
 fails to push or update a ref outside `refs/heads/*`, tsk passes full ref names to git,
-and a repo used from cloud sessions keeps branches. Decided on 2026-10-15 and
-2026-10-16.
+and a repo used from cloud sessions keeps branches.
 
 ## Context
 

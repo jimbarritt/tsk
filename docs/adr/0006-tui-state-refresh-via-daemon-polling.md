@@ -6,12 +6,10 @@ Date: 2026-03-09
 
 Accepted. Supersedes [ADR 0005](0005-tui-state-refresh-via-file-watch.md).
 
-Will be superseded by a future ADR when daemon push is implemented.
-
 ## Context
 
 ADR 0005 introduced file system watching (kqueue/inotify via the `notify` crate) to give the
-TUI instant updates when state changed. In practice, this approach was unreliable: kqueue on
+TUI instant updates when state changed. This approach was unreliable: kqueue on
 macOS fires directory-level events for structural changes (file creation, deletion, rename) but
 not for content modifications to existing files. When `tsk thread switch-to` updates
 `index.json` in place, the directory watch does not fire, and the TUI never refreshes.
@@ -44,8 +42,8 @@ atomic writes, and daemon restarts.
 ### B. TUI reads `index.json` directly
 
 Eliminates the socket round-trip but breaks the client-daemon abstraction. If the storage
-format or location changes, the TUI breaks. If the daemon moves to a remote host, the TUI
-has no path forward.
+format or location changes, the TUI breaks. If the daemon runs on a remote host, the TUI
+cannot read `index.json`.
 
 ### C. Daemon push over persistent socket
 
@@ -53,26 +51,11 @@ The correct long-term architecture. The daemon maintains subscriber connections 
 state changes immediately. Zero latency, no polling, no file system coupling. Requires
 protocol changes (`thread.subscribe` method, persistent connections, broadcast on mutation).
 
-This remains the planned direction — see **Future** section below.
-
 ## Consequences
 
-- TUI updates within 500ms of any state change — imperceptible for a status display.
+- TUI updates within 500ms of any state change, imperceptible for a status display.
 - No platform-specific file watching code. Removes the `notify` dependency.
 - The daemon is polled ~2 times per second when the TUI is idle. This is a cheap local Unix
-  socket call with a tiny JSON payload — negligible overhead.
+  socket call with a tiny JSON payload, negligible overhead.
 - The architecture stays clean: TUI speaks only the JSON-RPC protocol, knows nothing about
-  storage layout. This is the right posture for a future move to daemon push or remote daemon.
-
-## Future: Daemon Push
-
-The correct long-term solution is event-driven push from the daemon:
-
-- Add a `thread.subscribe` JSON-RPC method. The daemon keeps the connection open and streams
-  `thread.changed` notifications as newline-delimited JSON on every state mutation.
-- The TUI opens one persistent connection for the subscription and a separate ephemeral
-  connection per command.
-- The daemon broadcasts to all subscriber connections on every mutation.
-
-This eliminates polling entirely, gives truly instant updates, and is the right foundation
-if `tskd` ever runs remotely. When implemented, this ADR should be marked superseded.
+  storage layout.

@@ -15,11 +15,11 @@ terminal multiplexer such as tmux or Herdr, an agent app such as Orca, or Missio
 Control. tsk ships as the `tsk` binary and a Claude Code plugin. ADR 0011 puts all logic
 in the binary, and gives each harness a thin adapter that calls it.
 
-A mission builds Mission Control in `jimbarritt/tsk-mission-control`: a tmux layout with
+Mission Control, in `jimbarritt/tsk-mission-control`, is a tmux layout with
 a list of Claude sessions, a status indicator per session, token totals and an nvim per
-session. Its briefing planned three later steps. Mission Control folds back into tsk.
+session. Three steps were planned for it. Mission Control folds back into tsk.
 Its command becomes the flag `tsk --mission-control`. Its list becomes a view in the tsk
-TUI. The same briefing said tsk would read Mission Control's status files to show its
+TUI. A further plan said tsk would read Mission Control's status files to show its
 sessions, so tsk would depend on Mission Control.
 
 Two products ship the same layer. Herdr is

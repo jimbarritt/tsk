@@ -6,22 +6,21 @@ Date: 2026-11-15
 
 Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md). One lock exists per ledger home, so two clones of one repo on a machine take the same lock.
 
-Accepted and built in 0.69.0. ADR 0020 (the push lock) and ADR 0022
+Accepted. ADR 0020 (the push lock) and ADR 0022
 (numbers are renumbered at push) remain in force, and this ADR extends the push lock of ADR
 0020 to every command that writes.
 
 ## Context
 
-A test ran ten writers at once against a local bare nexus, five in
-each of two clones. Each ran `tsk task add`, then `tsk ledger push`. It found three faults
-with tsk 0.68.1, and the same test found them again with 0.68.3:
+Ten writers at once against a local bare nexus, five in
+each of two clones, each running `tsk task add`, then `tsk ledger push`, show three faults:
 
 - Up to 6 of 10 `task add` commands failed with the Dolt error `serialization failure:
   this transaction conflicts with a committed transaction from another client`.
 - A `task add` exited 0, and its task was in neither clone afterwards.
 - A push stopped on a conflict.
 
-The causes, read in the code and confirmed by the test:
+The causes:
 
 1. **A write saves from a stale read.** A record command loads every mission, changes one
    in memory, and saves it in one transaction (`mission::change`). The transaction starts
@@ -68,18 +67,17 @@ merges them. ADR 0022 renumbers a task number that both clones took.
 
 ## Consequences
 
-- The T-06 test with ten writers in two clones gives 10 of 10 writes, present in both
-  clones, with distinct numbers, in each of five runs. Three conformance cases in
-  `cli/tests/concurrent.rs` check this: concurrent `task add` in one clone, concurrent
-  writers and pushes in two clones against a local bare nexus, and concurrent fetches
-  beside writes in one clone. All three fail on 0.68.3.
+- Ten writers in two clones give 10 of 10 writes, present in both clones, with distinct
+  numbers. Three conformance cases in `cli/tests/concurrent.rs` check this: concurrent
+  `task add` in one clone, concurrent writers and pushes in two clones against a local bare
+  nexus, and concurrent fetches beside writes in one clone.
 - A write waits for a push of the same clone. With a local bare nexus a push takes about
   0.15 s. With GitHub a push takes 1.7 to 1.9 s, so a write made during a background
   publish waits up to that long.
 - A command on the read-only list does not wait for a push.
 - A command that is not on the list and only reads waits for a write or a push.
-- The lock is per clone, so two clones of one repo on one machine do not wait for each
-  other. They merge at push.
+- The lock is per ledger home, so two clones of one repo on one machine take the same
+  lock and wait for each other.
 
 ## Alternatives
 

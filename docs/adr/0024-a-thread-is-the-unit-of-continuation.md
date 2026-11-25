@@ -4,8 +4,7 @@ Date: 2026-10-23
 
 ## Status
 
-Accepted (the schema
-decisions). Extracted from the decision records. ADR 0021 (state
+Accepted. ADR 0021 (state
 is typed records) stands.
 
 ## Context

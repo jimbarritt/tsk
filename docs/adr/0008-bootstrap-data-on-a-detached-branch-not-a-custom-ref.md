@@ -22,35 +22,12 @@ Code cloud session (`claude.ai/code`, "Claude Code Remote"):
 error: RPC failed; HTTP 403 curl 22 The requested URL returned error: 403
 ```
 
-Investigation, in order:
-
-1. **Ruled out a git/proxy transport problem.** The cloud sandbox's outbound
-   HTTPS agent proxy reported no relay failures, and TLS negotiated fine.
-2. **Ruled out the worktree itself.** From that exact worktree, `git push` to
-   push a brand-new branch (`refs/heads/tmp-worktree-push-test`) succeeded
-   immediately, and an existing branch (`main`) both received a normal push
-   and, separately, a fresh pull, without issue. Only the custom ref failed.
-3. **Ruled out it being about "which repo" in a multi-repo session.** The
-   session that failed this way had two repos attached, which raised the
-   suspicion that the number of repos was the cause. It was not: the identical push,
-   run again from a clean single-purpose worktree, still failed the same way.
-4. **Tried deleting a branch, as a second data point.** `git push origin
-   --delete <branch>` also returned HTTP 403, from the same worktree that had
-   just successfully created that branch. So the restriction wasn't specific
+1. `git push origin --delete <branch>` also returned HTTP 403, from the same
+   worktree that had just successfully created that branch. So the restriction wasn't specific
    to the `refs/tsk/*` namespace either: any ref *deletion*, and any *update*
    to a ref outside `refs/heads/*`, both failed; ref *creation* under
    `refs/heads/*` and ordinary branch pushes both succeeded.
-5. **Suspected a missing Claude GitHub App permission** (e.g. a "push custom
-   refs" scope) and searched for it. Found a precedent, not a match:
-   [anthropics/claude-code#61307](https://github.com/anthropics/claude-code/issues/61307)
-   documents Claude Managed Agents' internal git proxy restricting pushes to
-   only the `claude/<session-id>` branch namespace, closed "not planned" by
-   Anthropic as an intentional, undocumented, non-configurable restriction with
-   no user-facing fix. Different product, different exact rule, but the same
-   shape of problem: an Anthropic-side proxy gating which refs a token may
-   write, independent of what the GitHub App itself is scoped to.
-6. **Confirmed directly**, rather than staying on inference: called the GitHub
-   REST API directly (`POST /repos/{owner}/{repo}/git/refs`) with `curl`, no
+2. Calling the GitHub REST API directly (`POST /repos/{owner}/{repo}/git/refs`) with `curl`, no
    manually-supplied credentials (this sandbox injects them transparently).
    The response was not from GitHub at all:
 
@@ -78,10 +55,6 @@ via plain git commands. Everything else about the design is unchanged:
   their names and interface; only the ref they fetch/push
   (`refs/heads/tsk/bootstrap` in place of `refs/tsk/bootstrap`) changed.
 - The `SessionStart` hook and `CLAUDE.md` instructions are otherwise unaffected.
-
-The pre-existing history was copied losslessly: the branch was created
-directly from the tip of the old custom ref's commit history, not rebuilt from
-scratch.
 
 ## Consequences
 
@@ -112,8 +85,3 @@ scratch.
   only, nothing for arbitrary refs). A local, non-cloud Claude Code session may
   not have this restriction, since it does not route git through this proxy,
   but that was not tested here.
-
-## References
-
-Precedent:
-[anthropics/claude-code#61307](https://github.com/anthropics/claude-code/issues/61307).

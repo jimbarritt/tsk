@@ -6,8 +6,7 @@ Date: 2026-10-24
 
 Accepted: where the prefix is stored and who
 chooses it, what a trailing number means, and what `tsk mission create` does with an ID
-that lacks the prefix. Built in 0.31.0, except the check in a nexus
-(decision 4), which 0.36.0 built. ADR 0026 (a mission has an internal ID and a
+that lacks the prefix. ADR 0026 (a mission has an internal ID and a
 code) stands: a rename of every mission to the new form uses `tsk mission mv`.
 
 ## Context
@@ -71,5 +70,5 @@ no parent). `tsk` checked neither.
   has a prefix, so a ledger that has none keeps working as it did.
 - An ID that starts with another group of capital letters, such as `M-EXAMPLE-EO`, gets the prefix
   after `M-`: `M-XXX-EXAMPLE-EO`. `tsk` cannot tell a foreign prefix from a name.
-- Setting the prefix renames no mission. The 25 missions of this ledger that lack it are
-  renamed with `tsk mission mv`, one at a time, and a part is renamed after its parent.
+- Setting the prefix renames no mission. A mission that lacks it is renamed with
+  `tsk mission mv`, one at a time, and a part is renamed after its parent.

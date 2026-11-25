@@ -4,14 +4,13 @@ Date: 2026-10-21
 
 ## Status
 
-Accepted (a mission on performance). Built
-in 0.24.0. ADR 0014 (Dolt is the store) and ADR 0017 (the ledger is a file remote carried
+Accepted. ADR 0014 (Dolt is the store) and ADR 0017 (the ledger is a file remote carried
 by plain git) stand. This ADR changes when `tsk` pushes, and nothing about how.
 
 ## Context
 
 A publish costs a fetch check, a Dolt push and a git push. Through a 330 ms network shim
-that is 0.8 s, and on the live origin it is 1.7 to 1.9 s. Before 0.24.0 four thread
+that is 0.8 s, and on the live origin it is 1.7 to 1.9 s. Four thread
 commands paid it on top of the work they did: `start`, `pause`, `stop` and the binding
 changes of `resume`, `detach` and `set mission`. The record commands (`tsk mission`,
 `task`, `decision`, `question`, `ledger doc put`) never pushed, but the skills told an
@@ -56,8 +55,7 @@ the last one.
    (`TSK_SESSION_END_TIMEOUT_SECS`) only when the store has changes or unpushed commits.
    It exits 0 whatever happens. GitHub Copilot CLI gets the same script under its
    `sessionEnd` event.
-8. **The `Stop` hook requests a publish when there is something to publish.** (Replaced in
-   0.25.0 by [ADR 0020](0020-publish-in-the-background-with-a-detached-one-shot.md): the
+8. **The `Stop` hook requests a publish when there is something to publish.** (Replaced by [ADR 0020](0020-publish-in-the-background-with-a-detached-one-shot.md): the
    hook now publishes in the background and does not request one from the agent.)
    `tsk thread guard` blocks with a request for `tsk ledger push` when `tsk ledger status
    --local` shows unpushed changes, and prints nothing otherwise. It does not block again
@@ -67,15 +65,9 @@ the last one.
    publishes and the session next fetches. A session start and `thread list` fetch, as
    before.
 
-## Not decided here
-
-Running `thread pause` in the background stays a future option. A periodic publish stays
-open too.
-
 ## Consequences
 
-- A `resume`, a `detach` and a `set mission` cost the fetch check and no push. Measured
-  numbers are in [2026-10-21-publish-by-rule.md](../arch/2026-10-21-publish-by-rule.md).
+- A `resume`, a `detach` and a `set mission` cost the fetch check and no push.
 - A session that ends before any publish point loses its records if the container is
   reclaimed. The `SessionEnd` hook is best effort: it does not run when the container is
   killed. The `Stop` hook requests a publish at the end of a turn, so the window is one turn when the
@@ -109,6 +101,6 @@ pause pushes. Pause runs in two cases:
    session reads it locally. Only other actors, or a later container, wait for the push.
    The cost is one wait of about 1.7 s for each `/clear`.
 
-A `--background` option for supervised use is a possible later addition. The `Stop` hook
+The `Stop` hook
 publishes in the background ([ADR 0020](0020-publish-in-the-background-with-a-detached-one-shot.md));
 pause does not.

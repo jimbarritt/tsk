@@ -4,10 +4,9 @@ Date: 2026-10-23
 
 ## Status
 
-Accepted. Built from 0.14.0 (ledger layout 8). ADR 0014 (Dolt is the store) stands. ADR 0007
+Accepted. ADR 0014 (Dolt is the store) stands. ADR 0007
 (an event log as the source of truth, Markdown as a read-only projection) is replaced for
-missions and tasks: the source of truth is the typed records. Its idea of a read-only
-projection survives as a planned task.
+missions and tasks: the source of truth is the typed records.
 
 ## Context
 
@@ -55,7 +54,4 @@ across missions without parsing Markdown.
 - An agent changes the state with short commands instead of rewriting prose, and the
   commands check what they write: an unknown mission or task ID fails.
 - People read the state through `tsk` commands or an agent's summary, not by opening a
-  file. Projections are the planned read-only view.
-- Each existing mission was moved to records by an agent through the commands, with no
-  parser. A mission that is done is a bare record, with its final briefing as a linked
-  document.
+  file.

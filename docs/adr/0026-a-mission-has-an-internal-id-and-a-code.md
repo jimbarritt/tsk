@@ -4,9 +4,8 @@ Date: 2026-10-24
 
 ## Status
 
-Accepted: a mission gets an internal ID
-now, because renames could happen often. The form below replaces the first design, which
-keyed every table by a new `uid`. Built in 0.30.0. ADR 0022 (numbers per mission) stands.
+Accepted. The form below replaces the first design, which
+keyed every table by a new `uid`. ADR 0022 (numbers per mission) stands.
 
 ## Context
 
@@ -57,6 +56,6 @@ table name the mission by it. A test with real Dolt found that this cannot be pu
   mission mv` prints each record that mentions it.
 - A thread that stores the path of its briefing document, and no mission, reads its mission
   from the file name. `tsk mission mv` moves that path with the document and sets the mission
-  of the thread, so the thread follows this and later renames (0.30.2).
+  of the thread, so the thread follows this and later renames.
 - The new mission ID has to pass the rule of `tsk mission create` (`M-` and capitals and
   digits in groups). A different ID scheme needs that rule changed first.

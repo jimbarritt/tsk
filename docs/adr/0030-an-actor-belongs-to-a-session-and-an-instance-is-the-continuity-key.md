@@ -4,14 +4,9 @@ Date: 2026-10-30
 
 ## Status
 
-Accepted. Built in 0.39.0 as layout 12. The
-decisions are recorded in the ledger. ADR 0024 (a thread is
+Accepted. ADR 0024 (a thread is
 the unit of continuation) and ADR 0029 (sessions and harness instances are named by URNs)
-stand; this ADR states how the two relate to an actor. It replaces the earlier design,
-which is rewritten from it. The design document with the
-inventory, the evidence and the options is
-`design-actors-instances-threads-2026-10-30.md` in the
-ledger.
+stand; this ADR states how the two relate to an actor.
 
 ## Context
 
@@ -26,7 +21,7 @@ the instance: the binding to the thread, and the registration as an actor. That 
 because the instance key is the one thing a new session has that it did not mint itself. A
 terminal session has a new ID at every `/clear`, so it can find nothing by it.
 
-It also has three unclear points, found during T-35:
+It also has three unclear points:
 
 - Who the actor is in a supervised session. One earlier answer names the person. The code
   registers the robot. Commit attribution names the robot, with the person as a co-author.
@@ -62,7 +57,7 @@ only because each regeneration registers the name again.
 3. **An actor is identified by a uid, and its name can change.** The uid is minted at
    registration and is the identifier every link names. A previous name is kept as a history, with
    the time it was in use. A registration of an existing name joins that actor, so a regenerated
-   session rejoins its robot by name. (Decided 2026-10-30.)
+   session rejoins its robot by name.
 
 4. **The harness instance is the continuity key.** A binding links an instance to the
    thread it works, and its identifier is the instance key. The column is named `instance`, not
@@ -106,7 +101,7 @@ only because each regeneration registers the name again.
   primary actor. `tsk actor join <uid> [--session <urn>] [--primary]` adds an actor to a
   session; with no flag, the current one. `tsk session actor` prints the primary actor and
   lists the supporting ones, and `tsk actor name` stays as an alias for a time. `tsk thread
-  binding` prints the bindings of decision 8. The `--instance` and `--thread` flags of T-33
+  binding` prints the bindings of decision 8. The `--instance` and `--thread` flags
   go: an actor is on a session only.
 - **Claims.** A task set to `in-progress` records the primary actor's uid and the session
   URN, so a reader finds who claimed a task and in which conversation.
@@ -115,11 +110,7 @@ only because each regeneration registers the name again.
   scheduled task's prompt registers its robot by name, so a firing joins one actor rather
   than adding an anonymous instance.
 - **Commit attribution** reads the primary actor of the session. A
-  supervised session is one with a supporting human, and T-09 of that mission is answered
-  by this.
+  supervised session is one with a supporting human.
 - **The timeline of a thread is readable from the ledger**: its continuation entries name
   sessions, the sessions name instances and actors. `tsk thread list` can show it.
-- **A URN for an actor**, `urn:tsk:actor:<uid>`, follows the form of ADR 0029. The rest of
-  the scheme for the domain types (ledger, thread, mission) is a separate decision.
-- The dissonance stays parked: a session in this model is the unit of execution,
-  which is what an operating system calls a thread.
+- **A URN for an actor**, `urn:tsk:actor:<uid>`, follows the form of ADR 0029.

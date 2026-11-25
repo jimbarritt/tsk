@@ -11,7 +11,7 @@ is carried by plain git) and ADR 0020 (background publish) stand.
 
 ## Context
 
-A field test found that `tsk ledger push` stopped before it pushed anything in a repo that
+`tsk ledger push` stopped before it pushed anything in a repo that
 had a git `pre-commit` hook. The documents worktree and the ledger transport worktree are
 linked worktrees of the managed clone of the code repo. Their common git directory is the
 code repo's `.git`, so git ran the code repo's hooks for the commits, merges, checkouts and

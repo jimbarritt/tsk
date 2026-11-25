@@ -4,7 +4,7 @@ Date: 2026-10-22
 
 ## Status
 
-Accepted. Built in 0.25.0. It changes
+Accepted. It changes
 decision 8 of [ADR 0019](0019-publish-less-often-by-rule.md), which had the `Stop` hook
 ask the agent to run `tsk ledger push`. Nothing else in ADR 0019 changes.
 
@@ -58,7 +58,7 @@ shim and 1.7 to 1.9 s on the live origin, and the hook runs at the end of every 
    affects the publish: the hook never blocks for it, so there is no loop to break.
    `TSK_BACKGROUND_PUBLISH=off` switches the publish of the hook off.
 7. **The rest is synchronous.** `thread start`, `pause` and `stop`, and `tsk ledger push`
-   push in the foreground as before. A pause stays synchronous, with a 2 s budget; its code is unchanged in 0.25.0.
+   push in the foreground as before. A pause stays synchronous, with a 2 s budget.
    The `SessionEnd` hook stays a synchronous best-effort push under 8 s.
 8. **`tsk ledger status` names the server.** One line, `Server  running (pid 123, idle
    stop 1800 s)` or `Server  not running (switch off)`. It uses the code of `tsk ledger
@@ -86,11 +86,10 @@ can use the same one-shot child.
 - **A failure is shown to the agent only as a warning** on a later command, and only on
   stderr. A session that never runs another `tsk` command does not see it. The
   `SessionEnd` hook then publishes by itself.
-- **A hook that starts the child costs a process start.** The measured figures are in
-  [2026-10-22-background-publish.md](../arch/2026-10-22-background-publish.md).
+- **A hook that starts the child costs a process start.**
 - **A foreground push can wait** up to 60 s for a background push that has the lock,
   then stops with an error that names the lock file.
-- **The default idle stop of the Dolt server is 1800 s** from 0.25.0 (see the amendment
+- **The default idle stop of the Dolt server is 1800 s** (see the amendment
   in [ADR 0018](0018-a-local-dolt-server-per-ledger-store-behind-a-switch.md)). A working
   session should never see a restart of the server, and a forgotten server still ends
-  after 30 minutes. The choice is to be revisited (a task).
+  after 30 minutes.

@@ -31,7 +31,7 @@ depends on one of these layouts. Each such dependency breaks at the next change,
 
 A by-hand command also gives wrong results without an error. Two refs share the name
 `tsk/bootstrap` on `origin`. `git fetch origin tsk/bootstrap` exits 0 and returns the
-orphaned ref, frozen at 2026-09-14. A running Dolt server opens the ledger store read only,
+orphaned ref. A running Dolt server opens the ledger store read only,
 so a by-hand `dolt` write fails while the server runs.
 
 The rule already exists as an instruction in `CLAUDE.md` and `README-AGENT.md`. It has no
@@ -70,8 +70,7 @@ reason attached, and a skill step can still contradict it.
 
 - A backend swap, a ref layout change or a new transport is a change inside the binary, with
   its tests. The plugin, the skills and the instructions of an agent stay as they are.
-- An operation that today needs a by-hand step needs a `tsk` command first. Each such step
-  that is found is a task.
+- An operation that today needs a by-hand step needs a `tsk` command first.
 - A skill, a hook or a script of the plugin contains no `git` or `dolt` command against the
   ledger. A review of a plugin change checks this with a search of `plugin/` for both.
 - Text for an agent uses "ledger store" and names `tsk` commands. It names the backend only

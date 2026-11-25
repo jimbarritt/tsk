@@ -24,15 +24,14 @@ the session had no access to the person's key.
 A linked worktree (made with `git worktree add`) has its own `config.worktree`. A person
 who commits by hand there also takes the robot identity.
 
-Checks run on 2026-11-15:
+Checks:
 
 - A SessionStart hook exports variables to later commands through the file named by
   `CLAUDE_ENV_FILE` (https://code.claude.com/docs/en/hooks).
-- A live `claude -p` test showed the exported variables in a later Bash command and in a
-  subagent's Bash command.
+- The exported variables are visible in a later Bash command and in a subagent's Bash
+  command.
 - Git 2.54 honours `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` for
-  `commit.gpgsign`, `gpg.format`, `gpg.ssh.program` and `user.signingkey`. A test commit
-  called the configured signer while `.git/config` contained no gpg line.
+  `commit.gpgsign`, `gpg.format`, `gpg.ssh.program` and `user.signingkey`.
 - Not verified: whether a command run with the `!` prefix sees the variables, and whether
   Claude Code clears the file named by `CLAUDE_ENV_FILE` between session sources.
 

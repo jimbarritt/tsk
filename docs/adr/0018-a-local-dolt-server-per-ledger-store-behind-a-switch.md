@@ -6,8 +6,7 @@ Date: 2026-10-21
 
 Amended by [ADR 0035](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md): The server belongs to the ledger home, so two clones of one repo share it.
 
-Accepted after a spike that measured a local Dolt server on a socket.
-Built in 0.23.0 with the switch off by default. On by default from 0.29.0 (see the last amendment).
+Accepted. On by default from 0.29.0 (see the last amendment).
 ADR 0014 (Dolt is the store) and ADR 0017 (the ledger is a file remote carried by plain
 git) stand. This ADR changes how `tsk` sends SQL to the store on one machine, and nothing
 about what is sent between clones.
@@ -112,7 +111,7 @@ local process is accepted.
     prints `"c":1` when it opens the store itself). tsk 0.22.0 reads counts and sequence
     numbers with `as_i64`, so against such a server it reads task numbers as 0, prints
     `Origin  not published yet` for a ledger that is published, and writes duplicate
-    rows. That was measured with a 0.22.0 binary before this decision. Without the file, `dolt`
+    rows. Without the file, `dolt`
     opens the store read only, because the server holds it for writing: reads return typed
     JSON as ever, and a write fails with `cannot update manifest: database is read only`.
     A `tsk` older than 0.23.0 therefore reads correctly and fails loudly on a write while
@@ -138,8 +137,7 @@ and the test fixtures set about 3 s so that servers do not pile up. Nothing else
   after a stop adds the start of the server, about 110 ms (125 ms for a `mission list`). A
   command that crosses the network gains the `dolt` starts and no more: a thread pause
   takes 0.50 s where it took 0.82 s through a 330 ms shim. The conformance suite takes 91
-  s where it took 271 s, and the workspace suite 275 s where it took 509 s. The numbers
-  are in the results document.
+  s where it took 271 s, and the workspace suite 275 s where it took 509 s.
 - Each server uses about 90 MB. The suite starts one for each ledger store, so the test
   fixtures set a 3 s idle time and stop their servers when they are dropped.
 - The git steps are unchanged: a publish still costs its two `git push` calls and the
@@ -149,8 +147,6 @@ and the test fixtures set about 3 s so that servers do not pile up. Nothing else
   the client uses `std::os::unix`.
 - A downgrade needs `tsk ledger server stop` first, or a wait of the idle time. The
   release notes say so.
-- The default changed to on in 0.29.0 (see the last amendment). The flip was a one-line
-  change of `resolve_switch`.
 
 ## Alternatives not taken
 
@@ -167,9 +163,7 @@ and the test fixtures set about 3 s so that servers do not pile up. Nothing else
 
 ### Amendment, 0.29.0: the server is on by default
 
-Date: 2026-10-24. The field test on a Mac (lab note entries 10 and 11) and the
-container measurements support the flip that the Consequences section left open. On the
-Mac, `tsk mission list` takes 0.95 s with the server off because each command starts a
+Date: 2026-10-24. On a Mac, `tsk mission list` takes 0.95 s with the server off because each command starts a
 `dolt sql` process, and `ledger status --local` falls from 1.94 s to 0.89 s with the
 server on. In the cloud container, 224 record commands take 32 s with the server off and
 4.2 s with it on. The test suite has run with the server on since 0.23.0.

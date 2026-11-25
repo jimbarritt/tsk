@@ -16,20 +16,19 @@ The ledger is a git branch of Markdown and JSONL files, edited in the ledger wor
 and pushed by `tsk ledger push` with a compare and swap. It has no dependency beyond
 git. Agents read `index.md` and the briefings straight from the worktree.
 
-On 2026-10-09:
+The direction is to keep the ledger in a binary store, with markdown as a
+projection published for humans, and to build tsk on platforms that already have
+momentum rather than compete at the storage layer.
 
-- Direction: move the ledger to a binary store, with markdown as a
-  projection published for humans, and build tsk on platforms that already have
-  momentum rather than compete at the storage layer.
-- Dolt 1.88.2 pushes a database to this repository over git from a Claude Code
-  cloud session, once its data ref is a branch under `refs/heads/*`. Two writers
-  merge rows and cells, a stale push is rejected, and a same-cell edit stops with a
-  queryable conflict table.
+Dolt 1.88.2 pushes a database to this repository over git from a Claude Code
+cloud session, once its data ref is a branch under `refs/heads/*`. Two writers
+merge rows and cells, a stale push is rejected, and a same-cell edit stops with a
+queryable conflict table.
 
-`persistence-and-sync.md` rejected Dolt on 2026-09-14 for three reasons: a Go core
+`persistence-and-sync.md` rejected Dolt for three reasons: a Go core
 reached from Rust, SQL tables against an append-only NDJSON design, and a per-actor
 log that avoids write contention. The first is answered by calling the `dolt` binary as
-tsk already calls `git` (the official ledger work). The second is withdrawn, by the direction above.
+tsk already calls `git`. The second is withdrawn, by the direction above.
 The third was a design, not a measured problem: the one recorded concurrency gap is a
 missing lock on same-clone writes, which neither design fixes.
 
@@ -69,9 +68,6 @@ is not taken now.
 
 ## Consequences
 
-- A new mission builds the seam and the Dolt backend. Its first open question
-  is scope: migrate every record at once, or migrate the JSONL records first and keep
-  briefings as files until the seam supports both.
 - The `SessionStart` hook installs the `dolt` binary as it installs `tsk`. The
   download is 44 MB, 127 MB unpacked, and takes 2.5 seconds in a cloud session.
 - `index.md` and the briefings stop being files an agent opens. `CLAUDE.md`, the
@@ -80,8 +76,6 @@ is not taken now.
   same-cell conflict appears in Dolt's conflict tables, and the binary reports it.
 - The ledger's history in git becomes Dolt's history. Git shows one commit per push,
   with opaque table files. `dolt log` and `dolt diff` show the record-level history.
-- `docs/domain/persistence-and-sync.md` and `docs/domain/ledger-layout.md` are
-  rewritten for the new store.
 - The dependency on the `dolt` binary is the first dependency beyond git since ADR
   0012. The seam is what makes that reversible.
 
@@ -98,4 +92,4 @@ This is a potential future evolution. Nothing here is decided or scheduled. Git 
 transport for now, because it needs no server, no account and nothing installed beyond
 `git` and `dolt`, and it works in a Claude Code cloud session. Open: Dolt's own server or
 a tsk server, whether a cloud session keeps the branch transport, and how the seam names a
-transport that is not git. Recorded in the ledger under future missions.
+transport that is not git.

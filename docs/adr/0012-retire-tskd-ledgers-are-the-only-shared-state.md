@@ -37,9 +37,8 @@ names.
 
 - Writes from separate clones are already serialised at push time: `tsk ledger push`
   rebases onto the fetched tip and pushes with a compare and swap. Writes from two
-  sessions in one clone have no guard. That gap is recorded in `future-missions-tbd.md`
-  under "Concurrent writes to the shared ledger worktree", and the binary closes it with
-  a lock file or a ledger worktree per session.
+  sessions in one clone have no guard. The binary closes that gap with a lock file or a
+  ledger worktree per session.
 - The `daemon` crate and its tests stay in the workspace until the TUI no longer depends
   on `tskd`, then they are removed. The tests sit in `daemon/tests/` so that removal
   touches the daemon crate only.

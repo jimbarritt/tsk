@@ -5,14 +5,12 @@ Date: 2026-10-30
 ## Status
 
 Accepted.
-Refines an earlier decision, which replaced the `Claude-Session` trailer with one
-named for an agent session.
 
 ## Context
 
 A commit made in a Claude Code cloud session has the trailer
 `Claude-Session: https://claude.ai/code/session_<id>`. The trailer is the trace from a
-commit back to the session that made it. the harness will read it. It has three faults:
+commit back to the session that made it. It has three faults:
 
 - The trailer key names one vendor. tsk runs under more than one harness: Claude Code in the
   cloud, Claude Code on a machine, Copilot CLI today, and others such as pi later.
@@ -32,7 +30,7 @@ without a rewrite.
 
 ## Decision
 
-1. **A session is named by a URN of four fixed segments:**
+1. **A session is named by a URN of five colon-separated segments:**
 
    ```
    urn:tsk:session:<harness>:<id>
@@ -58,8 +56,7 @@ without a rewrite.
    Agent-Session: urn:tsk:session:claude-cloud:cse_<id>
    ```
 
-   It replaces `Claude-Session` on new commits. The rewrite of `main`
-   replaces it on the commits before the cutoff.
+   It replaces `Claude-Session`.
 
 4. **The prefix and the segment count are fixed. The set of harness names grows.** A new
    harness adds a name. No old commit changes. The names in use are listed under
@@ -68,8 +65,7 @@ without a rewrite.
 5. **The reverse lookup from a session to its harness instance is a ledger record.** A
    cloud session ID is also its instance key, so that case needs no record. A code
    worktree runs many sessions, one for each start and each `/clear`, so the `SessionStart`
-   hook records the session URN, the instance key and the start time. That record is a
-   layout change and a task of its own.
+   hook records the session URN, the instance key and the start time.
 
 ## Consequences
 
@@ -78,9 +74,6 @@ without a rewrite.
 - The URN shows a reader which harness to ask about an ID, without a table.
 - A person cannot open the URN as a link. tsk derives the URL for a cloud session on
   request. The link is derived, not stored.
-- The old `Claude-Session` URL contains `session_<id>`, and the environment of the same
-  session contains `cse_<id>`. On the one session checked, the suffix is the same. The
-  rewrite (T-07) confirms this on every commit before it maps one to the other.
 - `urn:tsk:instance:` uses the word "instance" alone, where the domain term is "harness
   instance". The namespace `urn:tsk:` supplies the qualifier, so the segment stays short.
 - The harness names are `claude-cloud`, `claude-cli`, `copilot-cli` and `pi`. Claude Code in

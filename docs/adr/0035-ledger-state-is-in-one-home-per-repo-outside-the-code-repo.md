@@ -4,7 +4,7 @@ Date: 2026-11-18
 
 ## Status
 
-Accepted. Built in 0.70.0. It amends ADR 0009 (the documents worktree is a worktree of a
+Accepted. It amends ADR 0009 (the documents worktree is a worktree of a
 bare clone that tsk owns, not of the code repo, and not per clone), ADR 0016 (the names of
 the nexus refs), ADR 0017 (the directory of the file remote), ADR 0018 (one Dolt server per
 home), ADR 0025 (the hook scope is unchanged, the worktrees are elsewhere) and ADR 0034 (one lock
@@ -98,8 +98,7 @@ documents ref is named `docs`. The refs of a ledger in its repo
 
 A ref at the old data name would stop an older tsk from creating a new ledger. Git cannot contain
 `ledgers/<id>` and `ledgers/<id>/ledger` together: a push of the second while the first
-exists fails with `cannot lock ref`. The old ref has to be deleted. Tested on real bare
-repos in both prefixes (git 2.43.0):
+exists fails with `cannot lock ref`. The old ref has to be deleted.
 
 - One `git push --force-with-lease=<old>:<tip> <remote> :<old> <tip>:<new>` succeeds. The
   server deletes first and then creates. A stale lease changes nothing for that ref.

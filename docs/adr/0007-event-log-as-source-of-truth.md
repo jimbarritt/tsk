@@ -8,10 +8,10 @@ Accepted.
 
 ## Context
 
-Two candidate designs existed for which artefact holds tsk's authoritative state:
+Two candidate designs existed for which artefact has tsk's authoritative state:
 
 - Markdown (`plan.md` and similar) as the source of truth, with tsk indexing it.
-- Everything held in tsk's own store, with markdown generated as a convenience.
+- Everything in tsk's own store, with markdown generated as a convenience.
 
 Markdown is efficient for humans to read: tables, notes, links. It is inefficient to
 manipulate: finding an exact line to edit or remove, then rewriting the file, is slow
@@ -52,5 +52,4 @@ the last event it reflects.
 
 ## References
 
-Source: 2026-09-14 design conversation, "markdown-as-projection". See
-`docs/domain/ubiquitous-language.md` for related terms (Delta, Thread).
+See `docs/domain/ubiquitous-language.md` for related terms (Delta, Thread).

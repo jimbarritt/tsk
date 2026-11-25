@@ -18,9 +18,8 @@ Two changes occurred by 2026-10-18:
 
 - tsk is committed to Dolt. The ledger of this
   repo moved to Dolt on 2026-10-12, and no ledger of any user has live data in files.
-- The 2026-10-17 architecture and performance review measured the price. Every feature
-  since the Dolt schema work was built twice, once for each backend, with a conformance case
-  for each. About a third of each task went on parity. The trait grew to 50 methods, and
+- Every feature since the Dolt schema work was built twice, once for each backend, with a
+  conformance case for each. About a third of each task went on parity. The trait grew to 50 methods, and
   several name mechanism of the files store, such as `pending_inspect_hint`.
 
 Every release up to and including v0.15.1 contains the files backend and is tagged. A user

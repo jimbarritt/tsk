@@ -4,7 +4,7 @@ Date: 2026-10-23
 
 ## Status
 
-Accepted. Built in 0.19.0. ADR 0017 (the ledger
+Accepted. ADR 0017 (the ledger
 is a Dolt file remote carried by plain git) stands: the renumbering runs inside its
 publish.
 

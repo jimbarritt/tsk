@@ -22,9 +22,7 @@ The ledger can live in these places:
    interleaved with the code history beside it.
 3. **Fully external to the repository**, addressed rather than fetched: a store outside
    any git history the repo owns, reached over a protocol instead of `git fetch`. The
-   nexus is the current candidate shape for this, already recorded as its own idea,
-   "tsk metadata in the nexus, not the repo",
-   `future-missions-tbd.md` on `tsk/bootstrap`, 2026-09-16.
+   nexus is the current candidate shape for this.
 
 ## Decision
 
@@ -53,26 +51,20 @@ every time.
 **Why option 3 stays open.** Pulling the ledger fully
 outside the repository, addressed over a protocol rather than fetched as a git ref, is a
 different kind of change from choosing branch over directory: it changes what "the repo"
-needs to contain and where inside it the ledger is. The question is tracked
-separately, and this ADR does not settle it. Both the branch and a `.tsk/` directory keep
+needs to contain and where inside it the ledger is. This ADR does not settle it. Both the branch and a `.tsk/` directory keep
 the ledger inside this one repository. The external option keeps it outside, so it stays open.
 
 ## Consequences
 
 - No change to the mechanism in place. `tsk/bootstrap`, ADR 0008 and ADR 0009's
   worktree, and the fetch/push scripts are unaffected.
-- The mission for the official ledger inherits this decision as a constraint on its
-  design: the ledger tree layout, manifest format, and push/pull protocol it defines are
-  scoped to a separate branch, not a directory on `main`. Whether the *official* ledger
-  (as opposed to this bootstrap scaffolding) uses `refs/heads/*` or something else is
-  still a question for that mission; this ADR settles branch-versus-directory.
-- The external-substrate option, "tsk metadata in the nexus, not the repo," is unaffected
-  by this decision and remains open future work, tracked where it already was.
+- The ledger tree layout, manifest format, and push/pull protocol are scoped to a
+  separate branch, not a directory on `main`. This ADR settles branch-versus-directory.
+- The external-substrate option is unaffected by this decision and remains open.
 
 ## References
 
 Refines
 [ADR 0008](0008-bootstrap-data-on-a-detached-branch-not-a-custom-ref.md) and
 [ADR 0009](0009-bootstrap-worktree-outside-the-git-directory.md). Connects to
-`docs/domain/ubiquitous-language.md` under Ledger, and to "tsk metadata in the nexus, not
-the repo" on `future-missions-tbd.md`.
+`docs/domain/ubiquitous-language.md` under Ledger.

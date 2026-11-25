@@ -10,8 +10,7 @@ ADR states what a change of mission does to a thread, and when a thread is creat
 
 ## Context
 
-In one cloud session, a request to work on another mission paused the thread and started a
-new one. ADR 0024 allows a thread to cross missions: one line of work that crosses missions
+ADR 0024 allows a thread to cross missions: one line of work that crosses missions
 keeps one continuation history. The skills did not follow it. `start-thread` ran on any
 request that named a mission, and `switch-thread` offered to stop the thread left behind.
 
@@ -51,8 +50,4 @@ same line of work.
 
 - The ledger layout does not change.
 - The session start context reads `The current focus of this thread is mission <id>
-  (<status>): <name>.` The binary prints it after release 0.41.0.
-- The skills change: `switch-mission` is new, and `start-thread`, `switch-thread` and
-  `resume-thread` follow this ADR.
-- Not built: the session start hook creates a thread, with no prompt, for an instance that
-  has no bound thread and no thread to join.
+  (<status>): <name>.`

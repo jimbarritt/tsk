@@ -12,8 +12,7 @@ many sessions work a thread at once, and how many sessions a robot works in.
 ## Context
 
 Releases 0.59.0 and 0.60.0 treated a robot as taken while a session used it: a new session
-was not offered a robot that an open session used. The field trials showed two faults in
-that rule.
+was not offered a robot that an open session used. That rule has two faults.
 
 - The domain model states the opposite. `docs/domain/ubiquitous-language.md` stated: "Two
   sessions may be one actor at the same time: the model allows it, nothing checks it."

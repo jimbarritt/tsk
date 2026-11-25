@@ -23,10 +23,7 @@ location failed for a different reason.
 
 1. **It reads as tampering with git internals.** A path containing `/.git/`
    has a strong convention: that directory is git's private state, not a
-   place to edit files. Work stopped twice in one session on the belief that an agent
-   edited a ref, when it edited an ordinary working-tree file in a
-   linked worktree. Both times the mechanism was correct and the reading was
-   reasonable.
+   place to edit files.
 
 2. **Tooling treats the path the same way.** Claude Code's auto-mode permission
    classifier escalated `Edit` calls against that path to a human prompt, while
@@ -77,15 +74,11 @@ rather than destroying it.
 
 - The worktree no longer appears anywhere inside the repository. `git worktree
   list` still shows it, which is the correct place for it to be visible.
-- Two paths now need a machine-local home rather than one, since the nexus will
-  join it.
-- A second defect was found and fixed while making this change:
-  `fetch-bootstrap-ref.sh` ran `git reset --hard` unconditionally, so calling it
+- `fetch-bootstrap-ref.sh` previously ran `git reset --hard` unconditionally, so calling it
   to resolve the worktree path silently discarded uncommitted work. Path
   resolution is now a separate, pure script,
   `ops/local/bootstrap-wt-path.sh`, and the fetch script stops before it resets over a
-  dirty worktree. This defect predates this ADR and was latent in the original
-  design.
+  dirty worktree.
 
   Amended. The dirty-tree guard is necessary but not sufficient. A
   commit made without a push keeps the worktree clean, so the guard does not
@@ -96,10 +89,3 @@ rather than destroying it.
   idempotent and recovers the state whenever it runs.
 - Anything with the old path is stale. `$TSK_BOOTSTRAP_WT` is re-exported by
   the `SessionStart` hook each session, so it corrects itself.
-- The deeper question of storing mission metadata separately from the main
-  repository is unaffected.
-
-## References
-
-Refines
-[ADR 0008](0008-bootstrap-data-on-a-detached-branch-not-a-custom-ref.md).
