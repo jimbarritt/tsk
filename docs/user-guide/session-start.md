@@ -2,8 +2,7 @@
 
 This page describes the first turn of a new Claude Code session in a repo that uses tsk:
 in a cloud session on claude.ai/code, and in a terminal. By the end of the first turn the
-session has a ledger, a robot and, when you choose one, a thread. The behaviour is from
-tsk 0.57.0 to 0.63.0.
+session has a ledger, a robot and, when you choose one, a thread.
 
 The steps below are the steps the agent runs. Your part is to answer one question round:
 which robot this session is, and what to work on.
@@ -173,7 +172,7 @@ and `git` on the machine fetches it. There is no `add_repo` step and no
    a cloud session. There is no `Session title:` line and no `set_session_title` call in
    a terminal.
 
-`tsk thread next` and `tsk actor list` accept `--open` and ignore it (since 0.65.0), so
+`tsk thread next` and `tsk actor list` accept `--open` and ignore it, so
 an older skill still runs.
 
 ### The liveness files
@@ -219,7 +218,7 @@ thread over with `tsk thread resume <thread-id> --take-over`.
 
 ## The tmux chooser
 
-The tmux session chooser (`prefix s`) prints its fields in columns (0.63.0): the tmux
+The tmux session chooser (`prefix s`) prints its fields in columns: the tmux
 session name in 18 characters, the state, the mission name in 24 characters, the robot in
 32 characters, and the directory. The robot and the directory line up on every line. The
 columns need tmux 3.2 or later.

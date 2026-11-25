@@ -179,7 +179,7 @@ the file with the territory `--territory` names. Step 6 of the clean machine gui
 describes each option.
 
 `tsk` with no arguments prints the help text and exits with status 2. The TUI and the
-`tskd` daemon were retired (ADR 0012) and removed in 0.16.0.
+`tskd` daemon were retired (ADR 0012).
 
 ## Running tests
 
@@ -187,7 +187,7 @@ describes each option.
 cargo test --workspace
 ```
 
-The tests run with the local Dolt server on, because `.cargo/config.toml` sets `TSK_DOLT_SERVER=on` unless you set it yourself. This halves the run time. The server is on by default for users too (since 0.29.0). `tsk config ledger-server` prints whether it is used and where that was decided, and `tsk config ledger-server off` writes `[ledger] server = "off"` in your user config. To test the path with the server off, run `TSK_DOLT_SERVER=off cargo test --workspace` or `just test-server-off`. Dolt 2.5.0 or later must be on `PATH`.
+The tests run with the local Dolt server on, because `.cargo/config.toml` sets `TSK_DOLT_SERVER=on` unless you set it yourself. This halves the run time. The server is on by default for users too. `tsk config ledger-server` prints whether it is used and where that was decided, and `tsk config ledger-server off` writes `[ledger] server = "off"` in your user config. To test the path with the server off, run `TSK_DOLT_SERVER=off cargo test --workspace` or `just test-server-off`. Dolt 2.5.0 or later must be on `PATH`.
 
 The integration tests are one test binary, `integration`, and each file under `cli/tests/` is a module of it. To run one file, name its module: `cargo test -p tsk-bin --test integration -- ledger::`. To run one test, give its full name: `cargo test -p tsk-bin --test integration -- ledger::fetch_reuses_an_existing_clone_id`. The unit tests run with `cargo test -p tsk-bin --bin tsk`.
 
@@ -246,7 +246,7 @@ To release:
    - reads the version from `Cargo.toml` on `origin/main`;
    - stops when the tag `v<version>` exists on `origin`;
    - prints the commits since the last release tag;
-   - asks the maintainer to type the version;
+   - asks you to type the version;
    - signs the tag and pushes it.
 
 The recipe needs the environment variable `TSK_RELEASE_KEY`, set to the path of the
@@ -256,6 +256,6 @@ default is `ssh-keygen`.
 `publish-crates.yml` skips a crate whose version is already on crates.io, so a rerun
 after a failure publishes only what is absent.
 
-From a terminal, `just publish` publishes both crates by hand.
+From a terminal, `just publish` publishes `tsk-bin` by hand.
 
 The published crate name for the CLI is `tsk-bin` (it installs the `tsk` binary).

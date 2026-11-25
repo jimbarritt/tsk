@@ -1,7 +1,6 @@
 # Missions, threads and continuation
 
-How tsk's own development is tracked today, and how a session picks up work across a
-session boundary. Written for someone using this, not designing it. For the design
+How a session picks up work across a session boundary. Written for someone using this, not designing it. For the design
 behind it, see `docs/domain/session-continuation-design.md`; for the terms, see
 `docs/domain/ubiquitous-language.md`.
 
@@ -17,7 +16,7 @@ behind it, see `docs/domain/session-continuation-design.md`; for the terms, see
 
 ## Two stores, not one
 
-Work on tsk involves two separate stores, in two different places. They have names:
+Work in a managed repo involves two separate stores, in two different places. They have names:
 see the Artefact and Ledger entries in `docs/domain/ubiquitous-language.md`.
 
 | | What it contains | Where |
@@ -25,9 +24,8 @@ see the Artefact and Ledger entries in `docs/domain/ubiquitous-language.md`.
 | **The artefacts** | What a mission builds: source, `docs/`, `ops/`, `.claude/` | `main`, in the ordinary checkout |
 | **The ledger** | Mission records (tasks, decisions, questions), documents, threads, continuation state entries | A Dolt database (the ledger store). It syncs over the ledger ref (`refs/tsk/ledger`, or the branch `tsk/ledger`) |
 
-They live in the same GitHub repository, `jimbarritt/tsk`, as `main` and as the ledger
-ref. This repo keeps the ledger on branches, because it is used from Claude Code cloud
-sessions (`.tsk/config.toml` says so). A new ledger elsewhere uses a custom ref, which
+They live in the same GitHub repository, as `main` and as the ledger
+ref. A new ledger uses a custom ref, which
 GitHub does not list as a branch. They are never checked out together. Changes to the artefacts go to `main` in the normal way. The
 ledger is written through the `tsk ledger` commands.
 
@@ -74,11 +72,6 @@ them, `tsk ledger doc put <path> [<file>]` writes one (stdin when no file is giv
 continuation state entries and the external event queue are tables, which the
 `tsk thread` and `tsk events` commands read and write.
 
-An earlier design kept the ledger on a `tsk/bootstrap` branch and checked it out inside
-the repository's `.git/` directory; see
-`docs/adr/0009-bootstrap-worktree-outside-the-git-directory.md`. The ledger branch
-replaces it.
-
 ## The commands
 
 The `tsk` binary provides these. Use them rather than running git against
@@ -92,34 +85,34 @@ The `tsk` binary provides these. Use them rather than running git against
 | `tsk ledger doc list [<prefix>]` | Lists document paths | None |
 | `tsk ledger doc put <path> [<file>]` | Writes a document from a file or stdin | Local store only |
 | `tsk ledger doc rm <path>` | Removes a document | Local store only |
-| `tsk ledger doc mv <from> <to>` | Renames a document and the mission links to it; one line per change | Local store only (0.30.0) |
-| `tsk mission prefix [<PREFIX>]` | Prints the mission prefix of the ledger, or sets it. The prefix is 3 or 4 capital letters that `create` and `mv` add to an ID. A number at the end of an ID marks a part of a mission | Setting is local only (0.31.0) |
-| `tsk mission mv <old> <new> [--dry-run] [--rewrite]` | Renames a mission. Its ID changes, and every record, thread, block and parent follows. Linked documents named for it are renamed. One line per change. `--rewrite` also replaces the old ID in record text | Local store only (0.30.0) |
-| `tsk mission reparent <id> <parent> [--dry-run] [--rewrite]` | Moves a mission under another parent. A numbered part takes the next free number there (`M-EXAMPLE-AA-03` under `M-EXAMPLE-EM` becomes `M-EXAMPLE-EM-01`) and is renamed as `mv` does. Any other mission keeps its ID. Records, tasks, decisions, questions, threads, blocks, linked documents and the parent follow. Task IDs, `uid` and `urn` stay. Fails for an unknown parent, a cycle, and a numbered mission that has parts. References by ID in free text are listed, and changed only with `--rewrite` | Local store only (0.44.0) |
-| `tsk mission rewrite <old> <new> [--dry-run]` | Replaces the ID `<old>` with `<new>`, as a whole word, in the text of every mission. The text covers names, purposes, objectives, constraints, out-of-scope items, tasks, decisions, questions and the replies recorded for them. Prints one `rewrote <mission> <record>` line for each change. `<old>` can be the ID of a mission renamed earlier. Documents are not changed | Local store only (0.32.0) |
-| `tsk task mv <mission> <task> <to>` | Moves a task and the decisions that name it to another mission. `--force` drops its blocks | Local store only (0.30.0) |
-| `tsk decision mv <mission> <n> <to> [--task <task>]` | Moves a decision, by its place in `tsk decision list`, to another mission | Local store only (0.30.0) |
-| `tsk question mv <mission> <question> <to>` | Moves a question to another mission | Local store only (0.30.0) |
-| `tsk task rm <mission> <task> [--force]` | Removes a task. Fails while a block or a decision refers to it; `--force` drops the blocks and clears the task of the decisions | Local store only (0.35.0) |
-| `tsk decision rm <mission> <n>` | Removes a decision, by its place in `tsk decision list <mission>`, from 1 | Local store only (0.35.0) |
-| `tsk question rm <mission> <question>` | Removes a question, open or answered | Local store only (0.35.0) |
-| `tsk mission rm <id> [--force]` | Removes a mission. Always fails while it has child missions. Fails while it has tasks, decisions or questions, threads, blocks or blockers, or linked documents. `--force` removes the records with it, drops the blocks, unlinks the documents and detaches the threads. Documents and threads are kept | Local store only (0.35.0) |
-| `tsk mission show <id>` | Prints one mission as plain text | Read only (0.34.0) |
-| `tsk mission summary [--json] [--porcelain]` | Counts the missions by status (`todo`, `in-progress`, `done`) with the total, and for each mission its tasks by status. Every count is of records. A mission counts under its own status and its own tasks: a parent does not roll up its children. `--porcelain` prints tab-separated lines that start with `missions` or `tasks`, with no header | Read only (0.44.0) |
+| `tsk ledger doc mv <from> <to>` | Renames a document and the mission links to it; one line per change | Local store only |
+| `tsk mission prefix [<PREFIX>]` | Prints the mission prefix of the ledger, or sets it. The prefix is 3 or 4 capital letters that `create` and `mv` add to an ID. A number at the end of an ID marks a part of a mission | Setting is local only |
+| `tsk mission mv <old> <new> [--dry-run] [--rewrite]` | Renames a mission. Its ID changes, and every record, thread, block and parent follows. Linked documents named for it are renamed. One line per change. `--rewrite` also replaces the old ID in record text | Local store only |
+| `tsk mission reparent <id> <parent> [--dry-run] [--rewrite]` | Moves a mission under another parent. A numbered part takes the next free number there (`M-EXAMPLE-AA-03` under `M-EXAMPLE-EM` becomes `M-EXAMPLE-EM-01`) and is renamed as `mv` does. Any other mission keeps its ID. Records, tasks, decisions, questions, threads, blocks, linked documents and the parent follow. Task IDs, `uid` and `urn` stay. Fails for an unknown parent, a cycle, and a numbered mission that has parts. References by ID in free text are listed, and changed only with `--rewrite` | Local store only |
+| `tsk mission rewrite <old> <new> [--dry-run]` | Replaces the ID `<old>` with `<new>`, as a whole word, in the text of every mission. The text covers names, purposes, objectives, constraints, out-of-scope items, tasks, decisions, questions and the replies recorded for them. Prints one `rewrote <mission> <record>` line for each change. `<old>` can be the ID of a mission renamed earlier. Documents are not changed | Local store only |
+| `tsk task mv <mission> <task> <to>` | Moves a task and the decisions that name it to another mission. `--force` drops its blocks | Local store only |
+| `tsk decision mv <mission> <n> <to> [--task <task>]` | Moves a decision, by its place in `tsk decision list`, to another mission | Local store only |
+| `tsk question mv <mission> <question> <to>` | Moves a question to another mission | Local store only |
+| `tsk task rm <mission> <task> [--force]` | Removes a task. Fails while a block or a decision refers to it; `--force` drops the blocks and clears the task of the decisions | Local store only |
+| `tsk decision rm <mission> <n>` | Removes a decision, by its place in `tsk decision list <mission>`, from 1 | Local store only |
+| `tsk question rm <mission> <question>` | Removes a question, open or answered | Local store only |
+| `tsk mission rm <id> [--force]` | Removes a mission. Always fails while it has child missions. Fails while it has tasks, decisions or questions, threads, blocks or blockers, or linked documents. `--force` removes the records with it, drops the blocks, unlinks the documents and detaches the threads. Documents and threads are kept | Local store only |
+| `tsk mission show <id>` | Prints one mission as plain text | Read only |
+| `tsk mission summary [--json] [--porcelain]` | Counts the missions by status (`todo`, `in-progress`, `done`) with the total, and for each mission its tasks by status. Every count is of records. A mission counts under its own status and its own tasks: a parent does not roll up its children. `--porcelain` prints tab-separated lines that start with `missions` or `tasks`, with no header | Read only |
 | `tsk ledger push "<message>"` | Commits everything in the ledger store, pulls the latest ledger and pushes to `tsk/ledger` | Commits and pushes |
 | `tsk thread start [<mission-id>]` | Mints and binds a thread, for a mission or with none | Writes and pushes |
-| `tsk thread set mission <mission-id> [<thread-id>]` | Attaches a mission to a thread, or changes it; `--none` removes it | Local store only (0.24.0) |
+| `tsk thread set mission <mission-id> [<thread-id>]` | Attaches a mission to a thread, or changes it; `--none` removes it | Local store only |
 | `tsk thread pause` | Appends a continuation state entry | Writes and pushes |
 | `tsk thread resume [--take-over]` | Loads a thread's latest continuation state entry. Fails for a thread that another session has open, and the message names the holder. `--take-over` resumes it anyway | Binds in the local store only (0.24.0) |
 | `tsk thread list` | Prints one JSON object per thread. `state` is `paused` or `held`, and `holder` names the session that has the thread, or is null | None beyond a fetch |
-| `tsk thread detach` | Removes this session's binding | Local store only (0.24.0) |
+| `tsk thread detach` | Removes this session's binding | Local store only |
 | `tsk thread binding` | Prints the current binding, if any, and the actor this session or worktree is registered as | None beyond a fetch |
 | `tsk thread title` | Prints the session title: `<mission ID>: <actor name>`, `NO-MISSION: <actor name>`, or the mission ID alone. Exit 1 with neither | None. It reads the ledger store as it is and never fetches |
-| `tsk actor register <name> --kind human\|robot` | Registers this session or worktree as an actor; needs no thread | Local store only (0.26.0) |
-| `tsk actor attach <name>` | Attaches this session or worktree to an existing robot and creates no actor. Exits 1 for an unknown name | Local store only (0.71.0) |
+| `tsk actor register <name> --kind human\|robot` | Registers this session or worktree as an actor; needs no thread | Local store only |
+| `tsk actor attach <name>` | Attaches this session or worktree to an existing robot and creates no actor. Exits 1 for an unknown name | Local store only |
 | `tsk actor name` | Prints the actor this session or worktree is registered as | None |
-| `tsk actor list` | Lists the actors with their kind, state (`free`, or `busy (holds <thread id> <mission>)` while the robot has a thread), missions, and the sessions and worktrees registered as each | None (state 0.63.0) |
-| `tsk thread next [--open <id>,...]` | Prints `bound:<thread-id>` for a bound session, else the robot question. `--open` takes the cloud sessions that are not archived | None. Never fetches (0.58.0) |
+| `tsk actor list` | Lists the actors with their kind, state (`free`, or `busy (holds <thread id> <mission>)` while the robot has a thread), missions, and the sessions and worktrees registered as each | None |
+| `tsk thread next [--open <id>,...]` | Prints `bound:<thread-id>` for a bound session, else the robot question. `--open` takes the cloud sessions that are not archived | None. Never fetches |
 | `tsk thread guard` | Stop hook check for a binding; starts a background publish when the store contains unpushed changes | None. Never fetches |
 | `tsk thread session-start` | SessionStart hook: fetches the ledger, exports `$TSK_LEDGER_WT` | Updates the ledger store |
 

@@ -132,7 +132,7 @@ fetched and no copy from an earlier fetch exists, the command exits 1 with the e
 
 ## 6. Register the managed repo
 
-A short version of steps 3 to 7 is in [nexus-quickstart.md](nexus-quickstart.md). Since 0.36.0 the
+A short version of steps 3 to 7 is in [nexus-quickstart.md](nexus-quickstart.md). The
 registration needs the mission prefix of the repo's ledger, so run `tsk ledger fetch` and
 `tsk mission prefix <PREFIX>` in the managed repo first.
 

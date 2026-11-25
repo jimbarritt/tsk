@@ -42,7 +42,7 @@ The command:
 
 The plugin's hooks set the state. Install the Claude Code plugin once, at user scope, with `claude plugin install tsk@jimbarritt-claude-plugins --scope user`, and update it with `claude plugin update tsk@jimbarritt-claude-plugins --scope user`. For Copilot CLI, run `tsk install-plugin copilot-cli` in the repo. Start a new agent session to load the new hooks.
 
-Run `tsk tmux install` again after a tsk update that changes the settings. tsk 0.63.0 changed the chooser format to columns.
+Run `tsk tmux install` again after a tsk update that changes the settings.
 
 ## What the chooser shows
 
@@ -60,7 +60,7 @@ Run `tsk tmux install` again after a tsk update that changes the settings. tsk 0
 | The robot name, padded to 32 characters | `@tsk_actor`, set from the actor of the session |
 | The last component of the working directory | tmux |
 
-The padding lines up the robot and the directory on every line (tsk 0.63.0). It needs tmux 3.2 or later. A config written by an earlier `tsk tmux install` has the format without columns: run `tsk tmux install` again. A session with no agent shows its directory alone, in the same column.
+The padding lines up the robot and the directory on every line. It needs tmux 3.2 or later. A config written by an earlier `tsk tmux install` has the format without columns: run `tsk tmux install` again. A session with no agent shows its directory alone, in the same column.
 
 A robot that a tmux pane shows while the pane runs `claude` is taken. The robot question of a new session on this machine does not offer it. See [session-start.md](session-start.md#a-terminal-session).
 
