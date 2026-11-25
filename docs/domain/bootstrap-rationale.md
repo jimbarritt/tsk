@@ -1,17 +1,8 @@
 # Bootstrap rationale
 
-Status: settled. Source: 2026-09-14 bootstrap design session. The domain model is in
+Status: settled. The domain model is in
 [domain-model-overview.md](domain-model-overview.md) and
 [mission-model.md](mission-model.md).
-
-## Self-hosting: the stage-zero problem
-
-A self-hosting system needs a first version built by other means. Until tsk can
-host its own development, the missions that build it run by hand, from a plain
-directory, using tools other than tsk itself. That first stage is stage zero: it
-exists only to build the stage that replaces it. The bootstrap's objective is
-reached when tsk can host its own development.
-Everything after that point is tracked by tsk itself.
 
 ## Gaps in the existing plan format
 

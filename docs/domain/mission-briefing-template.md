@@ -1,10 +1,10 @@
 # Mission Briefing Template
 
-Since tsk 0.9.0 a mission is a record in the ledger, and its tasks, decisions and
+A mission is a record in the ledger, and its tasks, decisions and
 questions are records too. Nobody writes a briefing by hand, and an agent does not write a
 briefing document that repeats the records. A briefing is a projection of the records.
-Projections are planned and not built yet. This template stays as the shape a projection
-will take. Until then, an agent that needs a summary renders a summary from
+This template stays as the shape a projection
+will take. An agent that needs a summary renders a summary from
 `tsk mission list <id> --json`.
 
 A briefing is a rendering of a mission for a specific actor. The same mission renders
@@ -180,7 +180,7 @@ which mission it belongs to.
 |---|---|
 | ID | M-EXAMPLE-AA-01 |
 | Assignee | cloud agent, Sonnet 5 |
-| Blocked by | M-006 |
+| Blocked by | M-EXAMPLE-EC |
 
 ## Objective
 
@@ -193,7 +193,7 @@ which mission it belongs to.
 
 ## Purpose
 
-tsk state persists outside the local machine. Parent: M-008.
+tsk state persists outside the local machine. Parent: M-EXAMPLE-AA.
 
 ## Intelligence
 

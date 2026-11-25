@@ -3,8 +3,7 @@
 Status: settled unless marked open. Term definitions are in
 [ubiquitous-language.md](ubiquitous-language.md). Doctrine rationale is in
 [mission-model.md](mission-model.md), which also covers the central tension
-between step and task and the tsk/the harness boundary test. Source: 2026-09-14
-bootstrap design session.
+between step and task and the tsk/the harness boundary test.
 
 ## Decided
 
@@ -51,7 +50,6 @@ bootstrap design session.
 - Delta is not the grouping concept; it has felt incongruous in use in the plan
   format.
 - tsk is probably a graph-shaped model underneath. Parked for later.
-- An object model of the whole of tsk is wanted, but not yet started.
 
 ## The tsk and the harness boundary: worked split
 
@@ -85,8 +83,7 @@ event. An actor's account of the run is a run record, so it is the harness.
   doctrine nests campaign above mission: Scale, one of tsk's four dimensions,
   rejects fixed echelons, and doctrine only has them because armies use fixed
   command layers.
-- Missions need dependencies of their own, not only tasks. Every mission in
-  the bootstrap sequence has a "blocked by" field; the plan format this
+- Missions need dependencies of their own, not only tasks. The plan format this
   superseded placed blockers at task level only.
 - Where standing constraints live. Model selection and subscription limits
   apply to every mission in a sequence; attaching them to each one would
@@ -97,6 +94,5 @@ event. An actor's account of the run is a run record, so it is the harness.
   mission briefing template already specifies.
 - Not decided: how this model relates to milestones, or to any grouping of
   tasks above a mission.
-- A mission can defer a decision to a later mission. One mission does not set
-  the official ledger layout; a later mission does. Decision authority is
+- A mission can defer a decision to a later mission. Decision authority is
   therefore a field whose value is sometimes "not yours, see mission {id}".

@@ -81,7 +81,7 @@ worktree's first bind replaces it.
 The binding of a code worktree was formerly a marker file, `$(git rev-parse --git-dir)/tsk-thread-id`, with the thread ID in
 it. The first command that resolves a worktree binding, finds the file and finds no row
 for the actor key writes the row from the file and removes the file. Nothing writes the file
-again. A bind or a detach of a worktree is a ledger write in the local store only (ADR 0019, from 0.24.0). The command does not push. It prints `note: saved in the local ledger store; it goes out with the next push (tsk thread start, pause or stop, or tsk ledger push)` on stderr, and the next publish sends the change. A worktree command also proceeds when its first refresh fails and a local store exists. A cloud command still fails on either.
+again. A bind or a detach of a worktree is a ledger write in the local store only (ADR 0019). The command does not push. It prints `note: saved in the local ledger store; it goes out with the next push (tsk thread start, pause or stop, or tsk ledger push)` on stderr, and the next publish sends the change. A worktree command also proceeds when its first refresh fails and a local store exists. A cloud command still fails on either.
 
 The Stop hook check and `tsk thread binding --no-fetch` read the local ledger store only
 and never fetch, so they work offline. They read one table with one query, and they read
@@ -303,8 +303,7 @@ session unbound for its entire duration.
 not once at session start. It checks the current binding; if none is found, it blocks
 the turn from completing (`{"decision": "block", "reason": "..."}`), and the agent
 continues the same turn instead of handing control back. The reason text is the same
-instruction `tsk thread session-start` gives on a miss (one constant in the binary), so the two call sites cannot drift apart the way the push sequence
-once did (see `CLAUDE.md`). This applies even when the human's first message after a
+instruction `tsk thread session-start` gives on a miss (one constant in the binary), so the two call sites cannot drift apart. This applies even when the human's first message after a
 `SessionStart` firing, or after a `/clear`, is unrelated to any mission: the agent may
 answer it, but the turn cannot end until a thread is bound, so the binding instruction
 cannot be silently dropped as a casualty of that answer.
