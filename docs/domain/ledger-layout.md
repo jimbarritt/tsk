@@ -573,7 +573,7 @@ Origin  2 data commits and 1 document commit to fetch (tsk ledger fetch)
   with a zero count is left out, and one commit is singular.
 - When the fetch fails, one line is written to stderr (`note: could not fetch ...; reporting from what is local`), and `Origin` shows `unknown`.
 
-`tsk ledger status --local` makes no network call. It prints the `Local` block and `Origin  not checked (--local)`, and with `--porcelain` the two remote lines read `not checked`. A refresh, `status`, `thread list` and `thread session-start` first run one `git ls-remote` of both ledger refs and skip the fetch when both tips match the tips last fetched, which are recorded in `<home>/remote-tips` after each successful fetch. When `ls-remote` fails, they fetch as before. A clone with no ledger store, or no record of a fetch, runs one `git fetch` of both refs instead (into `refs/tsk-fetch/ledger` and `refs/tsk-fetch/docs` of the home's bare clone), because it has to fetch both whatever origin contains. `thread pause`, `thread start`, `thread binding` and `ledger push` run neither: on a store with a file remote and a record of both refs, the record stands in for the answer, and a push that finds origin moved is rejected and retried after a fetch (0.22.0, `docs/arch/2026-10-20-session-start-and-pause.md`).
+`tsk ledger status --local` makes no network call. It prints the `Local` block and `Origin  not checked (--local)`, and with `--porcelain` the two remote lines read `not checked`. A refresh, `status`, `thread list` and `thread session-start` first run one `git ls-remote` of both ledger refs and skip the fetch when both tips match the tips last fetched, which are recorded in `<home>/remote-tips` after each successful fetch. When `ls-remote` fails, they fetch as before. A clone with no ledger store, or no record of a fetch, runs one `git fetch` of both refs instead (into `refs/tsk-fetch/ledger` and `refs/tsk-fetch/docs` of the home's bare clone), because it has to fetch both whatever origin contains. `thread pause`, `thread start`, `thread binding` and `ledger push` run neither: on a store with a file remote and a record of both refs, the record stands in for the answer, and a push that finds origin moved is rejected and retried after a fetch (0.22.0).
 
 `tsk ledger status --porcelain` prints one fact per line, tab-separated where a line has
 columns, with no header. This is the stable form for scripts and agents:
@@ -2256,11 +2256,10 @@ that session. A new session ID, such as the one `/clear` creates, gets a new, em
 
 ## Script outputs
 
-The skills and hooks parse these outputs today. The binary commands that replace the
-thread scripts (T-05) and the external event scripts (T-06) print the same stdout and
-exit with the same status, so T-07
-switches the harness over by changing only the command it calls. This table records
-what the harness requires until then.
+The skills and hooks parse these outputs. The binary commands that replace the
+thread scripts and the external event scripts print the same stdout and
+exit with the same status, so the harness switches over by changing only the command it
+calls. This table records what the harness requires.
 
 | Script | Stdout on success | Other exits | Replaced by |
 |---|---|---|---|
