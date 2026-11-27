@@ -14,12 +14,11 @@ ADR 0014 made the git-file ledger the first implementation of the `LedgerStore` 
 Dolt the second. The files backend was kept for two reasons: the seam stayed real, and the
 store could be swapped back.
 
-Two changes occurred by 2026-10-18:
+The context changed in these ways:
 
-- tsk is committed to Dolt. The ledger of this
-  repo moved to Dolt on 2026-10-12, and no ledger of any user has live data in files.
+- tsk is committed to Dolt (ADR 0014), so the files backend is no longer required.
 - Every feature since the Dolt schema work was built twice, once for each backend, with a
-  conformance case for each. About a third of each task went on parity. The trait grew to 50 methods, and
+  conformance case for each. The trait grew to 50 methods, and
   several name mechanism of the files store, such as `pending_inspect_hint`.
 
 Every release up to and including v0.15.1 contains the files backend and is tagged. A user
@@ -43,8 +42,7 @@ who needs a file ledger can build or install that release.
    in the user config, or `TSK_LEDGER_BACKEND`, is `git`, `tsk` prints `error: the files
    ledger backend was removed in 0.16.0; use tsk 0.15.1 to read an old file ledger`. Any
    other value is ignored.
-3. **Release v0.15.1 is the last release that has the files backend.** The history of
-   this repo's file ledger is on the branch `archive/tsk-ledger-files`.
+3. **Release v0.15.1 is the last release that has the files backend.**
 4. **The `LedgerStore` trait stays.** It has one implementation, `DoltStore`, and
    the command modules still access the ledger only through it. Trait methods that only the
    files store needed are deleted. Merging the trait's mechanism-named methods into fewer

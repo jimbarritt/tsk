@@ -2148,14 +2148,12 @@ The command does not check `<count>` against the queue length, as the script did
 ### `poll-security-alerts.sh`
 
 This script stays a script. It calls GitHub's `REST` API with `curl` and a personal access
-token from `GH_PAT`, for Dependabot, code scanning and secret scanning alerts, then
-appends every open alert to the queue in one fetch, append, push cycle. The binary contains
-no HTTP client. From T-07 the script pipes its alerts to
-`tsk events append-batch --source github --action polled`, one line per alert, in place
-of writing envelopes to the queue file and calling `fetch-bootstrap-ref.sh` and
-`push-bootstrap-ref.sh`. This keeps one push per poll. Calling `tsk events append` per
-alert would push once per alert. The GitHub Actions workflow that runs it
-(`.github/workflows/external-security-events.yml`) then needs `tsk` installed.
+token from `GH_PAT`, for Dependabot, code scanning and secret scanning alerts. The binary
+contains no HTTP client. The script pipes its alerts to
+`tsk events append-batch --source github --action polled`, one line per alert, which appends
+every open alert to the queue in one fetch, append, push cycle. Calling `tsk events append`
+per alert would push once per alert. The GitHub Actions workflow that runs the script
+(`.github/workflows/external-security-events.yml`) needs `tsk` installed.
 
 ## Session start command
 
@@ -2283,6 +2281,6 @@ calls. This table records what the harness requires.
 | `thread-scaffold.sh` | nothing | exit 1 when `threads/<thread-id>` exists | internal to `tsk thread start` |
 | `thread-mint-id.sh` | `<thread-id>` | | internal to `tsk thread start` |
 | `append-external-event.sh` | `queued` | | `tsk events append <source> <event-type> <action> <repo> <payload-file>` |
-| `poll-security-alerts.sh` | `queued:<count>`, or `no open alerts queued` | | not replaced: stays a script, calling `tsk events append-batch` from T-07, which prints `queued:0` for zero events (see [External event commands](#external-event-commands)) |
+| `poll-security-alerts.sh` | `queued:<count>`, or `no open alerts queued` | | not replaced: stays a script, calling `tsk events append-batch`, which prints `queued:0` for zero events (see [External event commands](#external-event-commands)) |
 | `read-new-external-events.sh` | `{"new_count":N,"total_count":M,"events":[...]}` | | `tsk events read-new` |
 | `advance-external-events-watermark.sh` | `watermark:<count>` | exit 0 and no stdout when already at the count; exit 1 when the count is lower | `tsk events advance-watermark <count>` |
