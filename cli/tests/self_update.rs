@@ -37,8 +37,6 @@ fn run(dir: &Path, program: &str, args: &[&str]) {
 }
 
 impl Fixture {
-    /// A bare repo tagged with `tags`, and a release directory for each of `releases`
-    /// whose `tsk` is a shell script printing `tsk <version>`.
     fn new(tags: &[&str], releases: &[&str]) -> Fixture {
         let root = tempfile::tempdir().unwrap();
         let fx = Fixture { root };
@@ -88,7 +86,6 @@ impl Fixture {
         format!("file://{}", self.root.path().join("releases").display())
     }
 
-    /// A copy of the built binary in its own directory, so it counts as a release binary.
     fn installed(&self) -> PathBuf {
         let dir = self.root.path().join("bin");
         std::fs::create_dir_all(&dir).unwrap();
@@ -125,9 +122,6 @@ impl Fixture {
     }
 }
 
-/// Runs a command to completion. Linux refuses to execute a file that is open for
-/// writing, and a fork on another test thread can hold the write handle of a file this
-/// test has just copied or written. The refusal (ETXTBSY) is brief, so retry on it.
 trait OutputRetry {
     fn output_retry(&mut self) -> Output;
 }
@@ -185,8 +179,6 @@ fn self_update_replaces_a_release_binary_with_the_latest_release() {
     assert_eq!(leftovers, vec!["tsk".to_string()]);
 }
 
-/// A copy of the built binary in the cargo bin directory of the fixture, and a `cargo` on
-/// the path that appends its arguments to a log and exits with `code`.
 fn cargo_installed(fx: &Fixture, code: i32) -> (PathBuf, PathBuf, PathBuf) {
     let bin_dir = fx.root.path().join("home").join("cargo").join("bin");
     std::fs::create_dir_all(&bin_dir).unwrap();
@@ -329,7 +321,6 @@ fn session_start_names_a_newer_release() {
         .unwrap();
     assert!(context.ends_with(&notice), "{}", context);
 
-    // The second start in the day answers from the cache and says so.
     let copilot = fx.tsk(&bin, &["thread", "session-start", "--format", "copilot"]);
     let json: serde_json::Value = serde_json::from_str(out(&copilot).trim()).unwrap();
     let context = json["additionalContext"].as_str().unwrap();
@@ -346,7 +337,6 @@ fn session_start_names_a_newer_release() {
     );
 }
 
-/// A `git` in front of the real one on `PATH` that appends each launch to a log.
 fn counting_git(fx: &Fixture) -> (PathBuf, PathBuf) {
     let dir = fx.root.path().join("wrapbin");
     std::fs::create_dir_all(&dir).unwrap();
@@ -413,7 +403,6 @@ fn session_start_looks_up_releases_once_a_day_and_the_modes_override() {
     start_counting(&fx, &bin, &wrap, Some("never"));
     assert_eq!(launches(&log, "ls-remote --tags"), 2);
 
-    // A check older than a day goes to the network again.
     let cache = fx.root.path().join("home/state/tsk/update-check");
     let text = std::fs::read_to_string(&cache).unwrap();
     let old = text
@@ -428,7 +417,6 @@ fn session_start_looks_up_releases_once_a_day_and_the_modes_override() {
     start_counting(&fx, &bin, &wrap, None);
     assert_eq!(launches(&log, "ls-remote --tags"), 3);
 
-    // The explicit command always asks the network.
     let mut update = fx.command(&bin, &["self-update", "--check"]);
     let path = format!("{}:{}", wrap.display(), std::env::var("PATH").unwrap());
     update.env("PATH", path).stdin(Stdio::null());

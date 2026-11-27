@@ -1,30 +1,14 @@
-//! The tmux sidebar: a narrow pane on the left that lists every tmux session with the
-//! state, mission and robot of its agent. `prefix B` (by default) opens it, focuses it, or closes it
-//! when it is focused. While it is open, the tmux hooks of `tsk tmux install` move the
-//! same pane into each session and window the client switches to, so the program keeps
-//! running and its selection stays.
-//!
-//! - `tsk tmux sidebar` runs the list in the current pane.
-//! - `tsk tmux sidebar toggle <window>` opens, focuses or closes it.
-//! - `tsk tmux sidebar follow <window>` moves it into the window, while it is open.
-
 use super::tmux;
 
-/// The global option that records whether the sidebar is open.
 pub const OPEN_OPTION: &str = "@tsk_sidebar_open";
-/// The pane option that marks the sidebar pane.
 pub const PANE_OPTION: &str = "@tsk_sidebar";
-/// The global option that sets the width of the sidebar, in columns.
 pub const WIDTH_OPTION: &str = "@tsk_sidebar_width";
 pub const DEFAULT_WIDTH: u16 = 32;
 
-/// The command that the sidebar pane runs.
 const SIDEBAR_COMMAND: &str = "tsk tmux sidebar";
 
-/// The fields of one pane, in the order of [`PANE_FORMAT`].
 const PANE_FORMAT: &str = "#{session_name}\t#{pane_id}\t#{window_id}\t#{pane_active}\t#{@tsk_sidebar}\t#{@tsk_state}\t#{@tsk_mission_name}\t#{@tsk_actor}";
 
-/// One session in the list, with the values of its agent pane.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Row {
     pub session: String,
@@ -33,7 +17,6 @@ pub struct Row {
     pub actor: String,
 }
 
-/// The sidebar pane and its window, when one exists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SidebarPane {
     pub pane: String,
@@ -41,9 +24,6 @@ pub struct SidebarPane {
     pub active: bool,
 }
 
-/// Parse `list-panes -a` output in [`PANE_FORMAT`] into one row per session, in tmux's
-/// order. The agent pane of a session is its first pane, other than the sidebar, that has
-/// a tsk option set.
 pub fn parse_rows(text: &str) -> Vec<Row> {
     let mut rows: Vec<Row> = Vec::new();
     let mut has_agent: Vec<bool> = Vec::new();
@@ -76,7 +56,6 @@ pub fn parse_rows(text: &str) -> Vec<Row> {
     rows
 }
 
-/// Find the sidebar pane in `list-panes -a` output in [`PANE_FORMAT`].
 pub fn parse_sidebar(text: &str) -> Option<SidebarPane> {
     text.lines().find_map(|line| {
         let f: Vec<&str> = line.split('\t').collect();
@@ -101,7 +80,6 @@ fn glyph(state: &str) -> &'static str {
     }
 }
 
-/// Cut a line to `width` characters, with `…` when cut.
 pub fn fit(text: &str, width: usize) -> String {
     if text.chars().count() <= width {
         return text.to_string();
@@ -111,9 +89,6 @@ pub fn fit(text: &str, width: usize) -> String {
     out
 }
 
-/// The lines of the list. `current` is the session the sidebar is in, `selected` the
-/// index of the selected row. Each session has a line for its name, and a line each for
-/// its mission name and its robot when it has them.
 pub fn render(rows: &[Row], current: &str, selected: usize, width: usize) -> Vec<String> {
     let mut lines = vec![fit(" tsk sessions", width), String::new()];
     for (i, row) in rows.iter().enumerate() {
@@ -168,8 +143,6 @@ fn is_open() -> bool {
     tmux(&["show-options", "-gqv", OPEN_OPTION]).as_deref() == Some("on")
 }
 
-/// Split a new sidebar pane on the left of the window and mark it. `focus` makes it the
-/// active pane.
 fn create(window: &str, focus: bool) {
     let width = width_option().to_string();
     let mut args = vec![
@@ -194,7 +167,6 @@ fn create(window: &str, focus: bool) {
     }
 }
 
-/// Move the sidebar pane into the window, on the left, at its width.
 fn join(sidebar: &SidebarPane, window: &str, focus: bool) {
     let width = width_option().to_string();
     let mut args = vec!["join-pane", "-h", "-b", "-f", "-l", &width];
@@ -205,8 +177,6 @@ fn join(sidebar: &SidebarPane, window: &str, focus: bool) {
     let _ = tmux(&args);
 }
 
-/// `prefix B` (by default): open the sidebar in the window, focus it when it is open and not focused,
-/// and close it when it is focused.
 pub fn toggle(window: &str) {
     match parse_sidebar(&list_panes()) {
         None => {
@@ -227,8 +197,6 @@ pub fn toggle(window: &str) {
     }
 }
 
-/// The hooks: while the sidebar is open, move it into the window the client now shows,
-/// and leave the focus where it is.
 pub fn follow(window: &str) {
     if !is_open() {
         return;
@@ -284,7 +252,6 @@ pub fn run() -> Result<i32, String> {
     Err("error: tsk tmux sidebar needs a Unix terminal".to_string())
 }
 
-/// Switch the client to the session. The hooks then move the sidebar after it.
 fn go(session: &str) {
     let target = format!("={}", session);
     let _ = tmux(&["switch-client", "-t", &target]);
@@ -324,7 +291,6 @@ pub enum Key {
     Number(usize),
 }
 
-/// The key in the bytes of one read.
 pub fn parse_key(bytes: &[u8]) -> Option<Key> {
     match bytes {
         [b'k', ..] | [0x1b, b'[', b'A', ..] | [0x1b, b'O', b'A', ..] => Some(Key::Up),
@@ -340,15 +306,12 @@ pub fn parse_key(bytes: &[u8]) -> Option<Key> {
 mod raw {
     use super::Key;
 
-    /// The terminal in non-canonical mode with no echo and the cursor hidden, until drop.
     pub struct Raw {
         saved: Option<libc::termios>,
     }
 
     impl Raw {
         pub fn enter() -> Raw {
-            // SAFETY: tcgetattr and tcsetattr read and write a termios struct for fd 0,
-            // which lives on this stack frame for the call.
             let saved = unsafe {
                 let mut t: libc::termios = std::mem::zeroed();
                 if libc::tcgetattr(0, &mut t) != 0 {
@@ -371,7 +334,6 @@ mod raw {
         fn drop(&mut self) {
             print!("\x1b[?25h\x1b[H\x1b[2J");
             if let Some(saved) = self.saved {
-                // SAFETY: restores the termios struct read in `enter`.
                 unsafe {
                     libc::tcsetattr(0, libc::TCSANOW, &saved);
                 }
@@ -379,9 +341,7 @@ mod raw {
         }
     }
 
-    /// The terminal size in columns and rows, 32 by 24 when the call fails.
     pub fn size() -> (usize, usize) {
-        // SAFETY: TIOCGWINSZ writes a winsize struct that lives on this stack frame.
         unsafe {
             let mut w: libc::winsize = std::mem::zeroed();
             if libc::ioctl(1, libc::TIOCGWINSZ, &mut w) == 0 && w.ws_col > 0 && w.ws_row > 0 {
@@ -392,15 +352,12 @@ mod raw {
         }
     }
 
-    /// Wait up to `timeout_ms` for a key. `None` on a timeout or an unknown key. End of
-    /// input reads as `Quit`, so the program ends when its pane closes.
     pub fn key(timeout_ms: i32) -> Option<Key> {
         let mut fds = libc::pollfd {
             fd: 0,
             events: libc::POLLIN,
             revents: 0,
         };
-        // SAFETY: poll and read use a pollfd and a buffer that live on this stack frame.
         unsafe {
             if libc::poll(&mut fds, 1, timeout_ms) <= 0 {
                 return None;

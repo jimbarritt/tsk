@@ -1,13 +1,3 @@
-//! `tsk ledger migrate-docs`: move the documents of a version 1 Dolt ledger out of the
-//! `documents` table and onto the `tsk/docs` branch as plain files.
-//!
-//! The rows are read first and every path and body is checked, so nothing is written for a
-//! ledger that cannot move. The files are committed to the documents worktree and read
-//! back from the commit, and only then does the Dolt database drop the table, create the mission
-//! tables and record version 3, in one Dolt commit. The documents are pushed before the Dolt data, so a
-//! record never names a document the remote lacks. A rerun after a partial failure
-//! compares what the branch already holds and goes on from there.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -24,7 +14,6 @@ use crate::ledger::{report_refresh, retry_note};
 const DOCS_COMMIT: &str = "Move the documents out of Dolt";
 const DROP_COMMIT: &str = "Move the documents to the tsk/docs branch";
 
-/// Removes a half-built linked worktree unless it is kept.
 struct TempWorktree {
     git: Git,
     path: PathBuf,
@@ -54,8 +43,6 @@ pub fn run(cwd: &Path, dry_run: bool) -> Result<(), String> {
     let location = repo.location(&state_root)?;
     let store = DoltStore::open(cwd)?;
 
-    // Refresh the database without the version 2 refusal. The documents worktree is not
-    // touched here: a version 1 ledger has none.
     let (outcome, version) = store.refresh_data(false)?;
     let outcome = report_refresh(outcome);
     if version != dolt::LEGACY_LAYOUT_VERSION {
@@ -72,9 +59,6 @@ pub fn run(cwd: &Path, dry_run: bool) -> Result<(), String> {
         outcome.path.display()
     );
 
-    // A version 1 ledger has no documents worktree, and the commands that refuse it rely
-    // on that. A worktree this run creates is therefore removed again unless the table
-    // is dropped: on a dry run, and on any failure before the drop.
     let created_worktree = !docs::worktree_path(&home).exists();
     let fetched = docs::fetch(&home, &location, false)?;
     let mut guard = TempWorktree {
@@ -124,7 +108,6 @@ pub fn run(cwd: &Path, dry_run: bool) -> Result<(), String> {
     db.run(["commit", "-m", DROP_COMMIT])?;
     guard.keep = true;
 
-    // The documents go first, so no record names a document the remote lacks.
     let mut on_retry =
         |attempt: usize, status: &PushStatus| eprintln!("{}", retry_note(attempt, status));
     docs::push(
@@ -164,9 +147,6 @@ pub fn run(cwd: &Path, dry_run: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Every row of the `documents` table, as normalised path and body, sorted by path. A
-/// path that cannot be a file, two rows that name one file, a row that is a directory of
-/// another, and a body or path that is not valid UTF-8 stop the migration with the path.
 fn read_documents(db: &Dolt) -> Result<Vec<(String, String)>, String> {
     let rows = db.rows(
         "select path, body, length(path) as path_bytes, length(body) as body_bytes \
@@ -217,9 +197,6 @@ fn read_documents(db: &Dolt) -> Result<Vec<(String, String)>, String> {
     Ok(found.into_iter().collect())
 }
 
-/// Write each document as a file. A file that already holds the body is left alone. One
-/// that holds a seed file of a new branch is replaced. One that holds anything else stops
-/// the migration before any file is written. Returns the number of files written.
 fn write_files(root: &Path, documents: &[(String, String)]) -> Result<usize, String> {
     let mut to_write = Vec::new();
     for (path, body) in documents {
@@ -260,8 +237,6 @@ fn write_files(root: &Path, documents: &[(String, String)]) -> Result<usize, Str
     Ok(to_write.len())
 }
 
-/// Read every file back from the commit, which is what a push sends, and compare it with
-/// the rows. Any difference stops the migration before a push.
 fn verify(wt: &Git, documents: &[(String, String)]) -> Result<(), String> {
     let status = wt.run(["status", "--porcelain=v2", "-z"])?;
     if !status.is_empty() {
@@ -286,7 +261,6 @@ fn verify(wt: &Git, documents: &[(String, String)]) -> Result<(), String> {
     Ok(())
 }
 
-/// Stop when the ledger ref moved since the migration read it: another writer pushed.
 fn check_unmoved(
     home: &home::Home,
     location: &LedgerLocation,

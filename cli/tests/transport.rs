@@ -1,8 +1,3 @@
-//! The ledger transport, end to end, with a bare git repo as origin and the `dolt` binary
-//! (ADR 0017). A new ledger holds a Dolt file remote on its ref and moves with plain git.
-//! The older layout, `git-remote`, stays as a fallback and converts with
-//! `tsk ledger migrate-transport`. Cases print a note and return when `dolt` is missing.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -42,14 +37,12 @@ struct Fixture {
 }
 
 impl Drop for Fixture {
-    /// Stop the Dolt servers that the commands started (ADR 0018) before the files go.
     fn drop(&mut self) {
         common::stop_servers(self.root.path(), false);
     }
 }
 
 impl Fixture {
-    /// A bare origin holding `main`, and the clones `a`, `b` and `c`. No ledger exists.
     fn new() -> Fixture {
         let fx = Fixture {
             root: tempfile::tempdir().unwrap(),
@@ -128,7 +121,6 @@ impl Fixture {
         stdout(&output)
     }
 
-    /// Run `tsk` with `TSK_LEDGER_TRANSPORT=git-remote`.
     fn tsk_git_remote(&self, name: &str, args: &[&str]) -> Output {
         self.command(&self.clone_dir(name), args)
             .env("TSK_LEDGER_TRANSPORT", "git-remote")
@@ -140,7 +132,6 @@ impl Fixture {
         PathBuf::from(self.ok(name, &["ledger", "path"]).trim_end())
     }
 
-    /// The URL of the store's `origin` remote, from Dolt's own state file.
     fn store_url(&self, name: &str) -> String {
         let state = self.ledger_db(name).join(".dolt").join("repo_state.json");
         let state: serde_json::Value =
@@ -200,17 +191,12 @@ impl Fixture {
         .unwrap()
     }
 
-    /// A ledger the clone `a` has published, with mission M-EXAMPLE-EA. The build runs once per
-    /// test process (see `common::templates`), and each test gets a copy.
     fn published() -> Fixture {
         Fixture {
             root: templates::instance(&PUBLISHED),
         }
     }
 
-    /// A `git` shim that, once per `races`, runs `TSK_RACE` before a push of the ledger
-    /// ref goes out. The shell command acts as another writer. (A pre-push hook of the code
-    /// repo would not run: tsk starts its own git with hooks off.)
     fn install_race_hook(&self, races: usize) {
         let prelude = format!(
             "if [ \"$1\" = push ]; then\n\
@@ -231,7 +217,6 @@ impl Fixture {
         common::install_git_shim(self.root.path(), &prelude);
     }
 
-    /// The shell command that has clone `b` run `tsk` with `args`, then push.
     fn race_command(&self, steps: &[&str]) -> String {
         let tsk = env!("CARGO_BIN_EXE_tsk");
         let mut parts = vec![format!("cd '{}'", self.clone_dir("b").display())];
@@ -329,8 +314,6 @@ fn a_new_ledger_publishes_a_file_remote_and_two_clones_read_each_other() {
     need_dolt!();
     let fx = Fixture::published();
 
-    // The ref holds a Dolt file remote: the marker, the manifest and table files, and no
-    // lock files.
     let names = fx.origin_names();
     for expected in [".tsk-transport", ".gitignore", "manifest"] {
         assert!(names.iter().any(|n| n == expected), "{:?}", names);
@@ -347,7 +330,6 @@ fn a_new_ledger_publishes_a_file_remote_and_two_clones_read_each_other() {
     let first_tip = fx.origin_tip();
     let first_files = fx.origin_file_count();
 
-    // The store of `a` talks to a directory, which is a linked worktree.
     assert!(
         fx.store_url("a").starts_with("file://"),
         "{}",
@@ -356,7 +338,6 @@ fn a_new_ledger_publishes_a_file_remote_and_two_clones_read_each_other() {
     let remote_dir = fx.ledger_db("a").parent().unwrap().join("ledger");
     assert!(remote_dir.join(".git").exists());
 
-    // `b` reads the mission, adds a task and publishes. `a` reads it back.
     fx.ok("b", &["ledger", "fetch"]);
     assert!(fx.store_url("b").starts_with("file://"));
     assert!(fx
@@ -375,7 +356,6 @@ fn a_new_ledger_publishes_a_file_remote_and_two_clones_read_each_other() {
     fx.ok("a", &["task", "add", "M-EXAMPLE-EA", "from a"]);
     fx.ok("a", &["ledger", "push", "A adds a task"]);
 
-    // Every publish is a normal commit on top of the last: nothing was forced or merged.
     let third_tip = fx.origin_tip();
     assert!(fx.is_ancestor(&first_tip, &second_tip));
     assert!(fx.is_ancestor(&second_tip, &third_tip));
@@ -439,7 +419,6 @@ fn a_stale_writer_is_rejected_by_a_plain_push_then_merges_and_pushes_again() {
     fx.install_race_hook(1);
     fx.ok("a", &["mission", "create", "M-EXAMPLE-FD", "Three"]);
 
-    // `b` publishes M-EXAMPLE-FG after `a` has fetched and before its push goes out.
     let race = fx.race_command(&["mission create M-EXAMPLE-FG Two", "ledger push 'B races'"]);
     let output = fx
         .command(&fx.clone_dir("a"), &["ledger", "push", "A publishes"])
@@ -447,12 +426,9 @@ fn a_stale_writer_is_rejected_by_a_plain_push_then_merges_and_pushes_again() {
         .output()
         .unwrap();
     assert_success(&output);
-    // The push went on the record of the last fetch, so the first rejection only shows the
-    // record was old. It is not said aloud, and the retry merges.
     let notes = stderr(&output);
     assert!(!notes.contains("push rejected"), "{}", notes);
 
-    // Both writers' rows are on origin and in `a`, and the history is linear.
     let list = fx.ok("a", &["mission", "list", "--porcelain"]);
     for id in ["M-EXAMPLE-EA", "M-EXAMPLE-FG", "M-EXAMPLE-FD"] {
         assert!(list.contains(id), "{}", list);
@@ -541,7 +517,6 @@ fn a_same_cell_conflict_exits_1_and_leaves_origin_alone() {
     );
     assert!(stderr(&output).contains("missions"), "{}", stderr(&output));
     assert_eq!(fx.origin_tip(), before);
-    // B's commit stays, and so does its name.
     assert!(fx
         .ok("b", &["mission", "list", "--porcelain"])
         .contains("Name from b"));
@@ -593,7 +568,6 @@ fn a_store_whose_remote_directory_is_gone_fetches_it_again() {
     let fx = Fixture::published();
     let remote_dir = fx.ledger_db("a").parent().unwrap().join("ledger");
     fx.ok("a", &["task", "add", "M-EXAMPLE-EA", "after the loss"]);
-    // Remove the directory and its registration, as a cleaned state directory would.
     std::fs::remove_dir_all(&remote_dir).unwrap();
     fx.ok("a", &["ledger", "push", "Publish without the directory"]);
     assert!(remote_dir.join(".git").exists());
@@ -612,7 +586,6 @@ fn a_ledger_made_with_the_git_remote_transport_works_and_a_clone_follows_the_ref
     fx.ok("a", &["mission", "create", "M-EXAMPLE-EA", "One"]);
     assert_success(&fx.tsk_git_remote("a", &["ledger", "push", "Create the ledger"]));
 
-    // The ref holds the blobstore, not a file remote.
     assert!(fx.origin_blob(LEDGER_REF, ".tsk-transport").is_none());
     assert!(fx.origin_names().iter().any(|n| n == "manifest"));
     assert!(
@@ -621,7 +594,6 @@ fn a_ledger_made_with_the_git_remote_transport_works_and_a_clone_follows_the_ref
         fx.store_url("a")
     );
 
-    // A clone without the variable takes the layout the ref holds, and both push.
     fx.ok("b", &["ledger", "fetch"]);
     assert!(
         fx.store_url("b").starts_with("git+"),
@@ -657,7 +629,6 @@ fn an_unknown_transport_value_is_refused() {
     );
 }
 
-/// A git-remote ledger published by `a`, with `b` a clone of it.
 fn old_layout() -> Fixture {
     let fx = Fixture::new();
     assert_success(&fx.tsk_git_remote("a", &["ledger", "fetch"]));
@@ -675,7 +646,6 @@ fn migrate_transport_converts_an_old_ledger_with_a_normal_commit() {
     let fx = old_layout();
     let old_tip = fx.origin_tip();
 
-    // Unpushed commits stop it and name the push.
     fx.ok("a", &["task", "add", "M-EXAMPLE-EA", "unpushed"]);
     let refused = fx.tsk("a", &["ledger", "migrate-transport"]);
     assert_exit(&refused, 1);
@@ -694,7 +664,6 @@ fn migrate_transport_converts_an_old_ledger_with_a_normal_commit() {
     assert_eq!(lines[0], "migrated-transport:file-remote");
     assert_eq!(lines[1], fx.origin_tip());
 
-    // One normal commit on the old tip: the old content is replaced, not forced.
     assert!(fx.is_ancestor(&old_tip, &fx.origin_tip()));
     assert_eq!(
         git_line(
@@ -718,7 +687,6 @@ fn migrate_transport_converts_an_old_ledger_with_a_normal_commit() {
     let status = fx.ok("a", &["ledger", "status"]);
     assert!(status.contains("up to date"), "{}", status);
 
-    // A second run has nothing to do.
     let again = fx.ok("a", &["ledger", "migrate-transport"]);
     assert_eq!(again, "migrated-transport:already\n");
     assert_eq!(fx.merge_commits_on_ledger(), 0);
@@ -730,7 +698,6 @@ fn a_clean_clone_follows_a_migration_on_its_next_fetch_and_a_fresh_clone_takes_t
     let fx = old_layout();
     assert_success(&fx.tsk("a", &["ledger", "migrate-transport"]));
 
-    // `b` still uses the old layout. Its next fetch finds the marker and moves the store.
     assert!(fx.store_url("b").starts_with("git+"));
     let output = fx.tsk("b", &["ledger", "fetch"]);
     assert_success(&output);
@@ -745,14 +712,12 @@ fn a_clean_clone_follows_a_migration_on_its_next_fetch_and_a_fresh_clone_takes_t
         "T-01\ttodo\t-\tfirst\t-\n"
     );
 
-    // It publishes over the new transport, and `a` reads it.
     fx.ok("b", &["task", "add", "M-EXAMPLE-EA", "from b"]);
     fx.ok("b", &["ledger", "push", "B after the migration"]);
     fx.ok("a", &["ledger", "fetch"]);
     let both = "T-01\ttodo\t-\tfirst\t-\nT-02\ttodo\t-\tfrom b\t-\n";
     assert_eq!(fx.ok("a", &["task", "list", "M-EXAMPLE-EA", "--porcelain"]), both);
 
-    // A fresh clone takes the file remote.
     fx.ok("c", &["ledger", "fetch"]);
     assert!(fx.store_url("c").starts_with("file://"));
     assert_eq!(fx.ok("c", &["task", "list", "M-EXAMPLE-EA", "--porcelain"]), both);
@@ -765,7 +730,6 @@ fn a_clone_with_unpushed_changes_keeps_them_across_a_migration() {
     let fx = old_layout();
     assert_success(&fx.tsk("a", &["ledger", "migrate-transport"]));
 
-    // `b` holds a change origin lacks. A fetch refuses to reset over it and names the push.
     fx.ok("b", &["task", "add", "M-EXAMPLE-EA", "local to b"]);
     let refused = fx.tsk("b", &["ledger", "fetch"]);
     assert_exit(&refused, 1);
@@ -776,7 +740,6 @@ fn a_clone_with_unpushed_changes_keeps_them_across_a_migration() {
     );
     assert!(fx.store_url("b").starts_with("git+"));
 
-    // The push moves the store to the file remote, merges, and publishes the change.
     let output = fx.tsk("b", &["ledger", "push", "B after the migration"]);
     assert_success(&output);
     assert!(

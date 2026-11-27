@@ -1,19 +1,3 @@
-//! Template ledgers. A test that needs a published ledger asks for a copy of one, and
-//! each distinct setup is built once per test process.
-//!
-//! A template is built in a temporary directory, which holds a bare `origin.git`, a `seed`
-//! clone that pushed `main`, the clones, and the `home` and `state` directories the `tsk`
-//! commands use. The directory is then copied into the template store under the target
-//! directory. Each test gets a real filesystem copy in a directory of its own, and every
-//! text file that holds the path of the built directory (a git remote URL, a Dolt remote,
-//! a worktree link) is rewritten to the path of the copy. So no test writes into a
-//! template, and no test sees the change of another.
-//!
-//! A Dolt server that a build started would leave its files and a store that is still
-//! changing in the copy. A build of [`instance`] runs with the server switch off, and
-//! [`cached`] stops the servers of any other build, and waits for them to clean up, before
-//! it copies.
-
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -23,8 +7,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use tempfile::TempDir;
 
-/// What a template build needs to know about a directory it keeps alive until the copy is
-/// made. A fixture type that stops servers when it is dropped implements this too.
 pub trait Root {
     fn root(&self) -> &Path;
 }
@@ -48,10 +30,6 @@ fn registry() -> &'static Registry {
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// A copy of the template `key` in a new temporary directory, with the note its build
-/// returned (a thread ID, say). `build` runs once per process, in the first test that asks.
-/// Tests that ask for other keys at the same time build them at the same time. A test that
-/// asks for the same key waits for the build.
 pub fn cached<R: Root>(key: &str, build: impl FnOnce() -> (R, String)) -> (TempDir, String) {
     let cell = registry()
         .lock()
@@ -63,8 +41,6 @@ pub fn cached<R: Root>(key: &str, build: impl FnOnce() -> (R, String)) -> (TempD
         let (built, note) = build();
         static COUNT: AtomicUsize = AtomicUsize::new(0);
         let dir = template_store().join(COUNT.fetch_add(1, Ordering::Relaxed).to_string());
-        // A running Dolt server would leave its files and a store that is still changing in
-        // the copy. Stop them first, and let them clean up.
         super::stop_servers(built.root(), true);
         run_cp(&built.root().join("."), &dir);
         Template {
@@ -83,8 +59,6 @@ pub fn cached<R: Root>(key: &str, build: impl FnOnce() -> (R, String)) -> (TempD
     (root, template.note.clone())
 }
 
-/// The directory that holds this process's templates, under the target directory. The next
-/// test run removes it, with any other store whose process has ended.
 fn template_store() -> PathBuf {
     static STORE: OnceLock<PathBuf> = OnceLock::new();
     STORE
@@ -109,8 +83,6 @@ fn template_store() -> PathBuf {
         .clone()
 }
 
-/// `cp -a from to`, which keeps modes, times and links. `from` ends in `/.` to copy the
-/// content of a directory.
 pub fn run_cp(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     let output = crate::common::cmd("cp")
@@ -126,8 +98,6 @@ pub fn run_cp(from: &Path, to: &Path) {
     );
 }
 
-/// Replace `old` by `new` in every file under `dir` that holds it. A file that holds it
-/// and is not UTF-8 text fails the test: a byte replacement could corrupt it.
 pub fn rewrite_paths(dir: &Path, old: &str, new: &str) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -146,32 +116,20 @@ pub fn rewrite_paths(dir: &Path, old: &str, new: &str) {
     }
 }
 
-/// One `tsk` command of a [`Seed`], run in a clone.
 #[derive(Debug)]
 pub enum Step {
-    /// The clone, and the arguments.
     Tsk(&'static str, &'static [&'static str]),
-    /// The clone, the arguments, and what the command reads on standard input.
     Stdin(&'static str, &'static [&'static str], &'static str),
 }
 
-/// A published ledger, described by what it takes to build it. Two tests that ask for equal
-/// seeds share one template, wherever they are.
 #[derive(Debug)]
 pub struct Seed {
-    /// The default branch of `origin.git`.
     pub branch: &'static str,
-    /// The clones of `origin.git`, named as the directories under the root.
     pub clones: &'static [&'static str],
-    /// The value of `TSK_LEDGER_REFS` for the build, or `None` to leave it out, so that a new
-    /// ledger takes its default refs.
     pub refs: Option<&'static str>,
-    /// The commands, in order. A command that fails fails the test that asked first.
     pub steps: &'static [Step],
 }
 
-/// A new ledger that clone `work` has fetched and nobody has pushed. Clone `work2` has
-/// fetched nothing. Several test files start here.
 pub const FETCHED: Seed = Seed {
     branch: "main",
     clones: &["work", "work2"],
@@ -179,8 +137,6 @@ pub const FETCHED: Seed = Seed {
     steps: &[Step::Tsk("work", &["ledger", "fetch"])],
 };
 
-/// A copy of the template for `seed`: the directories of the build, with the servers
-/// stopped and the paths rewritten. The caller wraps it in its own fixture type.
 pub fn instance(seed: &Seed) -> TempDir {
     cached(&format!("{:?}", seed), || (build(seed), String::new())).0
 }

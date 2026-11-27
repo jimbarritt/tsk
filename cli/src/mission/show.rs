@@ -1,12 +1,7 @@
-//! `tsk mission show <id>`: one mission as plain text for a person. It renders the same data
-//! as `tsk mission list <id> --json` and adds no field.
-
 use super::model::{self, Mission, QuestionStatus};
 use super::records::{question_label, task_label};
 use crate::ledger::store::LedgerStore;
 
-/// The lines of the view of `mission`. `missions` is every mission, which decides whether
-/// the blockers still block.
 pub fn render(missions: &[Mission], mission: &Mission) -> Vec<String> {
     let mut lines = vec![format!("{}  {}", mission.id, mission.name)];
     let blockers = model::blocking(missions, mission);

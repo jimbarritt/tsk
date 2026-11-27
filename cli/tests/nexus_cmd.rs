@@ -20,8 +20,6 @@ impl Fixture {
         }
         git(root, &["init", "--quiet", "-b", "main", "work-api"]);
         git(&fixture.work(), &["remote", "add", "origin", ORIGIN_URL]);
-        // The ledger of the repo needs a mission prefix before the repo can register. A
-        // local bare repo stands in for the origin URL, so the ledger can be made offline.
         git(
             root,
             &["init", "--quiet", "--bare", "-b", "main", "origin.git"],
@@ -190,10 +188,7 @@ fn assert_failure_mentioning(output: &Output, needle: &str) {
     );
 }
 
-/// The `ledger_refs` value of an entry that `tsk` writes at the new ref layout (ADR 0035), in
-/// the `branches` mode these tests run in.
 const MARKER: &str = "branches-v2\nerror: unsupported ledger version 16 in the nexus entry (ledger ref layout 2); this tsk supports up to ledger version 15. Update tsk";
-/// [`MARKER`] as it is written in the text of `nexus.json`.
 const MARKER_JSON: &str = "branches-v2\\nerror: unsupported ledger version 16 in the nexus entry (ledger ref layout 2); this tsk supports up to ledger version 15. Update tsk";
 
 const TWO_TERRITORIES: &str = r#"{
@@ -482,7 +477,6 @@ fn register_repo_matches_an_existing_ssh_form_of_the_origin() {
 
     let output = fx.register(&[]);
 
-    // The entry has no prefix yet, so registering records the prefix of the ledger on it.
     assert_success(&output);
     assert!(
         stdout(&output).starts_with("registered"),
@@ -495,7 +489,6 @@ fn register_repo_matches_an_existing_ssh_form_of_the_origin() {
     assert_eq!(repos[0]["url"], "git@example.test:Acme/work-api.git");
     assert_eq!(repos[0]["prefix"], "WRK");
 
-    // With the prefix on the entry, a second run changes nothing.
     let again = fx.register(&[]);
     assert_success(&again);
     assert!(
@@ -517,7 +510,6 @@ fn register_repo_needs_a_prefix_and_refuses_one_another_repo_has() {
     fx.attach();
     let before = fx.nexus_commits();
 
-    // Another repo in the nexus has WRK.
     let taken = fx.tsk(&["mission", "prefix", "WRK"]);
     assert_eq!(taken.status.code(), Some(1));
     assert!(
@@ -528,14 +520,12 @@ fn register_repo_needs_a_prefix_and_refuses_one_another_repo_has() {
     assert_failure_mentioning(&fx.register(&[]), "already used by the repo \"billing\"");
     assert_eq!(fx.nexus_commits(), before);
 
-    // A free prefix registers, and is written to the entry.
     assert_success(&fx.tsk(&["mission", "prefix", "API"]));
     assert_success(&fx.register(&[]));
     assert_eq!(
         fx.nexus_doc()["territories"][0]["repos"][1]["prefix"],
         "API"
     );
-    // The repo can set its own prefix again: its own entry does not count.
     assert_success(&fx.tsk(&["mission", "prefix", "API"]));
 }
 
@@ -544,7 +534,6 @@ fn register_repo_without_a_mission_prefix_is_refused() {
     let fx = Fixture::new();
     fx.write_nexus_json(ONE_TERRITORY);
     fx.attach();
-    // A second repo whose ledger has no prefix.
     let other = fx.root.path().join("other");
     git(fx.root.path(), &["init", "--quiet", "-b", "main", "other"]);
     git(
@@ -1088,8 +1077,6 @@ fn an_edit_with_no_nexus_attached_names_the_add_command() {
 
 #[test]
 fn a_nexus_whose_head_names_a_branch_with_no_commit_is_read_from_main() {
-    // `git init --bare` puts HEAD on the default branch of the machine, master here,
-    // while tsk writes nexus.json to main.
     let fx = Fixture::new();
     std::fs::remove_dir_all(fx.nexus()).unwrap();
     git(

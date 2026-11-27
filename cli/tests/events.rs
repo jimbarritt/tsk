@@ -1,7 +1,3 @@
-//! The `tsk events` commands against a Dolt ledger, end to end, with a bare git repo as
-//! origin. Clone `work` runs the commands. Clone `work2` stands for another writer: it
-//! seeds rows and reads what origin holds.
-
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -29,16 +25,12 @@ struct Fixture {
 }
 
 impl Drop for Fixture {
-    /// Stop the Dolt servers that the commands started (ADR 0018) before the files go.
     fn drop(&mut self) {
         common::stop_servers(self.root.path(), false);
     }
 }
 
 impl Fixture {
-    /// A ledger that clone `work` has fetched and pushed. Clone `work2` has not fetched
-    /// it. The build runs once per test process (see `common::templates`), and each test
-    /// gets a copy.
     fn new() -> Fixture {
         Fixture {
             root: templates::instance(&PUBLISHED),
@@ -97,7 +89,6 @@ impl Fixture {
         self.tsk_in(&self.work(), args)
     }
 
-    /// Run SQL against the Dolt database of a clone and return the rows as JSON objects.
     fn rows(&self, dir: &Path, sql: &str) -> Vec<serde_json::Value> {
         let path = stdout(&self.tsk_in(dir, &["ledger", "path"]));
         let out = crate::common::cmd("dolt")
@@ -117,7 +108,6 @@ impl Fixture {
 
     fn exec(&self, dir: &Path, sql: &str) {
         let path = stdout(&self.tsk_in(dir, &["ledger", "path"]));
-        // A Dolt server that an earlier command started holds the store for writing.
         common::stop_servers(self.root.path(), true);
         let out = crate::common::cmd("dolt")
             .args(["sql", "-q", sql])
@@ -129,7 +119,6 @@ impl Fixture {
         assert!(out.status.success(), "{}", stderr(&out));
     }
 
-    /// The other clone writes `lines` to the end of the event queue and pushes.
     fn seed_events(&self, lines: &str) {
         let other = self.other();
         assert_success(&self.tsk_in(&other, &["ledger", "fetch"]));
@@ -151,7 +140,6 @@ impl Fixture {
         assert_success(&self.tsk_in(&other, &["ledger", "push", "Seed events"]));
     }
 
-    /// The other clone writes the watermark and pushes.
     fn seed_watermark(&self, processed_through: u64) {
         let other = self.other();
         assert_success(&self.tsk_in(&other, &["ledger", "fetch"]));
@@ -169,7 +157,6 @@ impl Fixture {
         git_line(&self.origin(), &["rev-parse", LEDGER_REF])
     }
 
-    /// The queue as origin holds it: the other clone fetches and reads the rows.
     fn origin_queue(&self) -> Vec<String> {
         let other = self.other();
         assert_success(&self.tsk_in(&other, &["ledger", "fetch"]));
@@ -182,7 +169,6 @@ impl Fixture {
         .collect()
     }
 
-    /// The watermark as origin holds it, or `None` when there is no row.
     fn origin_watermark(&self) -> Option<(u64, String)> {
         let other = self.other();
         assert_success(&self.tsk_in(&other, &["ledger", "fetch"]));
@@ -199,7 +185,6 @@ impl Fixture {
         })
     }
 
-    /// The message of the newest Dolt commit origin holds.
     fn origin_subject(&self) -> String {
         let other = self.other();
         assert_success(&self.tsk_in(&other, &["ledger", "fetch"]));

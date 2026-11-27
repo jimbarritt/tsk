@@ -1,7 +1,3 @@
-//! A runner for the external `dolt` binary, shaped like [`super::git::Git`], plus the
-//! ledger's table definitions and the SQL literal helpers. tsk never links Dolt: every
-//! operation is a `dolt` process.
-
 use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -13,32 +9,21 @@ use crate::ledger::store::mysql::{Conn, Error as SqlError};
 use crate::ledger::store::server::{self, Failure};
 use crate::ledger::transport::{self, Transport};
 
-/// The branch every Dolt ledger database uses locally and on its remote.
 pub const BRANCH: &str = "main";
-/// The name of the remote inside the Dolt database.
 pub const REMOTE: &str = "origin";
 
-/// Set to anything but empty or `0` to turn every batched read and write off. Each of them
-/// then takes its older path, one `dolt` process per query, which gives the same result.
-/// The conformance cases run with it set to check that the two paths agree.
 pub const NO_BATCH_VAR: &str = "TSK_NO_BATCH";
 
-/// False when [`NO_BATCH_VAR`] asks for the query-by-query paths.
 pub fn batching() -> bool {
     std::env::var_os(NO_BATCH_VAR).is_none_or(|value| value.is_empty() || value == "0")
 }
 
-/// The Dolt remote branch name as `dolt_remote_branches` lists it.
 pub const REMOTE_BRANCH_NAME: &str = "remotes/origin/main";
 
 pub const NOT_INSTALLED: &str = "error: dolt is not installed.\n       \
      The SessionStart hook (ops/local/claude-session-start.sh) installs it; \
      otherwise download a release from https://github.com/dolthub/dolt/releases";
 
-/// The ledger tables, in the one form every writer uses: a new ledger, and the migration
-/// from a file ledger. There is no documents table: documents are files on the `tsk/docs`
-/// branch from layout version 2. A version 1 ledger still holds the table
-/// ([`LEGACY_DOCUMENTS_TABLE`]).
 pub const SCHEMA: &[&str] = &[
     "create table manifest (k varchar(64) primary key, v text)",
     "create table threads (thread_id varchar(64) primary key, briefing_path varchar(1024) null, mission_id varchar(64) null)",
@@ -53,21 +38,10 @@ pub const SCHEMA: &[&str] = &[
     "create table session_actors (session varchar(255) not null, actor_uid varchar(36) not null, role enum('primary','supporting') not null, joined_at varchar(32) not null, primary key (session, actor_uid))",
 ];
 
-/// The table a version 1 ledger holds its documents in. A new ledger does not create it.
-/// Only `tsk ledger migrate-docs` reads it, with a plain `select path, body`, and drops it.
 #[allow(dead_code)]
 pub const LEGACY_DOCUMENTS_TABLE: &str =
     "create table documents (path varchar(1024) primary key, body longtext not null)";
 
-/// The mission tables, created with a new ledger and by the first mission write on a
-/// version 2 ledger. A mission has an internal `id`, which every other table names it by and
-/// which never changes, and a `code`, the ID a person types: a rename changes `code` and no
-/// other row. A mission made before layout 10 has its first ID as both. A new mission has a
-/// random `id`. A `code` that is null reads as the `id`. Foreign keys keep a record from
-/// naming a mission that does not exist.
-/// `next_objective` is the number the next objective outcome gets: it only grows, so a
-/// removed outcome's number is never reused. `next_constraint` and `next_out_of_scope`
-/// do the same for the two lists in [`LIST_SCHEMA`].
 pub const MISSION_SCHEMA: &[&str] = &[
     "create table missions (\
      id varchar(64) not null primary key, \
@@ -108,9 +82,6 @@ pub const MISSION_SCHEMA: &[&str] = &[
      constraint mission_documents_mission_fk foreign key (mission_id) references missions (id))",
 ];
 
-/// The constraint and out-of-scope tables, one row per one-line item. Created with a new
-/// ledger, and by the upgrade to version 7, which moves the two text columns of
-/// `missions` into them.
 pub const LIST_SCHEMA: &[&str] = &[
     "create table mission_constraints (\
      mission_id varchar(64) not null, \
@@ -126,9 +97,6 @@ pub const LIST_SCHEMA: &[&str] = &[
      constraint mission_out_of_scope_mission_fk foreign key (mission_id) references missions (id))",
 ];
 
-/// The task, decision and question tables, created with a new ledger and by the first
-/// record write on a ledger at version 3 or lower. `next_task` and `next_question` on
-/// `missions` are the numbers the next task and question get: they only grow.
 pub const TASK_SCHEMA: &[&str] = &[
     "create table tasks (\
      mission_id varchar(64) not null, \
@@ -172,82 +140,27 @@ pub const TASK_SCHEMA: &[&str] = &[
      constraint questions_mission_fk foreign key (mission_id) references missions (id))",
 ];
 
-/// The layout version a new Dolt ledger records: documents live on the `tsk/docs` branch,
-/// missions, tasks, decisions and questions are rows, a thread names its mission in
-/// `threads.mission_id`, a decision may name an ADR in `decisions.adr_path`, a
-/// mission's constraints and out-of-scope items are rows of their own, every session and
-/// worktree binding is a row of `bindings`, and the actors and the harness instances
-/// registered as them are rows of `actors` and `instances`, and a mission has a `code`
-/// that can change beside the internal `id` that cannot, and every session a harness instance
-/// runs is a row of `sessions`, and (layout 12, ADR 0030) the binding of a harness instance to
-/// its thread is a row of `thread_bindings`, an actor has a `uid` and a name history in
-/// `actor_names`, a session's actors are rows of `session_actors`, and the manifest holds the
-/// `ledger_id`, and (layout 13) a task, a decision and a question each have a `uid`, and
-/// (layout 14) a document carries an id in its file name and `mission_documents` links by it,
-/// and (layout 15) a task has an optional `ext_tracking_id`.
 pub const LAYOUT_VERSION: i64 = 15;
-/// The layout version with `tasks.ext_tracking_id`, the URN of the task's ticket in an
-/// external tracker.
 pub const EXT_TRACKING_LAYOUT_VERSION: i64 = 15;
-/// The layout version with `mission_documents.doc_id`, and an 8 hexadecimal character id in
-/// the name of every document file (`docs/domain/urn-scheme.md`).
 pub const DOCUMENT_IDS_LAYOUT_VERSION: i64 = 14;
-/// The layout version with `uid` on `tasks`, `decisions` and `questions`, so a record has a
-/// name that a renumbering never changes (ADR 0022, `docs/domain/urn-scheme.md`).
 pub const RECORD_UIDS_LAYOUT_VERSION: i64 = 13;
-/// The layout version of ADR 0030: `thread_bindings` in place of `bindings`, `actors.uid`,
-/// `actor_names`, `session_actors` and the manifest key `ledger_id`.
 pub const SESSION_ACTORS_LAYOUT_VERSION: i64 = 12;
-/// The layout version with the `sessions` table, which maps a session URN to the harness
-/// instance it ran in.
 pub const SESSIONS_LAYOUT_VERSION: i64 = 11;
-/// The layout version with `missions.code`, the mission ID a person types. `missions.id`
-/// is then the internal ID of a mission, which a rename never changes.
 pub const CODE_LAYOUT_VERSION: i64 = 10;
-/// The layout version with the `actors` and `instances` tables, and no `missions.code`.
 pub const ACTORS_LAYOUT_VERSION: i64 = 9;
-/// The layout version with the `bindings` table in place of `cloud_session_bindings`.
 pub const BINDINGS_LAYOUT_VERSION: i64 = 8;
-/// The layout version with `threads.mission_id` and no `decisions.adr_path`.
 pub const THREAD_MISSION_LAYOUT_VERSION: i64 = 5;
-/// The layout version with `decisions.adr_path` and the two text columns on `missions`.
 pub const ADR_LAYOUT_VERSION: i64 = 6;
-/// The layout version with the constraint and out-of-scope tables.
 pub const LIST_LAYOUT_VERSION: i64 = 7;
-/// The layout version with the task, decision and question tables and a `threads` table
-/// that holds only `briefing_path`.
 pub const TASKS_LAYOUT_VERSION: i64 = 4;
-/// The layout version with the mission tables and no task, decision or question tables.
 pub const MISSIONS_LAYOUT_VERSION: i64 = 3;
-/// The layout version with documents on the `tsk/docs` branch and no mission tables.
 pub const DOCS_LAYOUT_VERSION: i64 = 2;
-/// The layout version whose documents are rows in the `documents` table.
 pub const LEGACY_LAYOUT_VERSION: i64 = 1;
 
-/// Statements that take a ledger at `from` (2 to 8, or 1 once its documents have moved,
-/// which counts as 2) to the current version, then record it. Version 2 gains the
-/// mission, task, decision and question tables. Version 3 gains the counters on
-/// `missions` and the task, decision and question tables. Version 4 gains
-/// `threads.mission_id`, and `threads.briefing_path` becomes nullable. Version 5 gains
-/// `decisions.adr_path`. Version 6 gains the constraint and out-of-scope tables, and
-/// `missions` loses its two text columns. Version 7 gains `bindings`, which takes every
-/// `cloud_session_bindings` row as kind `cloud`, and loses the old table. Version 8
-/// gains the `actors` and `instances` tables. The tables a step creates are created in
-/// their newest shape, so a later step alters only a table that an older layout made.
-/// Run at the first write that needs the new layout, and when `tsk ledger migrate-docs`
-/// moves a version 1 ledger.
-///
-/// The items that the version 7 step moves out of the text columns are SQL the caller
-/// builds from the rows, because splitting text into lines is not SQL. `moved` is that
-/// SQL: `inserts` for the two tables and the counters. It runs after the tables exist and
-/// before the columns go. Pass [`move_lists_sql`] of the rows for a ledger from 3 to 6,
-/// and an empty string otherwise.
 pub fn upgrade_sql_moving(from: i64, moved: &str) -> String {
     upgrade_sql_full(from, moved, "")
 }
 
-/// [`upgrade_sql_moving`] with the SQL of the version 14 step that rewrites rows: pass
-/// [`document_rows_sql`] of the rows the ledger holds for a ledger from 3 to 13.
 pub fn upgrade_sql_full(from: i64, moved: &str, document_rows: &str) -> String {
     let mut sql = String::new();
     if from <= DOCS_LAYOUT_VERSION {
@@ -271,11 +184,9 @@ pub fn upgrade_sql_full(from: i64, moved: &str, document_rows: &str) -> String {
              alter table threads add column mission_id varchar(64) null;\n",
         );
     }
-    // A decisions table made above, from version 3 or lower, already has the column.
     if from == TASKS_LAYOUT_VERSION || from == THREAD_MISSION_LAYOUT_VERSION {
         sql.push_str("alter table decisions add column adr_path varchar(1024) null;\n");
     }
-    // A missions table made above, from version 2 or lower, has no text columns.
     if (MISSIONS_LAYOUT_VERSION..LIST_LAYOUT_VERSION).contains(&from) {
         sql.push_str(
             "alter table missions add column next_constraint int not null default 1;\n\
@@ -294,33 +205,21 @@ pub fn upgrade_sql_full(from: i64, moved: &str, document_rows: &str) -> String {
     if from < BINDINGS_LAYOUT_VERSION {
         sql.push_str(BINDINGS_UPGRADE_SQL);
     }
-    // No layout below 9 has the actor tables: every older ledger gains both.
     if from < ACTORS_LAYOUT_VERSION {
         for statement in ACTORS_SCHEMA {
             sql.push_str(statement);
             sql.push_str(";\n");
         }
     }
-    // No layout below 10 has `missions.code`. A missions table made above has it, and one
-    // that an older layout made gains it, with the ID as the code. The step only adds a
-    // column and an index, so two clones that upgrade on their own write the same change and
-    // Dolt merges them.
     if (MISSIONS_LAYOUT_VERSION..CODE_LAYOUT_VERSION).contains(&from) {
         sql.push_str(CODE_UPGRADE_SQL);
     }
-    // No layout below 11 has `sessions`. The table starts empty: a session start adds rows.
     if from < SESSIONS_LAYOUT_VERSION {
         for statement in SESSIONS_SCHEMA {
             sql.push_str(statement);
             sql.push_str(";\n");
         }
     }
-    // Layout 12 (ADR 0030). An `actors` table made above, from version 8 or lower, has `uid`;
-    // one that layouts 9 to 11 made gains it. Every lower layout then gets the same rows:
-    // a uid for each actor from its name, the binding rows under the new table, the name
-    // history, a primary actor for each recorded session, and the ledger ID from the root
-    // commit. Every value is a function of what the ledger holds, so two clones that upgrade
-    // on their own write the same change and Dolt merges them.
     if (ACTORS_LAYOUT_VERSION..SESSION_ACTORS_LAYOUT_VERSION).contains(&from) {
         sql.push_str(
             "alter table actors add column uid varchar(36) null;\n\
@@ -337,11 +236,6 @@ pub fn upgrade_sql_full(from: i64, moved: &str, document_rows: &str) -> String {
     sql
 }
 
-/// The version 14 step: `mission_documents` gains `doc_id`, and every linked path gains the
-/// id before its extension, as the file on the documents branch does. A ledger below version 3
-/// makes the table in its newest shape and has no rows. `rows` is the SQL of
-/// [`document_rows_sql`]. Every value is a function of the path, so two clones that upgrade
-/// on their own write the same change and Dolt merges them. Empty from layout 14.
 fn document_ids_upgrade_sql(from: i64, rows: &str) -> String {
     let mut sql = String::new();
     if (MISSIONS_LAYOUT_VERSION..DOCUMENT_IDS_LAYOUT_VERSION).contains(&from) {
@@ -354,9 +248,6 @@ fn document_ids_upgrade_sql(from: i64, rows: &str) -> String {
     sql
 }
 
-/// The statements of the version 14 step for the rows of a ledger below it: for each link
-/// `(mission ID, path)` the id and the new path, and for each thread `(thread ID, briefing
-/// path)` the new briefing path. A path that already carries an id keeps it.
 pub fn document_rows_sql(links: &[(String, String)], briefings: &[(String, String)]) -> String {
     let mut sql = String::new();
     for (mission, path) in links {
@@ -382,10 +273,6 @@ pub fn document_rows_sql(links: &[(String, String)], briefings: &[(String, Strin
     sql
 }
 
-/// The version 15 step: a task gains `ext_tracking_id`, with no value. A ledger below
-/// version 4 makes `tasks` in its newest shape, with the column, so no step alters it. The
-/// step only adds a column, so two clones that upgrade on their own write the same change and
-/// Dolt merges them. Empty from layout 15.
 fn ext_tracking_upgrade_sql(from: i64) -> String {
     if (TASKS_LAYOUT_VERSION..EXT_TRACKING_LAYOUT_VERSION).contains(&from) {
         "alter table tasks add column ext_tracking_id varchar(255) null;\n".to_string()
@@ -394,14 +281,8 @@ fn ext_tracking_upgrade_sql(from: i64) -> String {
     }
 }
 
-/// The tables whose rows have a `uid` from layout 13, in the order of the kinds task,
-/// decision and question.
 const RECORD_TABLES: [&str; 3] = ["tasks", "decisions", "questions"];
 
-/// The version 13 step: a task, a decision and a question have a `uid`. A ledger below
-/// version 4 makes the tables in their newest shape, with the column. Every older one gains
-/// it, filled from the mission and the number, so two clones that upgrade on their own write
-/// the same value. Empty from layout 13.
 fn record_uids_upgrade_sql(from: i64) -> String {
     let mut sql = String::new();
     if (TASKS_LAYOUT_VERSION..RECORD_UIDS_LAYOUT_VERSION).contains(&from) {
@@ -427,8 +308,6 @@ fn record_uids_upgrade_sql(from: i64) -> String {
     sql
 }
 
-/// A UUID-shaped string (8-4-4-4-12 hexadecimal) from the MD5 of the SQL expression `expr`,
-/// as a SQL expression. The same input gives the same UUID on every clone.
 fn uuid_of_sql(expr: &str) -> String {
     format!(
         "lower(concat(substr(md5({e}), 1, 8), '-', substr(md5({e}), 9, 4), '-', \
@@ -437,8 +316,6 @@ fn uuid_of_sql(expr: &str) -> String {
     )
 }
 
-/// The version 12 step. The tables of [`SCHEMA`] that no older layout has are created, and
-/// the rows that follow from the older tables are written.
 fn session_actors_upgrade_sql() -> String {
     let mut sql = String::new();
     sql.push_str(&format!(
@@ -463,8 +340,6 @@ fn session_actors_upgrade_sql() -> String {
     sql
 }
 
-/// The statement that records the ledger ID for a ledger that has none: a UUID from the
-/// hash of the root commit, which every clone of the ledger shares.
 pub fn ledger_id_from_root_sql() -> String {
     format!(
         "insert ignore into manifest (k, v) select 'ledger_id', {} from dolt_log \
@@ -473,37 +348,24 @@ pub fn ledger_id_from_root_sql() -> String {
     )
 }
 
-/// The version 10 step: `missions.code` takes the ID of each mission, which is also its
-/// internal ID until the mission is renamed.
 const CODE_UPGRADE_SQL: &str = "alter table missions add column code varchar(64) null after id;\n\
      update missions set code = id;\n\
      alter table missions add unique key missions_code_unique (code);\n";
 
-/// The version 8 step: the old table's rows become cloud rows of `bindings`.
 const BINDINGS_UPGRADE_SQL: &str = "create table bindings (actor varchar(255) primary key, kind enum('cloud','worktree') not null, thread_id varchar(64) not null, registered_at varchar(32) not null);\n\
      insert into bindings (actor, kind, thread_id, registered_at) select session_id, 'cloud', thread_id, registered_at from cloud_session_bindings;\n\
      drop table cloud_session_bindings;\n";
 
-/// The version 9 step: the `actors` and `instances` tables of [`SCHEMA`], which no older
-/// layout has. Both start empty: an instance registers with `tsk actor register`.
 const ACTORS_SCHEMA: &[&str] = &[SCHEMA[4], SCHEMA[5]];
 
-/// The version 11 step: the `sessions` table of [`SCHEMA`], which no older layout has.
 const SESSIONS_SCHEMA: &[&str] = &[SCHEMA[8]];
 
-/// The version 12 step: the `thread_bindings`, `actor_names` and `session_actors` tables of
-/// [`SCHEMA`], which no older layout has.
 const SESSION_ACTORS_SCHEMA: &[&str] = &[SCHEMA[3], SCHEMA[9], SCHEMA[10]];
 
-/// [`upgrade_sql_moving`] for a ledger that has no mission text to move.
 pub fn upgrade_sql(from: i64) -> String {
     upgrade_sql_moving(from, "")
 }
 
-/// The statements that put the lines of each mission's old text columns into the two list
-/// tables and set the counters after the last item. `rows` are `(mission ID, constraints
-/// text, out-of-scope text)`. A line is trimmed, an empty line is skipped, and the items
-/// are numbered from 1 in order.
 pub fn move_lists_sql(rows: &[(String, String, String)]) -> String {
     let mut sql = String::new();
     for (id, constraints, out_of_scope) in rows {
@@ -538,8 +400,6 @@ fn version_sql() -> String {
     )
 }
 
-/// Statements that create every table and the manifest rows (`version`, `repo_id` for a
-/// nexus ledger, and `ledger_id`), separated by `;\n`.
 pub fn init_sql(repo_id: Option<&str>, ledger_id: &str) -> String {
     let mut sql = String::new();
     for statement in SCHEMA
@@ -568,7 +428,6 @@ pub fn init_sql(repo_id: Option<&str>, ledger_id: &str) -> String {
     sql
 }
 
-/// A new UUID (version 4 form) for a record this clone makes: an actor, or a new ledger.
 pub fn mint_uuid() -> String {
     let hex = crate::ledger::location::mint_token(32, "uuid");
     let mut chars: Vec<char> = hex.chars().collect();
@@ -585,8 +444,6 @@ pub fn mint_uuid() -> String {
     )
 }
 
-/// A SQL string literal that cannot carry an injection: the text is hex-encoded and
-/// converted, so no byte of it is ever parsed as SQL.
 pub fn lit(text: &str) -> String {
     if text.is_empty() {
         return "''".to_string();
@@ -601,20 +458,14 @@ pub fn lit(text: &str) -> String {
 #[derive(Clone)]
 pub struct Dolt {
     dir: PathBuf,
-    /// The SQL of this handle goes to the local Dolt server (see
-    /// [`crate::ledger::store::server`]). Everything else still starts `dolt`.
     served: bool,
 }
 
-/// What a call through the server gave: its result, or the news that no server could be
-/// used, which sends the call down the `dolt` command line path.
 enum Served<T> {
     Done(Result<T, String>),
     Fallback,
 }
 
-/// What the server runs in place of a `dolt` command: the stored procedure, and the
-/// session settings around it.
 struct Procedure {
     before: Vec<String>,
     call: String,
@@ -630,10 +481,6 @@ impl Procedure {
         })
     }
 
-    /// A merge that leaves a conflict in the working set, as `dolt merge` does. Over SQL
-    /// a transaction that holds a conflict or a constraint violation is rolled back unless
-    /// the session allows it. `merge_remote` reads both tables and aborts, so it must
-    /// find them.
     fn merge(call: String) -> Option<Procedure> {
         Some(Procedure {
             before: vec![
@@ -649,10 +496,6 @@ impl Procedure {
     }
 }
 
-/// The stored procedure that does what a `dolt` command does, for the commands that the
-/// server runs in place of a process. The others (`remote`, `clone`, `init`, `gc`,
-/// `config`) stay on the command line. Every argument is a literal that the server's
-/// parser takes as it is.
 fn procedure_call(args: &[String]) -> Option<Procedure> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
@@ -677,22 +520,16 @@ fn procedure_call(args: &[String]) -> Option<Procedure> {
     }
 }
 
-/// How many times [`Dolt::exec`] runs a transaction that Dolt rejects with a
-/// serialization failure.
 pub const SERIALIZATION_ATTEMPTS: usize = 5;
 
-/// True for Dolt's error when a transaction conflicts with one that another client
-/// committed after it started. The transaction applied nothing.
 pub fn is_serialization_failure(error: &str) -> bool {
     error.contains("serialization failure")
 }
 
-/// True when `dolt` says it could not write because another process holds the store.
 fn is_read_only_refusal(stderr: &str) -> bool {
     stderr.to_lowercase().contains("read only")
 }
 
-/// True for a Dolt database whose `origin` is a file remote.
 pub(crate) fn is_file_remote_store(dir: &Path) -> bool {
     dir.join(".dolt").is_dir()
         && transport::store_url(dir)
@@ -707,10 +544,6 @@ impl Dolt {
         }
     }
 
-    /// A handle on a ledger store. With the server switch on, and a store that uses a file
-    /// remote, its SQL goes through the local server. A store on Dolt's blobstore remote
-    /// stays on the command line: its `fetch` and `push` start git, and the environment
-    /// of the command that asked is the one that must reach it.
     pub fn store(dir: impl Into<PathBuf>) -> Self {
         let dir = dir.into();
         let served = server::enabled() && is_file_remote_store(&dir);
@@ -738,11 +571,8 @@ impl Dolt {
         command
             .current_dir(&self.dir)
             .env("DOLT_DISABLE_EVENT_FLUSH", "1")
-            // Empty, so a push to a git remote writes no `__dolt_remote_info__` branch.
             .env("DOLT_REMOTE_INFO_BRANCH", "");
-        // Reaches the git processes that dolt starts for a fetch or a push.
         crate::gitenv::apply(&mut command);
-        // With robot attribution on, a commit has the robot as author and committer.
         if let Ok(Some(identity)) = crate::attribution::ledger_identity() {
             command.envs(identity.dolt_env());
         }
@@ -781,10 +611,6 @@ impl Dolt {
             .args(&args)
             .output()
             .map_err(Self::spawn_error)?;
-        // A running server holds the store for writing, and a `dolt` that finds it open
-        // reads the store and refuses to write it. A write from a handle that does not use
-        // the server (the switch is off now, say) stops the server that an earlier command
-        // left running, then runs again. Nothing was written the first time.
         if !output.status.success()
             && is_read_only_refusal(&String::from_utf8_lossy(&output.stderr))
             && server::stop_if_running(&self.dir)
@@ -798,10 +624,6 @@ impl Dolt {
         Ok((args, output))
     }
 
-    /// Run a Dolt stored procedure through the server and give its result the shape of
-    /// the command's: the exit status, and the server's message as the standard error.
-    /// `None` when no server could be used, which sends the call to the command line. The
-    /// procedures that cross the network get a long time limit.
     fn serve_procedure(&self, procedure: &Procedure) -> Option<Output> {
         let outcome = server::with_connection(&self.dir, false, |conn| {
             for statement in &procedure.before {
@@ -840,9 +662,6 @@ impl Dolt {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    /// Run one query with `dolt sql -r json` and return the rows of every result set.
-    /// The query is not passed on the command line, so its length is not limited by the
-    /// operating system.
     pub fn rows(&self, sql: &str) -> Result<Vec<Value>, String> {
         if self.served {
             if let Served::Done(result) =
@@ -856,10 +675,6 @@ impl Dolt {
         parse_rows(&stdout)
     }
 
-    /// Run several queries in one `dolt sql` process and return the rows of each, in
-    /// order. A statement with no rows prints an empty object, so the result always
-    /// holds one entry per query. The first failing statement stops the script and fails
-    /// the whole call. Every query must be one statement.
     pub fn rows_each(&self, queries: &[String]) -> Result<Vec<Vec<Value>>, String> {
         if queries.is_empty() {
             return Ok(Vec::new());
@@ -897,11 +712,6 @@ impl Dolt {
         Ok(results)
     }
 
-    /// [`Self::rows_each`] after some write statements, in the same process. The writes
-    /// run first, each as one statement, and print nothing that the result counts: the
-    /// call returns the rows of the last `queries.len()` result sets. A statement that
-    /// fails stops the script, so the writes before it have applied and the queries after
-    /// it have not run.
     pub fn rows_each_after(
         &self,
         writes: &[String],
@@ -952,11 +762,6 @@ impl Dolt {
         Ok(results.split_off(results.len() - queries.len()))
     }
 
-    /// Run write statements in one transaction: all of them apply, or none. A transaction
-    /// that Dolt rejects with a serialization failure applied nothing, and runs again, up to
-    /// [`SERIALIZATION_ATTEMPTS`] times. Under the clone lock no other tsk process writes the
-    /// store, so the failure comes only from a writer outside the lock: an older tsk, or
-    /// `dolt sql` run by hand.
     pub fn exec(&self, sql: &str) -> Result<(), String> {
         let mut attempt = 1;
         loop {
@@ -1006,8 +811,6 @@ impl Dolt {
             .wait_with_output()
             .map_err(|e| format!("error: could not run dolt: {}", e))?;
         if !output.status.success() {
-            // See `output`: a write that a running server's lock refused runs again once
-            // the server is stopped.
             if is_read_only_refusal(&String::from_utf8_lossy(&output.stderr))
                 && server::stop_if_running(&self.dir)
             {
@@ -1018,17 +821,14 @@ impl Dolt {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    /// The first column of the first row of a query, read as an integer.
     pub fn count(&self, sql: &str) -> Result<i64, String> {
         Ok(first_count(&self.rows(sql)?))
     }
 
-    /// The commit hash of `HEAD`.
     pub fn head_hash(&self) -> Result<String, String> {
         self.hash_of("HEAD")
     }
 
-    /// The commit hash a revision names.
     pub fn hash_of(&self, revision: &str) -> Result<String, String> {
         let rows = self.rows(&format!("select hashof({}) as h", lit(revision)))?;
         rows.first()
@@ -1037,7 +837,6 @@ impl Dolt {
     }
 }
 
-/// The first column of the first row, read as an integer, or 0.
 pub fn first_count(rows: &[Value]) -> i64 {
     rows.first()
         .and_then(|row| row.as_object())
@@ -1046,9 +845,6 @@ pub fn first_count(rows: &[Value]) -> i64 {
         .unwrap_or(0)
 }
 
-/// An integer, whether Dolt printed it as a JSON number or as a string. `dolt sql -r json`
-/// prints numbers when it opens the store itself and strings when a running Dolt server
-/// answers it (see ADR 0018), so a reader takes both.
 fn number(value: &Value) -> Option<i64> {
     match value {
         Value::Number(n) => n.as_i64(),
@@ -1057,8 +853,6 @@ fn number(value: &Value) -> Option<i64> {
     }
 }
 
-/// Make sure Dolt has a commit identity. A machine with none gets `tsk <tsk@localhost>`
-/// globally; an identity the operator set is left alone.
 pub fn ensure_identity() -> Result<(), String> {
     static ENSURED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if ENSURED.load(std::sync::atomic::Ordering::Relaxed) {
@@ -1069,10 +863,6 @@ pub fn ensure_identity() -> Result<(), String> {
     Ok(())
 }
 
-/// True when Dolt's global configuration file names a user. The file is `config_global.json`
-/// in `.dolt` under `DOLT_ROOT_PATH`, or under the home directory when that is unset. Reading
-/// it saves the `dolt` process that `dolt config --get` would start. A file that is absent
-/// or unreadable says no, and the process answers.
 fn identity_in_global_config() -> bool {
     let root = ["DOLT_ROOT_PATH", "HOME"]
         .iter()
@@ -1112,7 +902,6 @@ fn ensure_identity_once() -> Result<(), String> {
     Ok(())
 }
 
-/// The string in a row's column, or `None` when it is absent or NULL.
 pub fn text(row: &Value, column: &str) -> Option<String> {
     row.get(column).and_then(Value::as_str).map(str::to_string)
 }
@@ -1121,7 +910,6 @@ pub fn integer(row: &Value, column: &str) -> Option<i64> {
     row.get(column).and_then(number)
 }
 
-/// A boolean column, whether Dolt rendered it as `true` or as `1`.
 pub fn flag(row: &Value, column: &str) -> bool {
     match row.get(column) {
         Some(Value::Bool(b)) => *b,
@@ -1177,7 +965,6 @@ pub fn failure_message(args: &[String], output: &Output) -> String {
     }
 }
 
-/// True when `dolt` can be started. Used by tests to skip when it is missing.
 #[allow(dead_code)]
 pub fn available() -> bool {
     Command::new("dolt")
@@ -1226,8 +1013,6 @@ mod tests {
         db.run(["init", "--name", "t", "--email", "t@t"]).unwrap();
         db.exec("create table t (a int primary key);").unwrap();
 
-        // The write has a trailing semicolon, as the statements of the store do. It prints
-        // nothing, and the result sets are those of the queries.
         let sets = db
             .rows_each_after(
                 &["insert into t values (1);".to_string()],
@@ -1241,13 +1026,11 @@ mod tests {
         assert_eq!(first_count(&sets[0]), 1);
         assert_eq!(integer(&sets[1][0], "a"), Some(1));
 
-        // No writes is the plain batch.
         let sets = db
             .rows_each_after(&[], &["select count(*) as c from t".to_string()])
             .unwrap();
         assert_eq!(first_count(&sets[0]), 1);
 
-        // A write that fails stops the script and fails the call.
         assert!(db
             .rows_each_after(
                 &["insert into t values (1)".to_string()],
@@ -1342,8 +1125,6 @@ mod tests {
         ));
         assert!(from_seven.contains("drop table cloud_session_bindings"));
         assert!(!from_seven.contains("mission_constraints"));
-        // The alterations are the layout 10 column and its index, the three layout 13 columns and the layout 14 column and its key and the layout 15 column: a layout
-        // 7 ledger makes `actors` with its `uid`.
         assert_eq!(from_seven.matches("alter table").count(), 2 + 3 + 2 + 1);
         assert!(from_seven.contains("alter table missions add column code"));
         assert!(from_seven.ends_with("('version', '15');\n"));
@@ -1353,13 +1134,11 @@ mod tests {
         assert!(from_eight_records.contains("update decisions set uid = lower(concat(substr(md5(concat('urn:tsk:decision:', mission_id, ':', seq))"));
         assert_eq!(record_uids_upgrade_sql(13), "");
         assert_eq!(record_uids_upgrade_sql(14), "");
-        // A ledger below version 4 makes the tables with the column, and only fills it.
         assert!(!record_uids_upgrade_sql(3).contains("alter table"));
         assert!(record_uids_upgrade_sql(3).contains("update questions set uid"));
         let uid_alter = "alter table actors add column uid varchar(36) null;\n\
              alter table actors add unique key actors_uid_unique (uid);\n";
         let from_eight = upgrade_sql(8);
-        // A layout 8 ledger makes `actors` in its newest shape, with `uid`, so no alter.
         assert_eq!(
             from_eight,
             format!(
@@ -1374,8 +1153,6 @@ mod tests {
                 ext_tracking_upgrade_sql(8)
             )
         );
-        // From layout 9 the code step, the sessions step, the uid column and the layout 12
-        // step run. The code step adds a column and an index.
         assert_eq!(
             upgrade_sql(9),
             format!(
@@ -1389,7 +1166,6 @@ mod tests {
                 ext_tracking_upgrade_sql(9)
             )
         );
-        // From layout 10 the sessions step, the uid column and the layout 12 step run.
         assert_eq!(
             upgrade_sql(10),
             format!(
@@ -1402,7 +1178,6 @@ mod tests {
                 ext_tracking_upgrade_sql(10)
             )
         );
-        // From layout 11 the uid column and the layout 12 step run.
         assert_eq!(
             upgrade_sql(11),
             format!(
@@ -1414,7 +1189,6 @@ mod tests {
                 ext_tracking_upgrade_sql(11)
             )
         );
-        // From layout 12 only the record uids step runs.
         assert_eq!(
             upgrade_sql(12),
             format!(
@@ -1424,7 +1198,6 @@ mod tests {
                 ext_tracking_upgrade_sql(12)
             )
         );
-        // From layout 13 only the document ids step runs.
         assert_eq!(
             upgrade_sql(13),
             format!(
@@ -1434,25 +1207,21 @@ mod tests {
             )
         );
         assert_eq!(document_ids_upgrade_sql(14, "x"), "");
-        // The layout 15 step adds one column to a `tasks` table an older layout made.
         assert_eq!(
             ext_tracking_upgrade_sql(14),
             "alter table tasks add column ext_tracking_id varchar(255) null;\n"
         );
         assert!(ext_tracking_upgrade_sql(4).contains("alter table tasks"));
         assert_eq!(ext_tracking_upgrade_sql(15), "");
-        // A ledger below layout 4 makes `tasks` with the column.
         assert_eq!(ext_tracking_upgrade_sql(3), "");
         assert!(upgrade_sql(3).contains("ext_tracking_id varchar(255) null"));
         assert!(!upgrade_sql(3).contains("alter table tasks"));
-        // A ledger below layout 3 makes the table with the column.
         assert!(!document_ids_upgrade_sql(2, "x").contains("alter"));
         assert!(CODE_UPGRADE_SQL.contains("add column code varchar(64) null after id"));
         assert!(CODE_UPGRADE_SQL.contains("update missions set code = id"));
         assert!(!CODE_UPGRADE_SQL.contains("drop"));
         assert!(from_eight.starts_with("create table actors "));
         assert!(from_eight.contains("create table instances "));
-        // Every older step ends with the bindings step and then the actor tables.
         assert!(from_six.contains("drop table cloud_session_bindings"));
         assert!(from_six.contains("create table actors "));
         assert!(from_seven.contains("create table instances "));
@@ -1461,19 +1230,15 @@ mod tests {
         assert!(from_three.contains("create table tasks "));
         assert!(!from_three.contains("create table missions "));
         assert!(from_three.contains("alter table threads add column mission_id"));
-        // The decisions table is created with the column, so no step alters it.
         assert!(from_three.contains("adr_path varchar(1024) null"));
         assert!(!from_three.contains("alter table decisions"));
-        // A missions table that exists is altered; the lists are created beside it.
         assert!(from_three.contains("drop column constraints_text"));
         let from_two = upgrade_sql(2);
         assert!(from_two.contains("create table missions "));
         assert!(from_two.contains("create table questions "));
-        // The missions table is made with the column, so no step adds it.
         assert!(!from_two.contains("add column code"));
         assert!(from_two.contains("alter table threads add column mission_id"));
         assert!(!from_two.contains("alter table decisions"));
-        // Every table above is made in its newest shape, so nothing is moved or dropped.
         assert!(from_two.contains("create table mission_constraints "));
         assert!(!from_two.contains("constraints_text"));
         assert!(!from_two.contains("drop column"));
@@ -1497,7 +1262,6 @@ mod tests {
         assert_eq!(sql.matches("insert into mission_out_of_scope").count(), 1);
         assert!(sql.contains("update missions set next_constraint = 4 where id = "));
         assert!(sql.contains("update missions set next_out_of_scope = 2 where id = "));
-        // Three items for M-EXAMPLE-BA, numbered 1 to 3, and nothing for M-EXAMPLE-BP.
         assert_eq!(sql.matches(", 3, ").count(), 1);
         assert!(!sql.contains(&lit("M-EXAMPLE-BP")));
         let upgrade = upgrade_sql_moving(6, &sql);
@@ -1572,7 +1336,6 @@ mod uuid_tests {
         assert!(sql.contains("insert into session_actors"));
         assert!(sql.contains("insert ignore into manifest (k, v) select 'ledger_id'"));
         assert!(sql.ends_with("replace into manifest (k, v) values ('version', '15');\n"));
-        // A ledger below 9 makes `actors` in its newest shape, so no alter follows.
         let old = upgrade_sql(8);
         assert!(!old.contains("alter table actors add column uid"));
         assert!(old.contains("create table thread_bindings"));
@@ -1595,7 +1358,6 @@ mod uuid_tests {
         let sql = upgrade_sql_full(13, "", &rows);
         assert!(sql.starts_with("alter table mission_documents add column doc_id varchar(8) null"));
         assert!(sql.contains(&rows));
-        // A path that has an id keeps it and moves no thread.
         let kept = document_rows_sql(
             &[("M-EXAMPLE-BA".to_string(), "x.3f2a9c1e.md".to_string())],
             &[("t".to_string(), "x.3f2a9c1e.md".to_string())],

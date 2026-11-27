@@ -1,16 +1,10 @@
-//! Harness names: a random word from `words.txt`, one per harness, never used twice in a
-//! clone. A name that a harness once had stays retired after the harness is deleted.
-
 use std::collections::BTreeSet;
 use std::hash::{BuildHasher, Hasher};
 
-/// The text of `words.txt`: one word per line, and lines that start with `#` are comments.
 pub const WORDS_TEXT: &str = include_str!("words.txt");
 
-/// The longest name `--name` accepts.
 pub const NAME_MAX: usize = 32;
 
-/// The words of a word list text, in file order.
 pub fn parse_words(text: &str) -> Vec<&str> {
     text.lines()
         .map(str::trim)
@@ -18,13 +12,10 @@ pub fn parse_words(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The words tsk picks from.
 pub fn words() -> Vec<&'static str> {
     parse_words(WORDS_TEXT)
 }
 
-/// A name a person gives with `--name`: lower case letters, digits and hyphens, starting with
-/// a letter or a digit.
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= NAME_MAX
@@ -34,9 +25,6 @@ pub fn valid_name(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// A random word that is not in `used`. `seed` picks among the candidates. When every word
-/// is used, the lowest number that leaves a word free is appended to a word: `otter2`, and
-/// `otter3` once every word has a 2.
 pub fn pick_name(words: &[&str], used: &BTreeSet<String>, seed: u64) -> String {
     let free: Vec<&str> = words
         .iter()
@@ -60,7 +48,6 @@ pub fn pick_name(words: &[&str], used: &BTreeSet<String>, seed: u64) -> String {
     }
 }
 
-/// A seed from the clock and the process ID.
 pub fn seed() -> u64 {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -72,7 +59,6 @@ pub fn seed() -> u64 {
     hasher.finish()
 }
 
-/// The names in the text of a `harness-names` file.
 pub fn parse_used(text: &str) -> BTreeSet<String> {
     text.lines()
         .map(str::trim)
@@ -81,7 +67,6 @@ pub fn parse_used(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Every name in `names` that begins with `prefix`, or the one that equals it.
 pub fn match_prefix<'a>(names: &'a [String], prefix: &str) -> Vec<&'a String> {
     if let Some(exact) = names.iter().find(|name| name.as_str() == prefix) {
         return vec![exact];

@@ -86,8 +86,6 @@ impl Fixture {
         command.output().expect("failed to run tsk")
     }
 
-    /// `path` plus a directory holding only a link to git, so the lookup of
-    /// `claude` still sees just `path`.
     fn path_with_git(&self, path: &Path) -> std::ffi::OsString {
         let dir = self.root.path().join("gitbin");
         let link = dir.join("git");

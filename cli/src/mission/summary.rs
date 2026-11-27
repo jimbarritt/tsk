@@ -1,16 +1,9 @@
-//! `tsk mission summary`: counts of missions by status, and of the tasks of each mission
-//! by status. Every number is a count of records. A mission counts under its own status
-//! and its tasks under its own, so a parent does not take in the missions or the tasks of
-//! its children.
-
 use serde::Serialize;
 
 use super::model::{Mission, Status};
 
-/// The statuses in the order the summary prints them.
 const STATUSES: [Status; 3] = [Status::Todo, Status::InProgress, Status::Done];
 
-/// A count for each status.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct Counts {
     pub todo: usize,
@@ -39,7 +32,6 @@ impl Counts {
     }
 }
 
-/// The tasks of one mission by status.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MissionTasks {
     pub mission: String,
@@ -54,7 +46,6 @@ pub struct Summary {
     pub by_mission: Vec<MissionTasks>,
 }
 
-/// Count `missions` and their tasks, in the order given.
 pub fn summarize(missions: &[Mission]) -> Summary {
     let mut summary = Summary {
         missions: Counts::default(),
@@ -77,9 +68,6 @@ pub fn summarize(missions: &[Mission]) -> Summary {
     summary
 }
 
-/// The tab-separated lines. With `porcelain`, each line starts with its kind, `missions`
-/// or `tasks`, and there are no headers. Otherwise two blocks with a header each, for
-/// [`super::table::print_lines`] to align.
 pub fn lines(summary: &Summary, porcelain: bool) -> Vec<Vec<String>> {
     let mut by_status: Vec<String> = Vec::new();
     let mut by_task: Vec<String> = Vec::new();

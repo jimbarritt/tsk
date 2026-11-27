@@ -1,9 +1,3 @@
-//! Helpers that the test files share. `tests/main.rs` declares this module, and a file uses it with `use crate::common;`.
-//!
-//! The local Dolt server (ADR 0018) is a process that outlives the `tsk` command that
-//! started it. A fixture that ran commands with the server switch on stops the servers of
-//! its state directory when it is dropped, and before its files are copied.
-
 #![allow(dead_code)]
 
 pub mod legacy;
@@ -14,8 +8,6 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// True when the `dolt` binary is installed. The answer is one `dolt version` launch for
-/// the whole test process.
 pub fn dolt_installed() -> bool {
     static INSTALLED: OnceLock<bool> = OnceLock::new();
     *INSTALLED.get_or_init(|| {
@@ -29,15 +21,10 @@ pub fn dolt_installed() -> bool {
     })
 }
 
-/// Give a home directory the Dolt commit identity that `tsk` would set on its first run,
-/// `tsk <tsk@localhost>`. `tsk` finds it in `.dolt/config_global.json` and starts no
-/// `dolt config` process. A test that checks the identity step uses a home without it.
 pub fn seed_dolt_home(home: &Path) {
     write_dolt_identity(home, "tsk", "tsk@localhost");
 }
 
-/// [`seed_dolt_home`] for another identity. The file is the one `dolt config --global`
-/// writes.
 pub fn write_dolt_identity(home: &Path, name: &str, email: &str) {
     let dir = home.join(".dolt");
     std::fs::create_dir_all(&dir).unwrap();
@@ -51,7 +38,6 @@ pub fn write_dolt_identity(home: &Path, name: &str, email: &str) {
     .unwrap();
 }
 
-/// The processes a `dolt-server.pid` file names: the supervisor, then the server.
 fn pids_of(pid_file: &Path) -> Vec<i32> {
     let text = std::fs::read_to_string(pid_file).unwrap_or_default();
     let mut pids = Vec::new();
@@ -67,9 +53,6 @@ fn pids_of(pid_file: &Path) -> Vec<i32> {
     pids
 }
 
-/// The ledger home of the clone at `work` (ADR 0035): `<state>/tsk/ledgers/<name>`, where the
-/// name is the one `.git/tsk-ledger-home` records, else `_<clone-id>`. `state` is the
-/// directory `XDG_STATE_HOME` names.
 pub fn ledger_home(state: &Path, work: &Path) -> PathBuf {
     let git = work.join(".git");
     let named = std::fs::read_to_string(git.join("tsk-ledger-home"))
@@ -83,15 +66,11 @@ pub fn ledger_home(state: &Path, work: &Path) -> PathBuf {
     state.join("tsk").join("ledgers").join(name)
 }
 
-/// The per-clone state directory, `<state>/tsk/repos/<clone-id>`: harness names, the robot
-/// signing files and the documents hooks stay there.
 pub fn clone_state_dir(state: &Path, work: &Path) -> PathBuf {
     let id = std::fs::read_to_string(work.join(".git").join("tsk-clone-id")).unwrap_or_default();
     state.join("tsk").join("repos").join(id.trim())
 }
 
-/// Every `dolt-server.pid` under `<root>/**/tsk/ledgers/*/`, found by walking the tree
-/// below `root`.
 pub fn pid_files(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut stack = vec![(root.to_path_buf(), 0usize)];
@@ -105,7 +84,6 @@ pub fn pid_files(root: &Path) -> Vec<PathBuf> {
                 found.push(path);
             } else if depth < 6 && entry.file_type().is_ok_and(|t| t.is_dir()) {
                 let name = entry.file_name();
-                // The git directories and the stores hold nothing of interest.
                 if name != ".git"
                     && name != "ledger-db"
                     && name != "ledger-remote"
@@ -125,7 +103,6 @@ fn alive(pid: i32) -> bool {
     if unsafe { libc::kill(pid, 0) } != 0 {
         return false;
     }
-    // A zombie is gone for this purpose.
     match std::fs::read_to_string(format!("/proc/{}/stat", pid)) {
         Ok(stat) => {
             stat.rsplit_once(')')
@@ -136,9 +113,6 @@ fn alive(pid: i32) -> bool {
     }
 }
 
-/// Stop every Dolt server whose state is under `root`. `graceful` sends SIGTERM and waits
-/// for the supervisor to clean up, which a copy of the directory needs. Otherwise the
-/// processes are killed outright, which is enough before a directory is deleted.
 pub fn stop_servers(root: &Path, graceful: bool) {
     for file in pid_files(root) {
         let pids = pids_of(&file);
@@ -163,7 +137,6 @@ pub fn stop_servers(root: &Path, graceful: bool) {
     }
 }
 
-/// The number of `dolt sql-server` processes whose command line holds `needle`.
 pub fn servers_running(needle: &str) -> usize {
     let Ok(listing) = Command::new("ps").args(["-axo", "command="]).output() else {
         return 0;
@@ -174,11 +147,6 @@ pub fn servers_running(needle: &str) -> usize {
         .count()
 }
 
-/// A `git` first on `PATH` that runs `prelude` (shell) before it hands over to the real
-/// `git`, which the prelude finds in `$REAL_GIT`. A test uses it to act as another writer
-/// between the fetch and the push of a command. A git hook of the code repo cannot do
-/// that: `tsk` runs its own git with hooks off. Returns the directory; [`with_git_shim`]
-/// puts it on the `PATH` of a command.
 pub fn install_git_shim(root: &Path, prelude: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let real = String::from_utf8(
@@ -205,7 +173,6 @@ pub fn install_git_shim(root: &Path, prelude: &str) -> PathBuf {
     dir
 }
 
-/// Put the shim of [`install_git_shim`] first on the `PATH` of `command`, when `root` has one.
 pub fn with_git_shim(command: &mut Command, root: &Path) {
     let dir = root.join("git-shim");
     if dir.is_dir() {
@@ -217,9 +184,6 @@ pub fn with_git_shim(command: &mut Command, root: &Path) {
     }
 }
 
-/// A command with the tmux variables removed. A test that runs inside a tmux pane must not
-/// reach that tmux server: tsk renames the session after the test's mission and writes pane
-/// options. A test that wants a tmux sets TSK_TMUX_BIN or TMUX_PANE after this.
 pub fn cmd<S: AsRef<std::ffi::OsStr>>(program: S) -> Command {
     let mut command = Command::new(program);
     command

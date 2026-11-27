@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Polls GitHub's Dependabot, code scanning and secret scanning alert APIs for one
-# repository, and appends each open alert as one event to the external event queue
-# on the ledger, in a single `tsk events append-batch` call covering
-# every alert this run finds.
-#
-# Usage: poll-security-alerts.sh <owner/repo>
-# Reads the token from the GH_PAT environment variable.
 
 if [ "$#" -ne 1 ]; then
   echo "usage: poll-security-alerts.sh <owner/repo>" >&2

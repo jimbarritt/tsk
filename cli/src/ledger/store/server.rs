@@ -1,26 +1,3 @@
-//! A local `dolt sql-server` per ledger store, behind a switch (ADR 0018).
-//!
-//! With the switch on, the SQL of a Dolt ledger store goes to a long-lived server on a
-//! Unix socket in the store directory in place of one `dolt sql` process for each batch.
-//! The server starts at the first command that needs it, stops when nothing has used it
-//! for a while, and is replaced when it is dead or hung. The `dolt` command line works on
-//! the store the whole time: a `dolt` that finds the store held by the server talks to it
-//! through the loopback port that the server records in `.dolt/sql-server.info`, so an
-//! older `tsk` that has no switch reads and writes the same store.
-//!
-//! Three kinds of process take part:
-//!
-//! - the **client**: any `tsk` command. It connects to the socket and runs SQL, and when
-//!   there is no live server it starts one under a file lock.
-//! - the **supervisor**: `tsk ledger server run`, detached with `setsid`. It starts
-//!   `dolt sql-server`, waits until it answers, records it in the pid file, and stops it
-//!   after a period with no use (Dolt has no option for that), or when the store
-//!   directory is gone, or when the server dies.
-//! - the **server**: `dolt sql-server`, a child of the supervisor.
-//!
-//! Every file lives beside the store, in its state directory, except the socket, which is
-//! inside the store directory (or in `/tmp` when that path is too long for a Unix socket).
-
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -36,37 +13,23 @@ use serde_json::Value;
 
 use super::mysql::{Conn, Error as SqlError, ResultSet};
 
-/// `on` or `off`. The environment wins over `[ledger] server` in the user config. With
-/// neither set the server is used (since 0.29.0).
 pub const SWITCH_VAR: &str = "TSK_DOLT_SERVER";
-/// Seconds with no connection after which the server stops. The default is 120.
 pub const IDLE_VAR: &str = "TSK_DOLT_SERVER_IDLE_SECS";
-/// Seconds a liveness check waits for `select 1` before it calls the server hung.
 pub const PROBE_VAR: &str = "TSK_DOLT_SERVER_PROBE_SECS";
-/// Seconds one statement may take before the connection is given up.
 pub const QUERY_VAR: &str = "TSK_DOLT_SERVER_QUERY_SECS";
 
-/// Seconds a fetch or a push through the server may take.
 pub const NETWORK_VAR: &str = "TSK_DOLT_SERVER_NETWORK_SECS";
 
 pub const DEFAULT_IDLE_SECS: u64 = 1800;
 const DEFAULT_NETWORK_SECS: u64 = 600;
 const DEFAULT_PROBE_SECS: u64 = 5;
 const DEFAULT_QUERY_SECS: u64 = 120;
-/// How long a start may take before it is called failed.
 const START_SECS: u64 = 30;
-/// How long a command waits for another command's start or for the lock.
 const LOCK_SECS: u64 = 60;
 
 const SOCKET_NAME: &str = ".tsk-dolt.sock";
-/// A Unix socket path must fit in `sockaddr_un.sun_path` (108 bytes on Linux, 104 on macOS).
 const SOCKET_PATH_MAX: usize = 100;
 
-// ---------------------------------------------------------------------------
-// The switch
-// ---------------------------------------------------------------------------
-
-/// Where the switch was read from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Env,
@@ -92,8 +55,6 @@ fn parse_switch(text: &str) -> Option<bool> {
     }
 }
 
-/// The switch from a value of the environment and a value of the config file. A value that
-/// is neither `on` nor `off` counts as unset.
 pub fn resolve_switch(env: Option<&str>, config: Option<&str>) -> (bool, Source) {
     if let Some(on) = env.and_then(parse_switch) {
         return (on, Source::Env);
@@ -104,8 +65,6 @@ pub fn resolve_switch(env: Option<&str>, config: Option<&str>) -> (bool, Source)
     (true, Source::Default)
 }
 
-/// Whether the SQL of a store goes through a server, and where the answer came from. Read
-/// once per process.
 pub fn switch() -> (bool, Source) {
     static SWITCH: OnceLock<(bool, Source)> = OnceLock::new();
     *SWITCH.get_or_init(|| {
@@ -135,7 +94,6 @@ fn probe_timeout() -> Duration {
     Duration::from_secs(env_secs(PROBE_VAR, DEFAULT_PROBE_SECS).max(1))
 }
 
-/// The time limit of a procedure that crosses the network: `dolt_fetch` and `dolt_push`.
 pub fn network_timeout() -> Duration {
     Duration::from_secs(env_secs(NETWORK_VAR, DEFAULT_NETWORK_SECS).max(1))
 }
@@ -144,11 +102,6 @@ pub fn query_timeout() -> Duration {
     Duration::from_secs(env_secs(QUERY_VAR, DEFAULT_QUERY_SECS).max(1))
 }
 
-// ---------------------------------------------------------------------------
-// Files
-// ---------------------------------------------------------------------------
-
-/// Every path the server of one store uses.
 pub struct Paths {
     pub store: PathBuf,
     pub state: PathBuf,
@@ -178,7 +131,6 @@ impl Paths {
         }
     }
 
-    /// The socket path: in the store directory, or in `/tmp` when that is too long.
     pub fn socket(&self) -> PathBuf {
         let inside = self.store.join(SOCKET_NAME);
         if inside.as_os_str().len() <= SOCKET_PATH_MAX {
@@ -191,7 +143,6 @@ impl Paths {
         PathBuf::from("/tmp").join(format!("tsk-dolt-{}-{:016x}.sock", uid, hasher.finish()))
     }
 
-    /// Dolt's own record of the running server, which its command line reads.
     fn dolt_info(&self) -> PathBuf {
         self.store.join(".dolt").join("sql-server.info")
     }
@@ -203,8 +154,6 @@ impl Paths {
             .unwrap_or_default()
     }
 
-    /// Identifies the store directory by its `.dolt` directory, so a store that was
-    /// deleted and made again at the same path is not taken for the one a server serves.
     fn store_id(&self) -> String {
         std::fs::metadata(self.store.join(".dolt"))
             .map(|m| format!("{}:{}", m.dev(), m.ino()))
@@ -212,7 +161,6 @@ impl Paths {
     }
 }
 
-/// What the pid file records.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Info {
     pub supervisor: u32,
@@ -292,8 +240,6 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// Mark the server as used now. Best effort: a store whose state directory cannot be
-/// written to still works, and its server stops one idle period after the last mark.
 fn touch_seen(paths: &Paths) {
     if let Ok(file) = OpenOptions::new()
         .create(true)
@@ -304,10 +250,6 @@ fn touch_seen(paths: &Paths) {
         let _ = file.set_modified(SystemTime::now());
     }
 }
-
-// ---------------------------------------------------------------------------
-// Processes
-// ---------------------------------------------------------------------------
 
 fn signal(pid: u32, sig: i32) {
     unsafe {
@@ -353,8 +295,6 @@ fn command_line(pid: u32) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// A live process whose command line holds `needle`. A pid file that outlived its server
-/// can name a process that has nothing to do with it; this is the check before a signal.
 fn alive_and_ours(pid: u32, needle: &str) -> bool {
     exists(pid) && command_line(pid).is_some_and(|line| line.contains(needle))
 }
@@ -370,7 +310,6 @@ fn wait_gone(pid: u32, limit: Duration) -> bool {
     !exists(pid)
 }
 
-/// SIGTERM, then SIGKILL when the process outlasts `grace`.
 fn terminate(pid: u32, grace: Duration) {
     signal(pid, libc::SIGTERM);
     if !wait_gone(pid, grace) {
@@ -384,7 +323,6 @@ struct Lock {
 }
 
 impl Lock {
-    /// Take the exclusive lock, waiting up to `wait` (`None`: do not wait).
     fn acquire(paths: &Paths, wait: Option<Duration>) -> Result<Option<Lock>, String> {
         use std::os::unix::io::AsRawFd;
         std::fs::create_dir_all(&paths.state)
@@ -408,10 +346,6 @@ impl Lock {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The client side: find a live server, or start one
-// ---------------------------------------------------------------------------
-
 fn probe(paths: &Paths, info: &Info, timeout: Duration) -> Result<Conn, SqlError> {
     let mut conn = Conn::connect(&info.socket, &paths.database(), Some(timeout))?;
     conn.query("select 1")?;
@@ -419,17 +353,11 @@ fn probe(paths: &Paths, info: &Info, timeout: Duration) -> Result<Conn, SqlError
     Ok(conn)
 }
 
-/// What a start found.
 pub enum Ensured {
-    /// A live server, and a connection to it.
     Ready(Conn),
-    /// A server is starting (or another command holds the lock); nothing was waited for.
     Starting,
 }
 
-/// A connection to the server of `store`, which is started when there is none alive. A
-/// server that is dead, stale or hung is replaced. Fails when no server can be started
-/// (`dolt` is not installed, or something else holds the store).
 pub fn connect(store: &Path) -> Result<Conn, String> {
     match ensure(store, true)? {
         Ensured::Ready(conn) => Ok(conn),
@@ -437,15 +365,12 @@ pub fn connect(store: &Path) -> Result<Conn, String> {
     }
 }
 
-/// Start the server when none is alive, and return without waiting for it. This is the
-/// hook path: a live server costs one connection and one `select 1`.
 pub fn ensure_background(store: &Path) -> Result<(), String> {
     ensure(store, false).map(|_| ())
 }
 
 fn ensure(store: &Path, wait: bool) -> Result<Ensured, String> {
     let paths = Paths::new(store);
-    // The fast path: a live server needs no lock.
     if let Some(info) = read_info(&paths) {
         if info.ready && info.store_id == paths.store_id() {
             if let Ok(conn) = probe(&paths, &info, probe_timeout()) {
@@ -464,7 +389,6 @@ fn ensure(store: &Path, wait: bool) -> Result<Ensured, String> {
         let same_store = info.store_id == paths.store_id();
         if supervised && same_store {
             if info.ready {
-                // Another command may have started it while this one waited for the lock.
                 if let Ok(conn) = probe(&paths, &info, probe_timeout()) {
                     touch_seen(&paths);
                     return Ok(Ensured::Ready(conn));
@@ -478,7 +402,6 @@ fn ensure(store: &Path, wait: bool) -> Result<Ensured, String> {
                 return Ok(Ensured::Starting);
             }
         }
-        // Dead, stale, hung or for another store: take it down and clear its files.
         kill_server(&paths, &info);
     } else {
         clear_files(&paths);
@@ -500,8 +423,6 @@ fn ensure(store: &Path, wait: bool) -> Result<Ensured, String> {
     }
 }
 
-/// Wait until the pid file says ready and the server answers. `None` when the time ran
-/// out. An error when the supervisor died on the way.
 fn wait_ready(paths: &Paths, limit: Duration) -> Result<Option<Conn>, String> {
     let end = Instant::now() + limit;
     loop {
@@ -533,13 +454,10 @@ fn wait_ready(paths: &Paths, limit: Duration) -> Result<Option<Conn>, String> {
     }
 }
 
-/// Stop what the pid file names, as far as it is ours, and remove every file of the server.
 fn kill_server(paths: &Paths, info: &Info) {
     let store = paths.store.to_string_lossy().into_owned();
     let config = paths.config.to_string_lossy().into_owned();
     if alive_and_ours(info.supervisor, &store) {
-        // The supervisor is stopped first, so it does not start anything while the
-        // server goes. A hung server ignores SIGTERM: the grace is short.
         signal(info.supervisor, libc::SIGKILL);
         wait_gone(info.supervisor, Duration::from_secs(5));
     }
@@ -556,8 +474,6 @@ fn clear_files(paths: &Paths) {
     let _ = std::fs::remove_file(&paths.pid);
     let _ = std::fs::remove_file(paths.socket());
     let _ = std::fs::remove_file(paths.store.join(SOCKET_NAME));
-    // A record left by a server that died: the command line would take it for a live one
-    // when its pid is reused.
     let _ = std::fs::remove_file(paths.dolt_info());
 }
 
@@ -573,7 +489,6 @@ fn start_supervisor(paths: &Paths) -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    // Its own session: no signal aimed at the caller's terminal or process group reaches it.
     unsafe {
         command.pre_exec(|| {
             libc::setsid();
@@ -596,7 +511,6 @@ fn start_supervisor(paths: &Paths) -> Result<(), String> {
     write_info(paths, &info)
 }
 
-/// Stop the server of `store`. Returns whether one was running.
 pub fn stop(store: &Path) -> Result<bool, String> {
     let paths = Paths::new(store);
     let _lock = Lock::acquire(&paths, Some(Duration::from_secs(LOCK_SECS)))?;
@@ -609,7 +523,6 @@ pub fn stop(store: &Path) -> Result<bool, String> {
     let was_running = alive_and_ours(info.supervisor, &store_text)
         || info.dolt.is_some_and(|pid| alive_and_ours(pid, &config));
     if alive_and_ours(info.supervisor, &store_text) {
-        // The supervisor stops the server it started, then removes the files.
         terminate(info.supervisor, Duration::from_secs(10));
     }
     if let Some(pid) = info.dolt {
@@ -621,9 +534,6 @@ pub fn stop(store: &Path) -> Result<bool, String> {
     Ok(was_running)
 }
 
-/// Stop the server of `store` when a pid file says one may be running; true when one was.
-/// For a `dolt` write that the server's hold on the store refused. Failures are ignored:
-/// the command then reports its own.
 pub fn stop_if_running(store: &Path) -> bool {
     if Paths::new(store).pid.exists() {
         disconnect(store);
@@ -632,7 +542,6 @@ pub fn stop_if_running(store: &Path) -> bool {
     false
 }
 
-/// What `tsk ledger server status` prints.
 pub struct Status {
     pub state: &'static str,
     pub info: Option<Info>,
@@ -655,10 +564,6 @@ pub fn status(store: &Path) -> Status {
     Status { state, info, paths }
 }
 
-// ---------------------------------------------------------------------------
-// The supervisor
-// ---------------------------------------------------------------------------
-
 static TERMINATE: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn on_signal(_: libc::c_int) {
@@ -679,8 +584,6 @@ fn yaml_string(text: &str) -> String {
 }
 
 fn write_config(paths: &Paths, port: u16, socket: &Path) -> Result<(), String> {
-    // Dolt takes a port from 1024 to 65535 and has no switch for a socket alone. It binds
-    // loopback only, and its command line finds the server through this port.
     let text = format!(
         "log_level: warning\n\
          listener:\n  host: 127.0.0.1\n  port: {}\n  socket: {}\n\
@@ -725,9 +628,6 @@ fn spawn_dolt(paths: &Paths) -> Result<std::process::Child, String> {
     })
 }
 
-/// Run the supervisor for `store`: start `dolt sql-server`, record it, and stop it after
-/// `idle_secs` with no use, when the store directory goes, or when asked to. Does not
-/// return until the server is gone.
 pub fn supervise(store: &Path, idle_secs: u64) -> Result<(), String> {
     unsafe {
         let handler = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
@@ -746,7 +646,6 @@ pub fn supervise(store: &Path, idle_secs: u64) -> Result<(), String> {
     touch_seen(&paths);
 
     let result = run_server(&paths, &socket, me, started, &store_id, idle_secs);
-    // Whatever happened, leave nothing that looks alive.
     if read_info(&paths).is_some_and(|info| info.supervisor == me) {
         let _ = std::fs::remove_file(&paths.pid);
     }
@@ -780,7 +679,6 @@ fn run_server(
             idle: idle_secs,
         };
         write_info(paths, &info)?;
-        // Ready when the socket answers; failed when the process exits first.
         let end = Instant::now() + Duration::from_secs(START_SECS);
         let mut ready = false;
         let mut exited = false;
@@ -806,18 +704,11 @@ fn run_server(
                     ..info
                 },
             )?;
-            // Dolt's record of the server is how its command line finds the server and
-            // talks to it. That answer has every number as a string, which a program that
-            // reads `dolt sql -r json` (an older `tsk`, for one) takes for text, and writes
-            // from it would be wrong. Without the record the command line opens the store
-            // read only: reads give the same typed answers as ever, and a write fails with
-            // "database is read only" in place of going wrong.
             let _ = std::fs::remove_file(paths.dolt_info());
             child = Some(spawned);
             break;
         }
         if exited {
-            // Most likely the port was taken between choosing it and binding it.
             let log = std::fs::read_to_string(&paths.log).unwrap_or_default();
             if log.to_lowercase().contains("already in use") {
                 continue;
@@ -827,7 +718,6 @@ fn run_server(
                 paths.log.display()
             ));
         }
-        // Ran out of time, or asked to stop.
         let _ = spawned.kill();
         let _ = spawned.wait();
         return Err(format!(
@@ -851,13 +741,11 @@ fn run_server(
             break "asked to stop";
         }
         if let Ok(Some(_)) = child.try_wait() {
-            // Died: kill -9, a crash, or someone stopped it.
             return Ok(());
         }
         if !paths.store.join(".dolt").exists() {
             break "the store is gone";
         }
-        // A command marks the server as used when it connects.
         if let Ok(modified) = std::fs::metadata(&paths.seen).and_then(|m| m.modified()) {
             if modified > busy_until {
                 busy_until = modified;
@@ -868,7 +756,6 @@ fn run_server(
             .unwrap_or_default();
         if quiet >= idle && last_check.elapsed() >= Duration::from_millis(500) {
             last_check = Instant::now();
-            // A connection that is still open is use, whoever holds it.
             match others_connected(paths, socket) {
                 Some(0) => break "idle",
                 Some(_) => busy_until = SystemTime::now(),
@@ -893,7 +780,6 @@ fn run_server(
         let _ = child.kill();
         let _ = child.wait();
     }
-    // Dolt removes its own record on a clean stop; this covers the other case.
     if std::fs::read_to_string(paths.dolt_info())
         .ok()
         .and_then(|text| text.split(':').next().map(str::to_string))
@@ -904,7 +790,6 @@ fn run_server(
     Ok(())
 }
 
-/// The number of connections besides the one that asks, or `None` when it cannot be asked.
 fn others_connected(paths: &Paths, socket: &Path) -> Option<i64> {
     let mut conn = Conn::connect(socket, &paths.database(), Some(Duration::from_secs(3))).ok()?;
     let sets = conn
@@ -914,16 +799,11 @@ fn others_connected(paths: &Paths, socket: &Path) -> Option<i64> {
     Some(count - 1)
 }
 
-// ---------------------------------------------------------------------------
-// Running SQL through the server
-// ---------------------------------------------------------------------------
-
 thread_local! {
     static CONNECTIONS: std::cell::RefCell<HashMap<PathBuf, Conn>> =
         std::cell::RefCell::new(HashMap::new());
 }
 
-/// The commit identity of the session, as `dolt sql` takes it from its configuration.
 fn identity_statement() -> Option<String> {
     let root = ["DOLT_ROOT_PATH", "HOME"]
         .iter()
@@ -995,11 +875,8 @@ fn open(store: &Path) -> Result<Conn, String> {
     Ok(conn)
 }
 
-/// Set when a server could not be reached or started: the rest of the process uses the
-/// `dolt` command line, and does not try again.
 static UNAVAILABLE: AtomicBool = AtomicBool::new(false);
 
-/// The one line a process prints on stderr when it gives up on the server.
 fn fallback_note(reason: &str) -> String {
     let reason = reason.trim().trim_start_matches("error: ");
     let reason = reason.lines().next().unwrap_or("").trim();
@@ -1009,17 +886,11 @@ fn fallback_note(reason: &str) -> String {
     )
 }
 
-/// Why the server could not be used.
 pub enum Failure {
-    /// No server could be reached or started. The caller falls back to the `dolt` command.
     Unavailable,
-    /// The server ran the statements and one failed, or the connection broke mid-way.
     Failed(SqlError),
 }
 
-/// Run `f` on a connection to the server of `store`. A connection that broke before `f`
-/// could have changed anything is replaced once: a read-only `f` is run again, and so is
-/// one whose first statement never left. `read_only` says that running `f` twice is safe.
 pub fn with_connection<T>(
     store: &Path,
     read_only: bool,
@@ -1055,8 +926,6 @@ pub fn with_connection<T>(
             }
             Err(e) => {
                 if !e.is_connection() {
-                    // A statement failed. The connection is fine unless a transaction is
-                    // open; roll it back before the connection is reused.
                     let _ = conn.query("rollback");
                     CONNECTIONS.with(|map| map.borrow_mut().insert(store.to_path_buf(), conn));
                 }
@@ -1066,13 +935,11 @@ pub fn with_connection<T>(
     }
 }
 
-/// Close this process's connection to the server of `store`, when it holds one.
 #[allow(dead_code)]
 pub fn disconnect(store: &Path) {
     CONNECTIONS.with(|map| map.borrow_mut().remove(store));
 }
 
-/// The text of a failure, in the form the `dolt sql` path gives.
 pub fn failure_text(failure: &SqlError) -> String {
     match failure {
         SqlError::Server { message, .. } => {
@@ -1082,7 +949,6 @@ pub fn failure_text(failure: &SqlError) -> String {
     }
 }
 
-/// True for SQL that only reads.
 pub fn is_read_only(sql: &str) -> bool {
     let word: String = sql
         .trim_start()
@@ -1096,14 +962,9 @@ pub fn is_read_only(sql: &str) -> bool {
     )
 }
 
-/// The rows of every result set, concatenated: the form of `Dolt::rows`.
 pub fn flatten(sets: Vec<ResultSet>) -> Vec<Value> {
     sets.into_iter().flat_map(|set| set.rows).collect()
 }
-
-// ---------------------------------------------------------------------------
-// `tsk ledger server`
-// ---------------------------------------------------------------------------
 
 #[derive(clap::Subcommand)]
 pub enum ServerCommands {
@@ -1131,7 +992,6 @@ pub enum ServerCommands {
     },
 }
 
-/// The ledger store of the clone that holds `cwd`.
 pub fn store_of(cwd: &Path) -> Result<PathBuf, String> {
     let repo = crate::ledger::location::Repo::discover(cwd)?;
     let root = crate::ledger::location::state_root_from_env()?;
@@ -1161,8 +1021,6 @@ pub fn run_command(action: ServerCommands, cwd: &Path) -> Result<(), String> {
         }
         ServerCommands::Start => {
             let store = store_of(cwd)?;
-            // Hold the connection until the status has been read: a short idle period
-            // must not stop the server between the start and the report.
             let _conn = connect(&store)?;
             print_status(&store);
             Ok(())

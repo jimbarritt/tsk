@@ -342,10 +342,8 @@ fn move_ledger(
         ));
     }
 
-    // The ledger of this clone, in its home. The home of the repo in the nexus is the next one.
     let source_home = crate::ledger::home::for_location(&repo, &state_root, &source)?;
 
-    // Nothing that is only on this machine may be left behind.
     let store = crate::ledger::store::open(&cwd)?;
     let status = store.status()?;
     if let Some(note) = &status.fetch_note {
@@ -409,7 +407,6 @@ fn move_ledger(
         (source.clone(), target.clone()),
         (source.docs(), target.docs()),
     ];
-    // The copy goes through the bare clone of this clone's ledger home, never the code repo.
     let git = &source_home.git();
     let mut moved = Vec::new();
     let mut to_copy: Vec<(
@@ -596,9 +593,6 @@ fn undo_copy(
     }
 }
 
-/// The home of the repo's ledger in its repo becomes the home of the ledger in the nexus: the
-/// directory moves, the store points at the new `ledger` directory and ref, and the code repo
-/// names the new home (ADR 0035).
 fn adopt_home(
     repo: &Repo,
     state_root: &Path,
@@ -636,7 +630,6 @@ fn adopt_home(
     crate::ledger::migrate_home::rewrite_store_url(to)?;
     crate::ledger::transport::write_ref_file(to.root(), target.ref_name())?;
     crate::ledger::refs::memo_forget();
-    // A store on a git remote names the ref and the nexus URL in Dolt's own state.
     crate::ledger::refs::repoint_store(repo, state_root, target)?;
     Ok(())
 }
@@ -671,8 +664,6 @@ fn register_repo(
     Ok(())
 }
 
-/// Register this repo in the attached nexus for `tsk ledger init`, before its ledger
-/// exists, with the mission prefix the new ledger takes. The outcome goes to stderr.
 pub fn register_for_init(
     config_file: &Path,
     id: Option<String>,
@@ -701,8 +692,6 @@ pub fn register_for_init(
     Ok(())
 }
 
-/// The mission prefix of this repo's ledger. A repo cannot register without one: the prefix
-/// keeps mission IDs apart between the repos of a nexus.
 fn ledger_prefix(cwd: &Path) -> Result<String, String> {
     let none = "run tsk mission prefix <PREFIX> first: it chooses 3 or 4 capital letters and checks that no other repo in the nexus uses them";
     match crate::ledger::store::open(cwd).and_then(|store| store.mission_prefix()) {
@@ -728,14 +717,10 @@ fn new_entry(
     prefix: String,
 ) -> Result<NewEntry, String> {
     let ledger_refs = match (&ledger, ledger_refs) {
-        // A ledger in the nexus is written at the new ref layout, with the marker that makes
-        // an older tsk stop and update itself (ADR 0035).
         (LedgerChoice::Nexus, given) => {
             let mode = match given.as_deref() {
                 Some(text) => LedgerRefs::parse(text)
                     .ok_or_else(|| format!("error: \"{}\" is not branches or custom", text))?,
-                // The mode in force (the environment, then the repo config), else the default
-                // for a new ledger.
                 None => crate::ledger::refs::configured(repo, None)?
                     .map(|choice| choice.refs)
                     .unwrap_or_else(crate::ledger::refs::default_mode),

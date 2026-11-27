@@ -1,10 +1,3 @@
-//! The background publish (ADR 0020): `tsk ledger push --background`, the failure warning,
-//! the lock, and the Stop hook (`tsk thread guard`) that starts it.
-//!
-//! A fixture that started a background child waits for it, or kills it, when it is dropped,
-//! so no process outlives a test. `TSK_DOLT_SERVER` is passed through from the
-//! environment, so the suite runs with the server on and off.
-
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -21,8 +14,6 @@ mod doc_hook;
 
 const BRIEFING: &str = "missions/operational/M-EXAMPLE-FA-01-example.1c0de060.md";
 
-/// A ledger with the briefing, published from the only clone. The build runs once per test
-/// process (see `common::templates`), and each test gets a copy.
 const SEEDED: Seed = Seed {
     branch: "main",
     clones: &["work"],
@@ -47,7 +38,6 @@ struct Fixture {
 
 impl Drop for Fixture {
     fn drop(&mut self) {
-        // Wait for a child that still runs, kill it after 20 s, then stop the servers.
         for lock in self.locks() {
             let end = Instant::now() + Duration::from_secs(20);
             while lock_is_held(&lock) && Instant::now() < end {
@@ -79,7 +69,6 @@ impl Fixture {
         Fixture::build(None)
     }
 
-    /// A fixture whose commands run with `TSK_DOLT_SERVER` set to `server`.
     fn with_server(server: &'static str) -> Fixture {
         Fixture::build(Some(server))
     }
@@ -111,7 +100,6 @@ impl Fixture {
         self.root.path().join("bin")
     }
 
-    /// The ledger homes: `<state>/tsk/ledgers/<key>`.
     fn state_dirs(&self) -> Vec<PathBuf> {
         let repos = self.state().join("tsk").join("ledgers");
         std::fs::read_dir(repos)
@@ -144,7 +132,6 @@ impl Fixture {
         std::fs::write(self.result_file(), value.to_string()).unwrap();
     }
 
-    /// Wait until no push holds the lock and the result is not `running`.
     fn wait_idle(&self) {
         let lock = self.state_dir().join("push.lock");
         let end = Instant::now() + Duration::from_secs(90);
@@ -160,7 +147,6 @@ impl Fixture {
         }
     }
 
-    /// Processes of `background-push-run` for the message `message`.
     fn children(&self, message: &str) -> Vec<i32> {
         let listing = Command::new("ps")
             .args(["-axo", "pid=,command="])
@@ -187,7 +173,6 @@ impl Fixture {
         assert_success(&self.tsk_stdin(&["ledger", "doc", "put", name], "# note\n"));
     }
 
-    /// A `git` that sleeps `seconds` before a push, first on PATH for `command`.
     fn slow_git(&self, command: &mut Command, seconds: u32) {
         std::fs::create_dir_all(self.bin()).unwrap();
         let real = String::from_utf8(
@@ -414,7 +399,6 @@ fn a_push_in_progress_makes_a_background_push_skip() {
     assert!(fx.result().is_none());
     assert!(fx.unpushed());
 
-    // A foreground push waits for the lock, then gives up with a named error.
     let blocked = fx
         .command(&["ledger", "push", "Wait"])
         .env("TSK_PUSH_LOCK_SECS", "1")
@@ -447,17 +431,14 @@ fn a_failure_writes_the_result_and_warns_once_on_the_next_command() {
     let first = fx.tsk(&["ledger", "status", "--local"]);
     assert_success(&first);
     assert!(stderr(&first).starts_with(WARNING), "{}", stderr(&first));
-    // The warning shows the stderr of the failing git command, then the next step.
     assert!(stderr(&first).contains("nonexistent"), "{}", stderr(&first));
     assert!(stderr(&first).trim_end().ends_with("Run tsk ledger push"));
     assert!(stdout(&first).contains("Background publish: failed at "));
 
     let second = fx.tsk(&["ledger", "status", "--local"]);
     assert!(!stderr(&second).contains(WARNING), "{}", stderr(&second));
-    // The stdout of the two runs is the same.
     assert_eq!(stdout(&first), stdout(&second));
 
-    // A later push that succeeds clears the failure.
     git(
         &fx.work(),
         &["remote", "set-url", "origin", fx.origin().to_str().unwrap()],
@@ -504,7 +485,6 @@ fn killing_the_child_frees_the_lock_and_reads_as_interrupted() {
         assert!(Instant::now() < end, "the child did not start");
         std::thread::sleep(Duration::from_millis(20));
     }
-    // Wait until the child is in its push, so the kill lands mid-run.
     while fx.result().is_none_or(|r| r["pid"] == 0) {
         assert!(Instant::now() < end, "the child did not record itself");
         std::thread::sleep(Duration::from_millis(20));
@@ -526,7 +506,6 @@ fn killing_the_child_frees_the_lock_and_reads_as_interrupted() {
     assert!(stderr(&out).starts_with(WARNING), "{}", stderr(&out));
     assert!(stderr(&out).contains("interrupted"), "{}", stderr(&out));
     assert_eq!(fx.result().unwrap()["state"], "failed");
-    // The work is still unpushed, and a new background push can start.
     assert!(fx.unpushed());
     assert_success(&fx.tsk(&["ledger", "push", "--background", "bgmsg-kill2"]));
     fx.wait_idle();
@@ -646,7 +625,6 @@ fn the_guard_and_the_session_start_print_the_warning_once() {
     assert_success(&start);
     assert!(stderr(&start).contains(WARNING), "{}", stderr(&start));
     assert_eq!(stderr(&start).matches(WARNING).count(), 1);
-    // Standard output holds the hook JSON and nothing of the warning.
     assert!(!stdout(&start).contains("warning:"));
 }
 

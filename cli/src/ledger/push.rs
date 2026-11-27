@@ -6,7 +6,6 @@ use super::home::Home;
 use super::location::LedgerLocation;
 use super::refs::{is_server_refusal, refused_push, LedgerRefs};
 
-/// How often a push tries again after origin moved between its fetch and its push.
 pub const MAX_ATTEMPTS: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,15 +34,6 @@ impl PushStatus {
     }
 }
 
-/// Commit every change in the worktree at `path` and push `HEAD` to `location`'s ref
-/// with a compare and swap, rebasing onto a newer remote tip. The documents branch of a
-/// ledger uses it; there is no manifest on that branch.
-///
-/// `known_tip` is the tip the caller fetched or checked earlier in this process:
-/// `Some(Some(commit))` for a branch at that commit, `Some(None)` for a branch origin does
-/// not hold, and `None` when the caller has no tip, which fetches one first. A known tip
-/// saves the fetch before the first push. The push carries the tip as its lease, so a
-/// branch that has moved since rejects the push, and the retry fetches.
 pub fn push_worktree(
     home: &Home,
     location: &LedgerLocation,
@@ -82,8 +72,6 @@ pub fn push_worktree(
             }
 
             if !is_ancestor(&wt, remote_tip, "HEAD")? {
-                // A rebase onto a history rewritten by tsk ledger erase would replay the
-                // erased commit, so a clone that still holds it never rebases.
                 match super::erase::stale(&wt, remote_tip)? {
                     super::erase::Stale::No => {}
                     super::erase::Stale::ResetSafe { erased, command } => {

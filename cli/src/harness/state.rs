@@ -1,12 +1,8 @@
-//! The state of the harnesses of a clone. One JSON file per harness, and one file of the
-//! names ever used (ADR 0032 keeps the thread, the harness keeps the worktree).
-
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// What tsk keeps of one harness: a code worktree, a tmux session and a `claude` process.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HarnessState {
     pub name: String,
@@ -25,12 +21,10 @@ pub struct HarnessState {
     pub created_at: String,
 }
 
-/// The directory of the state files of a clone: `<state root>/harnesses/<clone-id>`.
 pub fn harness_dir(state_root: &Path, clone_id: &str) -> PathBuf {
     state_root.join("harnesses").join(clone_id)
 }
 
-/// The file of the names a clone has used: `<state root>/repos/<clone-id>/harness-names`.
 pub fn names_file(state_root: &Path, clone_id: &str) -> PathBuf {
     state_root
         .join("repos")
@@ -73,7 +67,6 @@ pub fn state_file(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{}.json", name))
 }
 
-/// Every harness of the directory, by name. A missing directory holds none.
 pub fn load_all(dir: &Path) -> Result<Vec<HarnessState>, String> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -120,7 +113,6 @@ pub fn remove(dir: &Path, name: &str) -> Result<(), String> {
     }
 }
 
-/// The names the clone has used, live and deleted.
 pub fn used_names(file: &Path) -> Result<BTreeSet<String>, String> {
     match std::fs::read_to_string(file) {
         Ok(text) => Ok(super::names::parse_used(&text)),
@@ -129,7 +121,6 @@ pub fn used_names(file: &Path) -> Result<BTreeSet<String>, String> {
     }
 }
 
-/// Record a name as used. A name stays recorded after its harness is deleted.
 pub fn record_name(file: &Path, name: &str) -> Result<(), String> {
     use std::io::Write;
     if used_names(file)?.contains(name) {

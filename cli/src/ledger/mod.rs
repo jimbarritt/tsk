@@ -360,9 +360,7 @@ pub fn run(action: LedgerCommands) -> Result<(), String> {
         return background::run_child(&cwd, lock_fd, &message);
     }
     if matches!(action, LedgerCommands::Push { .. }) {
-        // A push reports its own outcome; an earlier failure is not news to it.
         background::be_quiet();
-        // A move to the new ref names that failed is tried again at a push.
         remote_move::request_retry();
     }
     if matches!(action, LedgerCommands::Fetch) {
@@ -458,9 +456,6 @@ pub fn run(action: LedgerCommands) -> Result<(), String> {
             background: false,
         } => {
             let message = message.unwrap_or_default();
-            // A push does not ask origin first. The record of the last fetch stands in for
-            // what origin holds, and a push that finds origin moved is rejected and
-            // retried after a fetch.
             store.trust_last_fetch();
             let report = push_reporting(store.as_ref(), &message)?;
             println!("{}", report.head);
@@ -571,8 +566,6 @@ pub fn run(action: LedgerCommands) -> Result<(), String> {
     }
 }
 
-/// The `Ledger` block of `tsk ledger status`: the ledger store path, the refs in use and
-/// what the store holds. A part that cannot be read is left out.
 fn ledger_block(store: &dyn LedgerStore) -> Vec<String> {
     let mut lines = Vec::new();
     let label = |text: String| format!("{:<8}{}", "Ledger", text);
@@ -590,7 +583,6 @@ fn ledger_block(store: &dyn LedgerStore) -> Vec<String> {
     if let Some(text) = workflow_line() {
         lines.push(pad(text));
     }
-    // A move of the nexus refs to the new names that did not finish (ADR 0035).
     if let Some(root) = path_of_home(store) {
         if let Ok(text) = std::fs::read_to_string(root.join(remote_move::LAST_FILE)) {
             let why = text
@@ -620,14 +612,10 @@ fn ledger_block(store: &dyn LedgerStore) -> Vec<String> {
     lines
 }
 
-/// The ledger home that holds the store, from the path of the store.
 fn path_of_home(store: &dyn LedgerStore) -> Option<PathBuf> {
     store.path().ok()?.parent().map(PathBuf::from)
 }
 
-/// The `Server` line of `tsk ledger status`: whether the local Dolt server runs, and the
-/// switch. Asks origin nothing.
-/// Create the scratch directory beside the ledger store, if it is absent, and return it.
 fn ensure_scratch(db_path: &std::path::Path) -> Result<PathBuf, String> {
     let scratch = location::scratch_path(db_path);
     std::fs::create_dir_all(&scratch)
@@ -651,7 +639,6 @@ fn server_line(db: &std::path::Path) -> String {
     format!("{:<8}{}", "Server", text)
 }
 
-/// `tsk ledger discard`. Without `yes` it prints the local changes and refuses.
 fn run_discard(store: &dyn LedgerStore, yes: bool, porcelain: bool) -> Result<(), String> {
     if !yes {
         let status = store.status()?;
@@ -755,12 +742,10 @@ pub fn fetch_reporting(store: &dyn LedgerStore) -> Result<RefreshOutcome, String
     Ok(report_refresh(store.refresh()?))
 }
 
-/// [`fetch_reporting`] for the thread commands: local changes are kept, not refused.
 pub fn fetch_keeping_local_reporting(store: &dyn LedgerStore) -> Result<RefreshOutcome, String> {
     Ok(report_refresh(store.refresh_keeping_local()?))
 }
 
-/// Print the notes of a refresh to stderr and hand the outcome back.
 pub(crate) fn report_refresh(outcome: RefreshOutcome) -> RefreshOutcome {
     if let Some(note) = &outcome.replaced_note {
         eprintln!("{}", note);
@@ -873,8 +858,6 @@ struct InitArgs {
     workflow: Option<crate::harness::push::PushWorkflow>,
 }
 
-/// `tsk ledger init`: create the ledger where the person chose, after the checks that
-/// `tsk ledger status` reports, and push it.
 fn run_init(cwd: &std::path::Path, want_nexus: bool, args: InitArgs) -> Result<(), String> {
     use crate::harness::push::{self, InitWorkflow};
     use absent::{Next, NexusState};

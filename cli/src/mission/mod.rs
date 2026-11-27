@@ -1,7 +1,3 @@
-//! `tsk mission`: mission records in the ledger. Every write changes the local store only;
-//! `tsk ledger push` publishes. The rules live in [`model`] and work on plain values, so
-//! the file and Dolt backends share them. A backend only loads and saves missions.
-
 pub mod model;
 pub mod mv;
 pub mod prefix;
@@ -222,7 +218,6 @@ fn read_stdin() -> Result<String, String> {
     Ok(text)
 }
 
-/// Load, change one mission by the shared rules and save it. Nothing is saved on an error.
 pub(super) fn change(
     store: &dyn LedgerStore,
     apply: impl FnOnce(&[Mission]) -> Result<Mission, String>,
@@ -247,7 +242,6 @@ pub fn run_with(store: &dyn LedgerStore, action: MissionCommands) -> Result<(), 
             };
             let prefix = store.mission_prefix()?;
             let missions = store.missions_load()?;
-            // The prefix is added when it is missing, and the form is checked after.
             let placed = prefix::place(&missions, prefix.as_deref(), &id, parent.as_deref(), None)?;
             let created = model::create(
                 &missions,
@@ -267,7 +261,6 @@ pub fn run_with(store: &dyn LedgerStore, action: MissionCommands) -> Result<(), 
         MissionCommands::Set { id, field, value } => {
             let value = if value == "-" {
                 let text = read_stdin()?;
-                // A name or a status is one token: drop the line break stdin ends with.
                 if field == "name" || field == "status" {
                     model::strip_line_break(&text).to_string()
                 } else {
@@ -288,8 +281,6 @@ pub fn run_with(store: &dyn LedgerStore, action: MissionCommands) -> Result<(), 
         MissionCommands::Constraint { action } => items(store, ListKind::Constraint, action)?,
         MissionCommands::OutOfScope { action } => items(store, ListKind::OutOfScope, action)?,
         MissionCommands::Link { id, path, role } => {
-            // The link names the document by its id; the stored path is the one the file
-            // has now. A path that cannot be a document on the branch does not exist.
             let found = store.doc_resolve(&path)?;
             let exists = found.is_some();
             let path = found.unwrap_or(path);

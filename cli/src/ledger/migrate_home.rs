@@ -1,23 +1,3 @@
-//! The local move of the ledger state of tsk 0.69.0 and earlier to a ledger home (ADR 0035).
-//!
-//! Before, a clone kept `<state>/repos/<clone-id>/` with `ledger-db`, `docs` and
-//! `ledger-remote`, the last two as linked worktrees of the code repo, and the code repo held
-//! the ledger objects under `refs/tsk-fetch/*`. The move takes the store and the worktrees to
-//! `<state>/ledgers/<key>/`, whose worktrees belong to a bare clone that tsk owns. It runs at
-//! the first ledger command of the new tsk, with no network, and no step by hand.
-//!
-//! Rules of the move:
-//!
-//! - Nothing is deleted before its copy is verified. A legacy directory is renamed into
-//!   `repos/<clone-id>/legacy-leftovers/`, never removed. A second copy of one repo's ledger
-//!   (two clones on one machine) is merged in and kept under `<home>/preserved/<clone-id>/`.
-//! - Every step probes its own state, so a run that stopped halfway is finished by the next
-//!   one. A journal under `<home>/.migrating/<clone-id>/` marks the steps that copy into a
-//!   directory a re-run would otherwise take for a second copy.
-//! - Three locks, always in this order: `<state>/migrate.lock`, the push lock of the old store,
-//!   the push lock of the home. A second process waits at the first and then finds nothing to
-//!   move.
-
 use std::path::{Path, PathBuf};
 
 use super::clone_lock;
@@ -29,18 +9,13 @@ use super::refs::LedgerRefs;
 use super::store::server;
 use super::transport;
 
-/// The state-wide lock of the move.
 pub const MIGRATE_LOCK: &str = "migrate.lock";
-/// Where the directories of the old layout go, in the clone state directory.
 pub const LEFTOVERS_DIR: &str = "legacy-leftovers";
 const JOURNAL_DIR: &str = ".migrating";
 const PRESERVED_DIR: &str = "preserved";
-/// Test seam: the process exits after the named step.
 pub const STOP_AFTER_VAR: &str = "TSK_TEST_MIGRATE_STOP_AFTER";
-/// Test seam: one copied file is cut short, to prove the verify gate.
 pub const CORRUPT_VAR: &str = "TSK_TEST_MIGRATE_CORRUPT_COPY";
 
-/// The steps of the move, in order.
 pub const STEPS: [&str; 10] = [
     "servers",
     "git",
@@ -58,24 +33,15 @@ const FETCHED_REFS: [&str; 2] = ["refs/tsk-fetch/ledger", "refs/tsk-fetch/docs"]
 const MIGRATE_PIN_PREFIX: &str = "refs/tsk/migrate/";
 const PRESERVED_PIN_PREFIX: &str = "refs/tsk/preserved/";
 
-/// True when `clone_dir` (`<state>/repos/<clone-id>`) holds the ledger state of 0.69.0 or
-/// earlier.
 pub fn has_legacy_state(clone_dir: &Path) -> bool {
     ["ledger-db", "docs", "ledger-remote"]
         .iter()
         .any(|name| clone_dir.join(name).is_dir())
-        // A move that stopped after its directories were taken away still has to finish.
         || clone_dir.join(KEY_FILE).is_file()
 }
 
-/// The file in the clone state directory that names the home a move is going to. It is written
-/// before the first step, so a run that stopped halfway finds its way back, and removed by the
-/// last step.
 const KEY_FILE: &str = ".legacy-key";
 
-/// The key of the home the legacy store belongs to, from the ref it was made for: a nexus
-/// ledger ref names the entry id, `tsk/ledger` names the clone. `None` when the ref cannot be
-/// read.
 pub fn legacy_key(clone_dir: &Path, clone_id: &str) -> Option<HomeKey> {
     if let Ok(text) = std::fs::read_to_string(clone_dir.join(KEY_FILE)) {
         if let Some(key) = HomeKey::from_dir_name(text.trim()) {
@@ -102,8 +68,6 @@ fn key_of_ref(name: &str, clone_id: &str) -> Option<HomeKey> {
     None
 }
 
-/// The ledger ref of the legacy store: the file beside the database, else the `git_ref` of
-/// the remote in Dolt's own state.
 fn recorded_ref(clone_dir: &Path) -> Option<String> {
     if let Some(name) = transport::read_ref_file(clone_dir) {
         return Some(name);
@@ -141,7 +105,6 @@ fn stop_here(step: &str) {
     }
 }
 
-/// Move the legacy state of clone `clone_id` into `home`, or finish a move that stopped.
 pub fn run(repo: &Repo, state_root: &Path, home: &Home, clone_id: &str) -> Result<(), String> {
     let legacy = home::clone_state_dir(state_root, clone_id);
     if !has_legacy_state(&legacy) {
@@ -150,7 +113,6 @@ pub fn run(repo: &Repo, state_root: &Path, home: &Home, clone_id: &str) -> Resul
     std::fs::create_dir_all(home.root())
         .map_err(|e| format!("error: could not create {}: {}", home.root().display(), e))?;
     let _migrate = clone_lock::take_file(&state_root.join(MIGRATE_LOCK))?;
-    // Another process finished the move while this one waited.
     if !has_legacy_state(&legacy) {
         return Ok(());
     }
@@ -190,7 +152,6 @@ struct Mover<'a> {
     clone_id: &'a str,
     legacy: &'a Path,
     journal: PathBuf,
-    /// The worktrees copied whole, as (step, legacy, new): the verify step compares them.
     copied: std::cell::RefCell<Vec<(String, PathBuf, PathBuf)>>,
     notes: std::cell::RefCell<Vec<String>>,
 }
@@ -237,8 +198,6 @@ impl Mover<'_> {
         self.home.git()
     }
 
-    // --- Steps ---
-
     fn stop_servers(&self) -> Result<(), String> {
         for db in [self.legacy.join("ledger-db"), self.home.db()] {
             if db.join(".dolt").is_dir() {
@@ -271,13 +230,10 @@ impl Mover<'_> {
         self.fold_dolt(&legacy_db)
     }
 
-    /// A second copy of the ledger of one repo, from another clone on this machine: its
-    /// commits and its working set are merged into the home's store, and the copy is kept.
     fn fold_dolt(&self, legacy_db: &Path) -> Result<(), String> {
         let db = Dolt::new(self.home.db());
         let old = Dolt::new(legacy_db);
         let xfer = self.journal.join("xfer");
-        // Re-entrant: clear what an earlier, interrupted attempt left.
         let _ = db.output(["remote", "remove", "legacy"]);
         let _ = db.output(["merge", "--abort"]);
         let _ = std::fs::remove_dir_all(&xfer);
@@ -289,8 +245,6 @@ impl Mover<'_> {
                 "it holds a different ledger than the shared store",
             );
         }
-        // Dolt refuses to merge into a dirty working set, and the commit lets a failed merge
-        // abort without losing anything.
         commit_working_set(
             &old,
             &format!(
@@ -356,7 +310,6 @@ impl Mover<'_> {
         Ok(())
     }
 
-    /// Rename a legacy store into `<home>/preserved/<clone-id>/`.
     fn keep_copy(&self, legacy_db: &Path) -> Result<(), String> {
         let target = self.home.root().join(PRESERVED_DIR).join(self.clone_id);
         std::fs::create_dir_all(&target)
@@ -375,8 +328,6 @@ impl Mover<'_> {
             .map_err(|e| format!("could not rename {}: {}", legacy_db.display(), e))
     }
 
-    /// The documents worktree and the file remote worktree: first copy, second copy, or a
-    /// worktree git cannot read.
     fn move_worktree(&self, step: &str, legacy_wt: &Path, new: &Path) -> Result<(), String> {
         if !legacy_wt.exists() {
             return Ok(());
@@ -390,9 +341,6 @@ impl Mover<'_> {
         let folded = format!("{}.folded", step);
         let verified = format!("{}.verified", step);
         if self.marker(&done).exists() {
-            // Copied by an earlier run that stopped before the gate: the gate still runs. A
-            // copy the gate passed is not compared again: another clone may have folded its
-            // documents into it since.
             if !self.marker(&verified).exists() {
                 self.copied.borrow_mut().push((
                     step.to_string(),
@@ -410,7 +358,6 @@ impl Mover<'_> {
             self.require_first_copy_finished()?;
         }
         let Some(sha) = self.head_of(legacy_wt) else {
-            // Nothing in it can be read by git: keep the directory untouched.
             self.note(format!(
                 "note: {} is not a readable git worktree; it is kept in {} and the ledger is fetched afresh",
                 legacy_wt.display(),
@@ -426,12 +373,10 @@ impl Mover<'_> {
             if step == "docs" {
                 self.fold_docs(&bare, legacy_wt, new, &sha)?;
             }
-            // The file remote worktree of a second copy is a cache of the same remote.
             return self.mark(&folded);
         }
         self.mark(&started)?;
         if new.exists() {
-            // A copy that an earlier run did not finish.
             let _ = bare.output(["worktree", "remove", "--force", &new.to_string_lossy()]);
             let _ = std::fs::remove_dir_all(new);
         }
@@ -457,10 +402,6 @@ impl Mover<'_> {
         self.mark(&done)
     }
 
-    /// A second copy is folded into a shared documents worktree only once the first copy there
-    /// is complete and has passed the gate. A clone whose move stopped earlier has a journal
-    /// with `docs.started` and no `docs.verified`: its resume would rebuild the worktree from
-    /// its own copy and drop what was folded in.
     fn require_first_copy_finished(&self) -> Result<(), String> {
         let Some(parent) = self.journal.parent() else {
             return Ok(());
@@ -490,8 +431,6 @@ impl Mover<'_> {
         Ok(())
     }
 
-    /// The commit a legacy worktree is at: from git, else from the administrative directory the
-    /// code repo keeps for it.
     fn head_of(&self, wt: &Path) -> Option<String> {
         let spec = "HEAD^{commit}";
         if let Ok(sha) = Git::new(wt).run_line(["rev-parse", "--verify", spec]) {
@@ -517,9 +456,6 @@ impl Mover<'_> {
             .is_ok_and(|(_, out)| out.status.success())
     }
 
-    /// Bring the objects of `sha` from the code repo into the bare clone with no network:
-    /// the code repo's object directory is an alternate for one `repack`, which copies only
-    /// the objects reachable from the bare clone's refs. The pin ref keeps them reachable.
     fn import_objects(&self, bare: &Git, pin: &str, sha: &str) -> Result<(), String> {
         let info = self.home.git_dir().join("objects").join("info");
         std::fs::create_dir_all(&info)
@@ -538,8 +474,6 @@ impl Mover<'_> {
         Ok(())
     }
 
-    /// A second copy of the documents: its uncommitted files become a commit, which is merged
-    /// into the shared worktree. A conflict leaves the commit under a ref.
     fn fold_docs(
         &self,
         bare: &Git,
@@ -635,8 +569,6 @@ impl Mover<'_> {
         std::fs::rename(wt, &to).map_err(|e| format!("could not rename {}: {}", wt.display(), e))
     }
 
-    /// Point the store's `origin` at the directory in the home. After the worktree step, so a
-    /// directory that exists is canonical on both sides.
     fn rewrite_url(&self) -> Result<(), String> {
         rewrite_store_url(self.home)
     }
@@ -672,7 +604,6 @@ impl Mover<'_> {
                 let _ = std::fs::remove_file(&ref_file);
             }
         }
-        // Caches that the new binary rebuilds.
         for derived in [
             "remote-tips",
             "ledger-refs",
@@ -688,13 +619,9 @@ impl Mover<'_> {
         Ok(())
     }
 
-    /// The gate: every file of a worktree that was copied matches its source, byte for byte,
-    /// before anything is unregistered.
     fn verify(&self) -> Result<(), String> {
         for (_, from, to) in self.copied.borrow().iter() {
             if let Some(difference) = tree_difference(from, to)? {
-                // The copy is not to be trusted: the next run makes it again from the source,
-                // which this step has not touched.
                 for name in ["docs.done", "ledger.done"] {
                     let _ = std::fs::remove_file(self.marker(name));
                 }
@@ -718,14 +645,7 @@ impl Mover<'_> {
         Ok(())
     }
 
-    /// Take the worktrees out of the code repo: rename each legacy directory into the
-    /// leftovers, then remove only the administrative directories that pointed into the old
-    /// state directory, then the fetch refs. A plain `git worktree prune` would also drop a
-    /// worktree of the user's own that is missing.
     fn unregister(&self) -> Result<(), String> {
-        // Decide which administrative directories are ours before the legacy directories are
-        // renamed: git writes a `gitdir` file as a real path, and once the directory is gone
-        // a link through a symbolic link cannot be resolved.
         let admin_root = self.repo.common_dir.join("worktrees");
         let mut ours: Vec<PathBuf> = Vec::new();
         if let Ok(entries) = std::fs::read_dir(&admin_root) {
@@ -787,9 +707,6 @@ impl Mover<'_> {
     }
 }
 
-/// Point the `origin` remote of a file-remote store at the `ledger` directory of its home.
-/// The remote-tracking branch stays, so commits that were not pushed stay recognised. A store
-/// on a git remote keeps its URL.
 pub(crate) fn rewrite_store_url(home: &Home) -> Result<(), String> {
     let db = home.db();
     let state = db.join(".dolt").join("repo_state.json");
@@ -828,7 +745,6 @@ fn ledger_id_of(db: &Dolt) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Commit the working set of a store, when it holds changes.
 fn commit_working_set(db: &Dolt, message: &str) -> Result<(), String> {
     if db.count("select count(*) as c from dolt_status")? == 0 {
         return Ok(());
@@ -837,8 +753,6 @@ fn commit_working_set(db: &Dolt, message: &str) -> Result<(), String> {
     db.run(["commit", "-m", message]).map(|_| ())
 }
 
-/// True when the worktree link `pointer` (the content of an admin directory's `gitdir`
-/// file, the path of the worktree's `.git` file) names a path under `dir`.
 fn points_under(pointer: &str, dir: &Path) -> bool {
     let pointer = Path::new(pointer);
     if pointer.starts_with(dir) {
@@ -852,9 +766,6 @@ fn points_under(pointer: &str, dir: &Path) -> bool {
     }
 }
 
-// --- Trees ----------------------------------------------------------------------------
-
-/// Remove everything in `dir` except `.git`.
 fn clear_tree(dir: &Path) -> Result<(), String> {
     for entry in std::fs::read_dir(dir)
         .map_err(|e| format!("could not read {}: {}", dir.display(), e))?
@@ -877,7 +788,6 @@ fn clear_tree(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Copy every file of `from` except `.git` into `to`, keeping modes and symlinks.
 fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     for entry in std::fs::read_dir(from)
         .map_err(|e| format!("could not read {}: {}", from.display(), e))?
@@ -911,8 +821,6 @@ fn copy_entry(from: &Path, to: &Path) -> Result<(), String> {
     }
 }
 
-/// The first path (relative, `.git` at the top excluded) whose kind, executable bit or bytes
-/// differ between two trees.
 fn tree_difference(a: &Path, b: &Path) -> Result<Option<String>, String> {
     fn names(dir: &Path, top: bool) -> Result<Vec<std::ffi::OsString>, String> {
         let mut names: Vec<_> = std::fs::read_dir(dir)

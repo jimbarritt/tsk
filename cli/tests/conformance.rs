@@ -1,8 +1,3 @@
-//! One set of behaviours of the ledger. Each case drives the `tsk` binary end to end
-//! against a bare git repo as origin. The Dolt database publishes to the same repo through
-//! a `git+file` remote. Cases print a note and return when the `dolt` binary is not
-//! installed.
-
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -20,7 +15,6 @@ const DOCS_REF: &str = "refs/heads/tsk/docs";
 const BRIEFING: &str = "missions/operational/M-EXAMPLE-BS-01-conformance.0b1f1e6a.md";
 const CLOUD_VAR: &str = "CLAUDE_CODE_REMOTE_SESSION_ID";
 
-/// Every branch a ledger with documents publishes: the code, the data and the documents.
 fn published_branches() -> Vec<String> {
     let mut refs = vec![
         "refs/heads/main".to_string(),
@@ -31,14 +25,12 @@ fn published_branches() -> Vec<String> {
     refs
 }
 
-/// What `tsk ledger doc list` prints for the seed documents and `extra`, sorted.
 fn listing(extra: &[&str]) -> String {
     let mut paths: Vec<&str> = vec!["README.md", "index.md"];
     paths.extend_from_slice(extra);
     columns(&paths)
 }
 
-/// The id in a document path (`a/b.3f2a9c1e.md` has `3f2a9c1e`), or `None`.
 fn id_in(path: &str) -> Option<String> {
     let name = path.rsplit('/').next().unwrap();
     let parts: Vec<&str> = name.split('.').collect();
@@ -50,8 +42,6 @@ fn id_in(path: &str) -> Option<String> {
     }
 }
 
-/// What `tsk ledger doc list` prints for `paths`, sorted: the path, two spaces, the id
-/// (`-` for a file with none), with the path column as wide as the longest path.
 fn columns(paths: &[&str]) -> String {
     let mut paths = paths.to_vec();
     paths.sort();
@@ -68,7 +58,6 @@ fn columns(paths: &[&str]) -> String {
         .collect()
 }
 
-/// True when the whole run has the Dolt server switch on (`TSK_DOLT_SERVER=on`).
 fn server_on() -> bool {
     std::env::var("TSK_DOLT_SERVER").is_ok_and(|v| v.trim().eq_ignore_ascii_case("on"))
 }
@@ -78,7 +67,6 @@ struct Fixture {
 }
 
 impl Drop for Fixture {
-    /// Stop the Dolt servers that the commands started (ADR 0018) before the files go.
     fn drop(&mut self) {
         common::stop_servers(self.root.path(), false);
     }
@@ -124,12 +112,6 @@ impl Fixture {
         fixture
     }
 
-    /// A fixture that costs many `tsk` and `dolt` runs to build is built once per test
-    /// process, then copied for each test that asks for it (see `common::templates`).
-    /// `build` returns the fixture and a note a test may need from it (a thread ID, say).
-    /// The copy is a real filesystem copy. Every file that holds the path of the built
-    /// fixture, such as a git remote URL or a Dolt remote, is rewritten to the path of the
-    /// copy.
     fn cached(key: &str, build: impl FnOnce() -> (Fixture, String)) -> (Fixture, String) {
         let (root, note) = templates::cached(key, build);
         (Fixture { root }, note)
@@ -159,7 +141,6 @@ impl Fixture {
         self.command_with(Path::new(env!("CARGO_BIN_EXE_tsk")), dir, args)
     }
 
-    /// [`Self::command`] for another binary, such as an earlier release.
     fn command_with(&self, program: &Path, dir: &Path, args: &[&str]) -> Command {
         let mut command = crate::common::cmd(program);
         command
@@ -232,7 +213,6 @@ impl Fixture {
         out.split_whitespace().next().map(str::to_string)
     }
 
-    /// Every branch on the origin, sorted.
     fn remote_branches(&self) -> Vec<String> {
         let out = git(
             &self.origin(),
@@ -247,11 +227,7 @@ impl Fixture {
         PathBuf::from(self.ok(dir, &["ledger", "path"]).trim_end())
     }
 
-    /// Run SQL against the clone's Dolt database. The change stays in the working set
-    /// until a `tsk ledger push` commits it.
     fn dolt_sql(&self, dir: &Path, sql: &str) -> String {
-        // A Dolt server that an earlier command started holds the store for writing, and
-        // `dolt` would open it read only. Stop it; the next command starts it again.
         common::stop_servers(self.root.path(), true);
         let out = crate::common::cmd("dolt")
             .args(["sql", "-r", "csv", "-q", sql])
@@ -264,7 +240,6 @@ impl Fixture {
         stdout(&out)
     }
 
-    /// A data row no document touches, to give the Dolt side a change of its own.
     fn add_binding(&self, dir: &Path, session: &str) {
         self.dolt_sql(
             dir,
@@ -288,7 +263,6 @@ impl Fixture {
         out.split_whitespace().next().map(str::to_string)
     }
 
-    /// The files of a branch of the origin, as `ls-tree -r` lists them.
     fn origin_files(&self, reference: &str) -> Vec<String> {
         git(&self.origin(), &["ls-tree", "-r", "--name-only", reference])
             .lines()
@@ -296,12 +270,10 @@ impl Fixture {
             .collect()
     }
 
-    /// The documents worktree of a clone, which the Dolt store keeps beside the database.
     fn docs_path(&self, dir: &Path) -> PathBuf {
         self.ledger_path(dir).parent().unwrap().join("docs")
     }
 
-    /// A ledger with the briefing published from clone A.
     fn with_briefing() -> Fixture {
         Fixture {
             root: templates::instance(&BRIEFING_SEED),
@@ -316,7 +288,6 @@ impl Fixture {
         fx
     }
 
-    /// A new ledger fetched into clone A, which publishes nothing.
     fn fetched() -> Fixture {
         Fixture {
             root: templates::instance(&templates::FETCHED),
@@ -330,7 +301,6 @@ impl templates::Root for Fixture {
     }
 }
 
-/// A ledger with the briefing published from clone A (`work`).
 const BRIEFING_SEED: Seed = Seed {
     branch: "main",
     clones: &["work", "work2"],
@@ -377,12 +347,7 @@ fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// `tsk ledger status` output without its `Server` line, which depends on the switch.
-/// The text with each mission `uid` of a JSON record blanked: a `uid` is random for a new
-/// mission, so two ledgers made the same way never agree on it.
 fn without_uids(text: String) -> String {
-    // A `uid` and a `urn` (which carries the ledger ID and a uid) differ between two
-    // ledgers made separately, so both read as `-`.
     let mut text = text;
     for key in ["\"uid\":\"", "\"urn\":\""] {
         let mut out = String::new();
@@ -401,7 +366,6 @@ fn without_uids(text: String) -> String {
     text
 }
 
-/// A mission record without its `uid`, which must be a 36 character UUID.
 fn without_uid(mut record: serde_json::Value) -> serde_json::Value {
     let uid = record
         .as_object_mut()
@@ -419,7 +383,6 @@ fn without_uid(mut record: serde_json::Value) -> serde_json::Value {
         "{}",
         urn
     );
-    // A linked document has the URN of its id, which carries the ledger.
     if let Some(documents) = record["documents"].as_array_mut() {
         for document in documents {
             let Some(urn) = document.as_object_mut().and_then(|d| d.remove("urn")) else {
@@ -477,7 +440,6 @@ fn json(text: &str) -> serde_json::Value {
 }
 
 impl Fixture {
-    /// The Stop hook check, as the hook runs it: a session ID on stdin.
     fn guard(&self, dir: &Path, cloud: Option<&str>) -> Output {
         let mut command = self.command(dir, &["thread", "guard"]);
         if let Some(session) = cloud {
@@ -498,7 +460,6 @@ impl Fixture {
         child.wait_with_output().unwrap()
     }
 
-    /// The reason the Stop hook check blocks with, or `None` when it passes in silence.
     fn guard_reason(&self, dir: &Path, cloud: Option<&str>) -> Option<String> {
         let output = self.guard(dir, cloud);
         assert_success(&output);
@@ -511,7 +472,6 @@ impl Fixture {
         Some(decision["reason"].as_str().unwrap().to_string())
     }
 
-    /// The context `tsk thread session-start` prints. Each call needs its own session ID.
     fn session_context(&self, dir: &Path, session: &str, format: &str) -> String {
         self.session_context_with(dir, session, format, &[])
     }
@@ -551,7 +511,6 @@ impl Fixture {
         context.as_str().unwrap().to_string()
     }
 
-    /// The `thread list` row of a thread.
     fn thread_row(&self, dir: &Path, id: &str) -> serde_json::Value {
         let list = self.ok(dir, &["thread", "list"]);
         list.lines()
@@ -570,17 +529,14 @@ impl Fixture {
             .to_string()
     }
 
-    /// The latest continuation state entry of a thread, read by resuming it.
     fn latest_entry(&self, dir: &Path, id: &str) -> serde_json::Value {
         let latest = json(&self.ok(dir, &["thread", "resume", id]))["latest"].clone();
-        // A resume binds in the local store only (ADR 0019). The old resume pushed.
         self.ok(dir, &["ledger", "push", "Bind for the test"]);
         latest
     }
 }
 
 impl Fixture {
-    /// The actor key of the main worktree of a clone: the clone ID and `main`.
     fn main_actor(&self, dir: &Path) -> String {
         let id = std::fs::read_to_string(dir.join(".git").join("tsk-clone-id")).unwrap();
         format!("{}/main", id.trim())
@@ -590,7 +546,6 @@ impl Fixture {
         dir.join(".git").join("tsk-thread-id")
     }
 
-    /// The actors `thread list` names for a thread, as `kind:actor`, sorted.
     fn actors_of(&self, dir: &Path, id: &str) -> Vec<String> {
         let row = self.thread_row(dir, id);
         let mut actors: Vec<String> = row["actors"]
@@ -771,7 +726,6 @@ mod cases {
         );
         assert_exit(&fx.tsk(&a, &["thread", "binding", "--no-fetch"]), 1);
         assert_exit(&fx.tsk(&a, &["thread", "start", "M-EXAMPLE-DR"]), 1);
-        // A detach is local. A read with local changes does not fetch, so publish it.
         fx.ok(&a, &["ledger", "push", "Publish the detach"]);
 
         let resumed = json(&fx.ok(&other, &["thread", "resume", &id]));
@@ -821,7 +775,6 @@ mod cases {
 
         let stop = fx.tsk_cloud(&other, "cse_two", &["thread", "stop"]);
         assert_eq!(stdout(&stop), format!("stopped:{}\n", id));
-        // The detach was local. The push merges it with the stop and publishes it.
         fx.ok(&a, &["ledger", "push", "Publish the detach"]);
         fx.ok(&a, &["ledger", "fetch"]);
         assert_exit(&fx.tsk_cloud(&a, "cse_two", &["thread", "binding"]), 1);
@@ -838,7 +791,6 @@ mod cases {
             main
         );
 
-        // The binding is a row. No marker file is written.
         assert!(!fx.marker(&a).exists());
         assert_eq!(
             fx.ok(&a, &["thread", "binding"]),
@@ -851,7 +803,6 @@ mod cases {
             serde_json::json!([{"actor": main, "kind": "worktree", "name": null}])
         );
 
-        // A linked worktree of the same clone is another actor, named for the worktree.
         let linked = fx.root.path().join("linked");
         git(
             &a,
@@ -878,7 +829,6 @@ mod cases {
             vec![format!("worktree:{}", side), format!("worktree:{}", main)]
         );
 
-        // Detaching one worktree leaves the other bound.
         assert_eq!(
             fx.ok(&linked, &["thread", "detach"]),
             format!("detached:{}\n", id)
@@ -890,8 +840,6 @@ mod cases {
         );
         assert_eq!(fx.actors_of(&a, &id), vec![format!("worktree:{}", main)]);
 
-        // A second clone has a clone ID of its own, so its main worktree is another actor.
-        // Both clones push their local binding changes.
         fx.ok(&a, &["ledger", "push", "Bind the first clone"]);
         let other = fx.b();
         fx.ok(&other, &["thread", "resume", &id, "--take-over"]);
@@ -914,12 +862,10 @@ mod cases {
         assert_exit(&fx.tsk(&a, &["thread", "binding"]), 1);
         fx.ok(&a, &["ledger", "push", "Publish the detach"]);
 
-        // A clone with no ledger store reads the marker as it is, and fails on nothing.
         write(&fx.marker(&other), &format!("{}\n", id));
         assert_exit(&fx.tsk(&other, &["thread", "binding", "--no-fetch"]), 1);
         assert!(fx.marker(&other).exists());
 
-        // A marker the older tsk wrote. Reading it without a fetch changes nothing.
         write(&fx.marker(&a), &format!("{}\n", id));
         assert_eq!(
             fx.ok(&a, &["thread", "binding", "--no-fetch"]),
@@ -929,7 +875,6 @@ mod cases {
         assert_eq!(fx.guard_reason(&a, None), None);
         assert!(fx.marker(&a).exists());
 
-        // The first command that resolves the binding writes the row and removes the file.
         assert_eq!(
             fx.ok(&a, &["thread", "binding"]),
             format!("worktree:{}\n", id)
@@ -939,19 +884,16 @@ mod cases {
             fx.actors_of(&a, &id),
             vec![format!("worktree:{}", fx.main_actor(&a))]
         );
-        // The file is never written again, and the row alone binds.
         assert_eq!(
             fx.ok(&a, &["thread", "binding", "--no-fetch"]),
             format!("worktree:{}\n", id)
         );
-        // The row the marker became is a local write: the check asks for a push, once.
         fx.ok(&a, &["ledger", "push", "Publish the row"]);
         assert_eq!(fx.guard_reason(&a, None), None);
         fx.ok(&a, &["thread", "detach"]);
         fx.ok(&a, &["thread", "resume", &id]);
         assert!(!fx.marker(&a).exists());
 
-        // The clone that had no store fetches, migrates, and the row is its own.
         assert_eq!(
             fx.ok(&other, &["thread", "binding"]),
             format!("worktree:{}\n", id)
@@ -959,7 +901,6 @@ mod cases {
         assert!(!fx.marker(&other).exists());
         assert_eq!(fx.actors_of(&other, &id).len(), 2);
 
-        // A marker beside a row is stale: the row is the binding and the file goes.
         write(&fx.marker(&a), "ffffffff\n");
         assert_eq!(
             fx.ok(&a, &["thread", "binding"]),
@@ -995,7 +936,6 @@ mod cases {
             assert_eq!(row["actors"].as_array().unwrap().len(), 3, "{}", row);
         }
 
-        // Each actor reads its own binding.
         assert_eq!(
             stdout(&fx.tsk_cloud(&a, "cse_one", &["thread", "binding"])),
             format!("cloud:{}\n", id)
@@ -1009,7 +949,6 @@ mod cases {
             format!("worktree:{}\n", id)
         );
 
-        // Stopping the thread clears the bindings of both kinds.
         let stop = fx.tsk_cloud(&other, "cse_two", &["thread", "stop"]);
         assert_eq!(stdout(&stop), format!("stopped:{}\n", id));
         assert_exit(&fx.tsk_cloud(&a, "cse_one", &["thread", "binding"]), 1);
@@ -1035,7 +974,6 @@ mod cases {
         assert_eq!(fx.actors_of(&a, &first), vec![main.clone()]);
         assert_eq!(fx.actors_of(&a, &second), vec!["cloud:cse_two".to_string()]);
 
-        // The worktree moves to the second thread: its old row is replaced, not added to.
         fx.ok(&a, &["thread", "resume", &second, "--take-over"]);
         assert_eq!(
             fx.ok(&a, &["thread", "binding"]),
@@ -1046,7 +984,6 @@ mod cases {
         both.sort();
         assert_eq!(fx.actors_of(&a, &second), both);
 
-        // So does a cloud session.
         assert_success(&fx.tsk_cloud(&a, "cse_two", &["thread", "resume", &first]));
         assert_eq!(
             stdout(&fx.tsk_cloud(&a, "cse_two", &["thread", "binding"])),
@@ -1062,7 +999,6 @@ mod cases {
         let id = fx.started(&a, &["thread", "start", "M-EXAMPLE-BS-01"]);
         fx.ok(&other, &["ledger", "fetch"]);
 
-        // Each clone binds its own worktree. The change is local, so neither sees the other.
         fx.ok(&other, &["thread", "resume", &id, "--take-over"]);
         fx.ok(&a, &["thread", "detach"]);
         fx.ok(&a, &["thread", "resume", &id, "--take-over"]);
@@ -1089,11 +1025,8 @@ mod cases {
         let status = fx.ok(&a, &["ledger", "status", "--local", "--porcelain"]);
         assert!(status.contains("data\tlocal changes"), "{}", status);
         fx.ok(&a, &["thread", "resume", &id]);
-        // Neither command pushed. (A resume in the second of the start can leave the row
-        // as origin holds it, so the store may be clean again here.)
         assert_eq!(fx.remote_ledger(), after_start);
 
-        // The next push publishes them and leaves nothing to push.
         fx.ok(&a, &["ledger", "push", "Publish the binding"]);
         fx.ok(&a, &["ledger", "fetch"]);
         let status = fx.ok(&a, &["ledger", "status", "--porcelain"]);
@@ -1107,7 +1040,6 @@ mod cases {
         let status = fx.ok(&a, &["ledger", "status", "--porcelain"]);
         assert!(status.contains("data\tclean"), "{}", status);
 
-        // Pending records and the bind go out together with the next push.
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-EF", "Pending"]);
         fx.ok(&a, &["thread", "resume", &id]);
         fx.ok(&other, &["ledger", "fetch"]);
@@ -1145,9 +1077,6 @@ mod cases {
             fx.ok(&a, &["thread", "binding", "--no-fetch"]),
             format!("worktree:{}\n", id)
         );
-        // The check answers from the local store with origin away. It is bound, so it never
-        // asks for a thread. It asks for a push when the store holds the bind, which a
-        // resume within the second of the start leaves identical to what origin holds.
         if let Some(reason) = fx.guard_reason(&a, None) {
             assert!(reason.contains("tsk ledger push"), "{}", reason);
             assert!(!reason.contains("No thread binding"), "{}", reason);
@@ -1158,7 +1087,6 @@ mod cases {
         assert!(stderr(&detach).contains("note: saved in the local ledger store"));
         assert_exit(&fx.tsk(&a, &["thread", "binding", "--no-fetch"]), 1);
 
-        // Origin returns and the next push carries the change.
         std::fs::rename(&moved, fx.origin()).unwrap();
         fx.ok(&a, &["ledger", "push", "Back online"]);
     }
@@ -1259,7 +1187,6 @@ mod cases {
         assert_exit(&conflict, 1);
         let message = stderr(&conflict);
         assert!(message.contains("conflicted"), "{}", message);
-        // The documents are files on their own branch: the conflict names the file.
         assert!(message.contains("shared.1c0de008.md"), "{}", message);
         assert!(message.contains("refs/heads/tsk/docs"), "{}", message);
         assert_eq!(fx.remote_ledger(), before);
@@ -1270,7 +1197,6 @@ mod cases {
         let a = fx.a();
         fx.put(&a, "missions/p.1c0de009.md", "x\n");
 
-        // The path is found by the path with the id, without it, and by the id alone.
         for reference in ["missions/p.1c0de009.md", "missions/p.md", "1c0de009"] {
             assert_eq!(
                 fx.ok(&a, &["ledger", "doc", "path", reference]),
@@ -1283,7 +1209,6 @@ mod cases {
         let file = PathBuf::from(printed.trim_end());
         assert!(file.is_absolute(), "{}", printed);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "x\n");
-        // The file sits in the documents worktree.
         let root = fx.docs_path(&a);
         assert_eq!(
             std::fs::canonicalize(&file).unwrap(),
@@ -1316,7 +1241,6 @@ mod cases {
     pub fn documents_have_no_reserved_names() {
         let fx = Fixture::fetched();
         let a = fx.a();
-        // Documents on the docs branch have no reserved names.
         let put = fx.tsk_stdin(&a, &["ledger", "doc", "put", "threads/note.md"], "n\n");
         assert_success(&put);
         assert_eq!(
@@ -1324,8 +1248,6 @@ mod cases {
             "n\n"
         );
     }
-
-    // --- Missions ---
 
     fn mission_json(fx: &Fixture, dir: &Path, id: &str) -> serde_json::Value {
         json(&fx.ok(dir, &["mission", "list", id, "--json"]))
@@ -1625,7 +1547,6 @@ mod cases {
         );
         fails(&fx, &a, &["mission", "block", "M-EXAMPLE-BP", "M-EXAMPLE-BJ"], "cycle");
 
-        // Blocked is never stored: it follows the status of the blockers.
         let listed = |fx: &Fixture, dir: &Path| fx.ok(dir, &["mission", "list", "--porcelain"]);
         assert_eq!(
             listed(&fx, &a),
@@ -1659,7 +1580,6 @@ mod cases {
         fx.ok(&a, &["mission", "unblock", "M-EXAMPLE-BA", "M-EXAMPLE-BJ"]);
         fx.ok(&a, &["mission", "unblock", "M-EXAMPLE-BA", "M-EXAMPLE-BP"]);
         assert!(listed(&fx, &a).starts_with("M-EXAMPLE-BA\ttodo\t-\t"));
-        // The pushed records read back the same on another clone.
         fx.ok(&a, &["mission", "block", "M-EXAMPLE-BA", "M-EXAMPLE-BJ"]);
         fx.ok(&a, &["ledger", "push", "Blocks"]);
         fx.ok(&other, &["ledger", "fetch"]);
@@ -1735,7 +1655,6 @@ mod cases {
             "no such mission",
         );
 
-        // The counter survives a push and a fresh clone.
         fx.ok(&a, &["mission", "objective", "remove", "M-EXAMPLE-DU", "4"]);
         fx.ok(&a, &["ledger", "push", "Objectives"]);
         let other = fx.b();
@@ -1746,10 +1665,6 @@ mod cases {
         );
     }
 
-    /// A link that another clone pushed comes into this clone with the merge of a push,
-    /// and its document does not: the push moves the Dolt data only. The next push checks
-    /// that link against a documents worktree that predates it, so the check fetches
-    /// origin's documents before it stops on a missing one.
     pub fn a_link_merged_from_another_clone_passes_the_next_push_check() {
         let fx = Fixture::fetched();
         let (a, other) = (fx.a(), fx.b());
@@ -1771,10 +1686,8 @@ mod cases {
         );
         fx.ok(&a, &["ledger", "push", "A links a report"]);
 
-        // The first push from the other clone merges the link in with the data.
         fx.ok(&other, &["task", "add", "M-EXAMPLE-BT", "First"]);
         fx.ok(&other, &["ledger", "push", "B one"]);
-        // The second push checks the merged link.
         fx.ok(&other, &["task", "add", "M-EXAMPLE-BT", "Second"]);
         fx.ok(&other, &["ledger", "push", "B two"]);
         assert_eq!(
@@ -1868,7 +1781,6 @@ mod cases {
                 }
             ])
         );
-        // Linking again changes the role.
         fx.ok(
             &a,
             &[
@@ -1893,9 +1805,7 @@ mod cases {
         );
         fx.ok(&a, &["ledger", "push", "Link a report"]);
 
-        // The document is removed after the link: the push stops and names both.
         assert_success(&fx.tsk(&a, &["ledger", "doc", "rm", "missions/M-EXAMPLE-BT/report.md"]));
-        // The removal by the path without the id removed the file that has it.
         fails(
             &fx,
             &a,
@@ -1913,7 +1823,6 @@ mod cases {
             message
         );
         assert_eq!(fx.remote_ledger(), ledger_before);
-        // The documents had already gone: the removal is on the branch.
         let files = fx.origin_files(DOCS_REF);
         assert!(
             !files.iter().any(|f| f == "missions/M-EXAMPLE-BT/report.1a2b3c4d.md"),
@@ -1989,7 +1898,6 @@ mod cases {
         fx.ok(&other, &["ledger", "fetch"]);
         assert_eq!(fx.ok(&other, &["mission", "list", "--porcelain"]), expected);
 
-        // Different fields of one mission merge.
         fx.ok(&a, &["mission", "set", "M-EXAMPLE-BL", "purpose", "from a"]);
         fx.ok(&a, &["ledger", "push", "A sets the purpose"]);
         fx.ok(
@@ -2005,7 +1913,6 @@ mod cases {
             serde_json::json!([{"n": 1, "text": "from b"}])
         );
 
-        // The same field of the same mission: stop, name it, leave the remote alone.
         fx.ok(&other, &["ledger", "fetch"]);
         fx.ok(&a, &["mission", "set", "M-EXAMPLE-BL", "status", "in-progress"]);
         fx.ok(&a, &["ledger", "push", "A starts it"]);
@@ -2090,9 +1997,6 @@ mod cases {
         );
     }
 
-    // --- Tasks, decisions and questions ---
-
-    /// `YYYY-MM-DD`: the tests do not depend on today's date, only on its shape.
     fn is_date(text: &str) -> bool {
         let b = text.as_bytes();
         b.len() == 10
@@ -2125,7 +2029,6 @@ mod cases {
         let (fx, a) = mission_with_tasks(0);
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-FH", "Other"]);
         assert_eq!(fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"]), "");
-        // The counter is per mission and only grows.
         for i in 1..=12 {
             assert_eq!(
                 fx.ok(&a, &["task", "add", "M-EXAMPLE-ET", &format!("Task {}", i)]),
@@ -2143,7 +2046,6 @@ mod cases {
             "T-01\ttodo\t-\tFirst of U\t-\n"
         );
 
-        // Status takes three values.
         for status in ["in-progress", "done", "todo"] {
             fx.ok(&a, &["task", "set", "M-EXAMPLE-ET", "T-02", "status", status]);
             assert_eq!(
@@ -2184,7 +2086,6 @@ mod cases {
             "one line",
         );
 
-        // Unknown IDs name the ID.
         fails(
             &fx,
             &a,
@@ -2218,10 +2119,8 @@ mod cases {
         fails(&fx, &a, &["task", "add", "M-EXAMPLE-ET", "bad\nline"], "one line");
         fails(&fx, &a, &["task", "add", "M-EXAMPLE-ET", "bad\ttab"], "one line");
         fails(&fx, &a, &["task", "add", "M-EXAMPLE-ET", ""], "cannot be empty");
-        // A refused add mints nothing.
         assert_eq!(fx.ok(&a, &["task", "add", "M-EXAMPLE-ET", "Fourteenth"]), "T-14\n");
 
-        // The records survive a push and a fresh clone.
         fx.ok(&a, &["ledger", "push", "Tasks"]);
         let other = fx.b();
         fx.ok(&other, &["ledger", "fetch"]);
@@ -2258,7 +2157,6 @@ mod cases {
         );
         assert_eq!(json["tasks"][2]["blocked"], false);
 
-        // Done blockers stop blocking; the link stays.
         fx.ok(&a, &["task", "set", "M-EXAMPLE-ET", "T-03", "status", "done"]);
         assert_eq!(
             fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"]),
@@ -2302,7 +2200,6 @@ mod cases {
             &["task", "block", "M-EXAMPLE-DR", "T-01", "T-02"],
             "M-EXAMPLE-DR",
         );
-        // A task of another mission cannot be a blocker.
         fails(
             &fx,
             &a,
@@ -2325,11 +2222,9 @@ mod cases {
         assert!(fx
             .ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"])
             .starts_with("T-01\ttodo\t-\tTask 1\t-\n"));
-        // With the chain cut, the reverse block is allowed.
         fx.ok(&a, &["task", "unblock", "M-EXAMPLE-ET", "T-02", "T-03"]);
         fx.ok(&a, &["task", "block", "M-EXAMPLE-ET", "T-03", "T-01"]);
 
-        // Blocks survive a push to another clone.
         fx.ok(&a, &["ledger", "push", "Blocks"]);
         let other = fx.b();
         fx.ok(&other, &["ledger", "fetch"]);
@@ -2366,11 +2261,9 @@ mod cases {
         );
         let rows = lines(&fx.ok(&a, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"]));
         assert_eq!(rows.len(), 3);
-        // Oldest first: the order they were added.
         let texts: Vec<&str> = rows.iter().map(|r| r[3].as_str()).collect();
         assert_eq!(texts, vec!["Use Dolt", "Split the task", "-leading dash"]);
         for row in &rows {
-            // Date, who, task, text and the ADR path, which is `-` when none is named.
             assert_eq!(row.len(), 5);
             assert!(is_date(&row[0]), "{:?}", row);
             assert_eq!(row[4], "-");
@@ -2388,7 +2281,6 @@ mod cases {
             ],
             "M-EXAMPLE-ET has no task T-09",
         );
-        // A task of another mission does not count.
         fails(
             &fx,
             &a,
@@ -2481,7 +2373,6 @@ mod cases {
 
         let rows = lines(&fx.ok(&a, &["question", "list", "--porcelain"]));
         assert_eq!(rows.len(), 4);
-        // Across all missions, by mission and then number.
         let keys: Vec<String> = rows.iter().map(|r| format!("{} {}", r[0], r[1])).collect();
         assert_eq!(keys, vec!["M-EXAMPLE-ET Q-01", "M-EXAMPLE-ET Q-02", "M-EXAMPLE-ET Q-03", "M-EXAMPLE-FH Q-01"]);
         for row in &rows {
@@ -2579,7 +2470,6 @@ mod cases {
             &["question", "list", "M-EXAMPLE-DR", "--porcelain"],
             "M-EXAMPLE-DR",
         );
-        // The refused answer left Q-01 open, and nothing was minted.
         assert_eq!(fx.ok(&a, &["question", "list", "M-EXAMPLE-ET", "--porcelain"]), open);
         assert_eq!(fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "Next"]), "Q-04\n");
 
@@ -2638,14 +2528,12 @@ mod cases {
         let fx = Fixture::with_briefing();
         let a = fx.a();
 
-        // A mission known only by its briefing document stores the briefing path.
         let first = fx.started(&a, &["thread", "start", "M-EXAMPLE-BS-01"]);
         let row = fx.thread_row(&a, &first);
         assert_eq!(row["mission_id"], "M-EXAMPLE-BS-01");
         assert_eq!(row["mission_link"], BRIEFING);
         fx.ok(&a, &["thread", "detach"]);
 
-        // An unknown mission is refused with an error that names it, and writes nothing.
         let before = fx.remote_ledger();
         let refused = fx.tsk(&a, &["thread", "start", "M-EXAMPLE-DR"]);
         assert_exit(&refused, 1);
@@ -2658,7 +2546,6 @@ mod cases {
         assert_exit(&fx.tsk(&a, &["thread", "binding", "--no-fetch"]), 1);
         assert_eq!(fx.remote_ledger(), before);
 
-        // A sub-mission's briefing does not make its parent exist.
         fx.put(
             &a,
             "missions/operational/M-EXAMPLE-BS-01-02-sub.1c0de021.md",
@@ -2672,7 +2559,6 @@ mod cases {
         assert_eq!(fx.thread_row(&a, &sub)["mission_id"], "M-EXAMPLE-BS-01-02");
         fx.ok(&a, &["thread", "detach"]);
 
-        // A mission with a record stores the ID alone.
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-EJ", "Recorded"]);
         fx.ok(&a, &["ledger", "push", "Add M-EXAMPLE-EJ"]);
         let recorded = fx.started(&a, &["thread", "start", "M-EXAMPLE-EJ"]);
@@ -2681,7 +2567,6 @@ mod cases {
         assert_eq!(row["mission_link"], "");
         fx.ok(&a, &["thread", "detach"]);
 
-        // The old two-argument form still works. The second argument is ignored.
         let old = fx.tsk(&a, &["thread", "start", "M-EXAMPLE-EJ", "missions/ignored.md"]);
         assert_success(&old);
         assert!(stdout(&old).starts_with("started:"), "{}", stdout(&old));
@@ -2697,7 +2582,6 @@ mod cases {
         assert_eq!(fx.thread_row(&a, &old_id)["mission_link"], "");
         fx.ok(&a, &["thread", "detach"]);
 
-        // A record wins over a briefing document for the same mission.
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-BS-01", "Both"]);
         fx.ok(&a, &["ledger", "push", "Add the record"]);
         let both = fx.started(&a, &["thread", "start", "M-EXAMPLE-BS-01"]);
@@ -2720,7 +2604,6 @@ mod cases {
 
         let id = fx.started(&a, &["thread", "start", "M-EXAMPLE-EJ"]);
 
-        // A task of the mission is accepted, and T-1 is T-01.
         assert_eq!(
             fx.ok(&a, &["thread", "pause", &id, "T-1", "first"]),
             format!(
@@ -2737,7 +2620,6 @@ mod cases {
             assert!(latest.get(key).is_some(), "{}: {}", key, latest);
         }
 
-        // A task the mission does not have is refused, by name, and nothing is recorded.
         let before = fx.remote_ledger();
         let refused = fx.tsk(&a, &["thread", "pause", &id, "T-09", "second"]);
         assert_exit(&refused, 1);
@@ -2746,13 +2628,11 @@ mod cases {
         assert_eq!(fx.remote_ledger(), before);
         assert_eq!(fx.latest_entry(&a, &id)["whats_next"], "first");
 
-        // An empty task is accepted.
         fx.ok(&a, &["thread", "pause", &id, "", "no task"]);
         let latest = fx.latest_entry(&a, &id);
         assert_eq!(latest["task_id"], "");
         assert_eq!(latest["whats_next"], "no task");
 
-        // The old four-argument form is accepted. The mission link is ignored.
         let old = fx.tsk(
             &a,
             &[
@@ -2781,7 +2661,6 @@ mod cases {
         assert_eq!(latest["task_id"], "T-01");
         assert_eq!(latest["whats_next"], "old form");
         assert!(latest.get("mission_link").is_none(), "{}", latest);
-        // The old form still checks the task.
         assert_exit(
             &fx.tsk(
                 &a,
@@ -2790,8 +2669,6 @@ mod cases {
             1,
         );
 
-        // A mission with no record has no tasks to check against, and its entries carry
-        // the briefing path.
         fx.ok(&a, &["thread", "detach"]);
         let legacy = fx.started(&a, &["thread", "start", "M-EXAMPLE-DD"]);
         fx.ok(&a, &["thread", "pause", &legacy, "T-99", "unchecked"]);
@@ -2804,8 +2681,6 @@ mod cases {
         assert_eq!(latest["task_id"], "T-99");
     }
 
-    /// Put a thread row and one entry in the ledger store the way an older tsk wrote
-    /// them, and push: no mission ID, only a briefing path.
     fn seed_legacy_thread(fx: &Fixture, dir: &Path, id: &str) {
         let entry = format!(
             "{{\"mission_link\":\"{}\",\"task_id\":\"T-01\",\"whats_next\":\"old\",\"written_by\":\"urn:tsk:worktree:old\"}}",
@@ -2832,14 +2707,12 @@ mod cases {
         assert_eq!(row["mission_link"], BRIEFING);
         assert_eq!(row["latest_whats_next"], "old");
 
-        // A pause on the legacy thread records the derived mission and the briefing path.
         fx.ok(&a, &["thread", "pause", "aaaa1111", "T-77", "new"]);
         let latest = fx.latest_entry(&a, "aaaa1111");
         assert_eq!(latest["mission_id"], "M-EXAMPLE-BS-01");
         assert_eq!(latest["mission_link"], BRIEFING);
         assert_eq!(latest["task_id"], "T-77");
 
-        // The derived ID is not written back.
         assert_eq!(
             fx.dolt_sql(
                 &a,
@@ -2847,7 +2720,6 @@ mod cases {
             ),
             "mission_id\n\n"
         );
-        // Another clone reads the same row.
         let other = fx.b();
         fx.ok(&other, &["ledger", "fetch"]);
         assert_eq!(fx.thread_row(&other, "aaaa1111")["mission_id"], "M-EXAMPLE-BS-01");
@@ -2859,7 +2731,6 @@ mod cases {
         assert_eq!(fx.guard_reason(&a, None), None);
         assert_eq!(stdout(&fx.guard(&a, None)), "");
 
-        // A record alone is a mission: the reason offers the missions not done.
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-EJ", "Recorded"]);
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-BZ", "Finished"]);
         fx.ok(&a, &["mission", "set", "M-EXAMPLE-BZ", "status", "done"]);
@@ -2875,7 +2746,6 @@ mod cases {
         assert!(!reason.contains("index.md"), "{}", reason);
         assert!(reason.contains("`tsk thread skip`"), "{}", reason);
 
-        // A bound session passes.
         fx.started(&a, &["thread", "start", "M-EXAMPLE-EJ"]);
         assert_eq!(fx.guard_reason(&a, None), None);
     }
@@ -2896,7 +2766,6 @@ mod cases {
 
         assert_eq!(fx.ok(&a, &["thread", "skip"]), "skipped\n");
         assert_eq!(fx.guard_reason(&a, None), None);
-        // The skip is local: the ledger has nothing to commit.
         let push = fx.tsk(&a, &["ledger", "push", "Nothing"]);
         assert_success(&push);
         assert!(
@@ -2904,17 +2773,14 @@ mod cases {
             "{}",
             stderr(&push)
         );
-        // And another clone knows nothing of it.
         assert!(fx.guard_reason(&fx.b(), None).is_some());
 
-        // Start clears the skip.
         let id = fx.started(&a, &["thread", "start", "M-EXAMPLE-BS-01"]);
         assert_eq!(fx.guard_reason(&a, None), None);
         fx.ok(&a, &["thread", "detach"]);
         assert!(fx.guard_reason(&a, None).is_some());
         fx.ok(&a, &["ledger", "push", "Publish the detach"]);
 
-        // So does resume.
         fx.ok(&a, &["thread", "skip"]);
         assert_eq!(fx.guard_reason(&a, None), None);
         fx.ok(&a, &["thread", "resume", &id]);
@@ -2924,7 +2790,6 @@ mod cases {
         assert!(fx.guard_reason(&a, None).is_some());
         fx.ok(&a, &["ledger", "push", "Publish the detach"]);
 
-        // A cloud session skips for itself only.
         let skipped = fx.tsk_cloud(&a, "cse_skip", &["thread", "skip"]);
         assert_eq!(stdout(&skipped), "skipped\n");
         assert_eq!(fx.guard_reason(&a, Some("cse_skip")), None);
@@ -2948,7 +2813,6 @@ mod cases {
         fx.ok(&a, &["task", "set", "M-EXAMPLE-EJ", "T-02", "status", "done"]);
         fx.ok(&a, &["ledger", "push", "Add the missions"]);
 
-        // Unbound: the missions not done, and no index.
         let unbound = fx.session_context(&a, "s-unbound", "claude");
         assert!(
             unbound.contains("M-EXAMPLE-EJ\ttodo\t-\t-\tRecorded mission"),
@@ -2965,7 +2829,6 @@ mod cases {
         assert!(unbound.contains("`tsk thread skip`"), "{}", unbound);
         assert!(!unbound.contains("tsk guide import"), "{}", unbound);
 
-        // Bound: the mission and its open tasks only.
         let id = fx.started(&a, &["thread", "start", "M-EXAMPLE-EJ"]);
         for (session, format) in [("s-bound", "claude"), ("s-bound-copilot", "copilot")] {
             let bound = fx.session_context(&a, session, format);
@@ -2977,7 +2840,6 @@ mod cases {
                 bound
             );
             assert!(bound.contains("T-01\ttodo\t-\tOpen one"), "{}", bound);
-            // The last task line ends with a line break, not a space.
             assert!(
                 bound.contains(
                     "T-01\ttodo\t-\tOpen one\nT-03\ttodo\tT-01\tWaits\nAn existing thread binding"
@@ -2999,7 +2861,6 @@ mod cases {
             assert!(!bound.contains("No thread binding"), "{}", bound);
         }
 
-        // A mission with every task done has no open tasks.
         fx.ok(&a, &["task", "set", "M-EXAMPLE-EJ", "T-01", "status", "done"]);
         fx.ok(&a, &["task", "set", "M-EXAMPLE-EJ", "T-03", "status", "done"]);
         fx.ok(&a, &["ledger", "push", "Close the tasks"]);
@@ -3011,12 +2872,10 @@ mod cases {
         let fx = Fixture::fetched();
         let (a, other) = (fx.a(), fx.b());
 
-        // Records and a document written since the last push.
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-EJ", "Recorded"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-EJ", "First"]);
         fx.put(&a, "notes/n.md", "note\n");
 
-        // Session start leaves them in place, says so, and does not report a failure.
         let context = fx.session_context(&a, "s-local-1", "claude");
         assert!(
             context.contains("local changes that are not pushed"),
@@ -3030,10 +2889,8 @@ mod cases {
             "T-01\ttodo\t-\tFirst\t-\n"
         );
 
-        // Thread list reads with them.
         assert_eq!(fx.ok(&a, &["thread", "list"]), "");
 
-        // Start carries them: one push, and the remote has the records and the document.
         let id = fx.started(&a, &["thread", "start", "M-EXAMPLE-EJ"]);
         fx.ok(&other, &["ledger", "fetch"]);
         assert_eq!(
@@ -3052,7 +2909,6 @@ mod cases {
             context
         );
 
-        // Pause carries a new record.
         fx.ok(&a, &["task", "add", "M-EXAMPLE-EJ", "Second"]);
         fx.ok(&a, &["thread", "pause", &id, "T-02", "carry on"]);
         fx.ok(&other, &["ledger", "fetch"]);
@@ -3064,8 +2920,6 @@ mod cases {
         );
         assert_eq!(fx.latest_entry(&other, &id)["task_id"], "T-02");
 
-        // Session start with the changes pending again, and a detach that does not refuse
-        // them. A worktree detach pushes like a cloud one, with the pending records.
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-FG", "Two"]);
         let context = fx.session_context(&a, "s-local-3", "claude");
         assert!(
@@ -3084,7 +2938,6 @@ mod cases {
         assert!(fx
             .ok(&other, &["mission", "list", "--porcelain"])
             .contains("M-EXAMPLE-FG"));
-        // `ledger fetch` itself still refuses uncommitted changes.
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-FD", "Three"]);
         assert_exit(&fx.tsk(&a, &["ledger", "fetch"]), 1);
     }
@@ -3108,7 +2961,6 @@ mod cases {
         let a = fx.a();
         let empty = fx.session_context(&a, "s-empty", "claude");
         assert!(empty.contains("run `tsk guide import`"), "{}", empty);
-        // The unbound prompt names `tsk mission list`, never the retired index.
         assert!(!empty.contains("index.md"), "{}", empty);
         assert!(empty.contains("`tsk mission list`"), "{}", empty);
         assert!(empty.contains("`tsk thread skip`"), "{}", empty);
@@ -3128,7 +2980,6 @@ mod cases {
         assert!(!context.contains("No thread binding"), "{}", context);
     }
 
-    /// Every stored continuation entry of a thread, oldest first, as the ledger holds them.
     fn stored_entries(fx: &Fixture, dir: &Path, id: &str) -> Vec<serde_json::Value> {
         let out = crate::common::cmd("dolt")
             .args([
@@ -3155,8 +3006,6 @@ mod cases {
             .collect()
     }
 
-    /// True when the ledger stores no mission for the thread: SQL NULL for the mission
-    /// and the briefing path.
     fn stores_no_mission(fx: &Fixture, dir: &Path, id: &str) -> bool {
         let counted = fx.dolt_sql(
             dir,
@@ -3177,7 +3026,6 @@ mod cases {
         fx.ok(&a, &["task", "add", "M-EXAMPLE-EJ", "First task"]);
         fx.ok(&a, &["ledger", "push", "Add M-EXAMPLE-EJ"]);
 
-        // Start with no argument mints a thread with no mission, and clears the skip.
         fx.ok(&a, &["thread", "skip"]);
         assert_eq!(fx.guard_reason(&a, None), None);
         let before = fx.remote_ledger();
@@ -3193,22 +3041,18 @@ mod cases {
         assert!(row["mission_id"].is_null(), "{}", row);
         assert_eq!(row["mission_link"], "");
         assert!(row["latest_whats_next"].is_null(), "{}", row);
-        // Resume of a thread with no entries prints no entry and does not fail.
         let resumed = json(&fx.ok(&a, &["thread", "resume", &id]));
         assert_eq!(resumed["thread_id"], id.as_str());
         assert_eq!(resumed["latest"], serde_json::json!({}));
 
-        // A second start with a binding in place asks for a resume.
         let again = fx.tsk(&a, &["thread", "start"]);
         assert_exit(&again, 2);
         assert_eq!(stdout(&again), format!("resume-required:{}\n", id));
 
-        // The skip is cleared by the start: once detached, the Stop hook check asks again.
         fx.ok(&a, &["thread", "detach"]);
         assert!(fx.guard_reason(&a, None).is_some());
         fx.ok(&a, &["thread", "resume", &id]);
 
-        // A task ID is refused, with the exact message, and nothing is written.
         let before = fx.remote_ledger();
         let refused = fx.tsk(&a, &["thread", "pause", &id, "T-01", "x"]);
         assert_exit(&refused, 1);
@@ -3220,7 +3064,6 @@ mod cases {
         assert_eq!(fx.remote_ledger(), before);
         assert_exit(&fx.tsk(&a, &["thread", "pause", &id, "later", "x"]), 1);
 
-        // An empty task ID is accepted, and the entry records a null mission.
         assert_eq!(
             fx.ok(&a, &["thread", "pause", &id, "", "Review the draft"]),
             format!(
@@ -3240,7 +3083,6 @@ mod cases {
         assert!(row["mission_id"].is_null(), "{}", row);
         assert_eq!(row["latest_whats_next"], "Review the draft");
 
-        // A cloud session starts a thread with no mission too.
         fx.ok(&a, &["thread", "detach"]);
         let cloud = fx.tsk_cloud(&a, "cse_none", &["thread", "start"]);
         assert_success(&cloud);
@@ -3267,7 +3109,6 @@ mod cases {
         let id = fx.started(&a, &["thread", "start"]);
         fx.ok(&a, &["thread", "pause", &id, "", "before the mission"]);
 
-        // An unknown mission is refused, by name, and nothing is written.
         let before = fx.remote_ledger();
         let refused = fx.tsk(&a, &["thread", "set", "mission", "M-EXAMPLE-DR"]);
         assert_exit(&refused, 1);
@@ -3280,19 +3121,15 @@ mod cases {
         assert_eq!(fx.remote_ledger(), before);
         assert!(stores_no_mission(&fx, &a, &id));
 
-        // The bound thread is the default.
         assert_eq!(
             fx.ok(&a, &["thread", "set", "mission", "M-EXAMPLE-EA"]),
             format!("mission-set:{}:M-EXAMPLE-EA\n", id)
         );
-        // A set is a local write (ADR 0019): origin is unchanged until the next push.
         assert_eq!(fx.remote_ledger(), before);
         let row = fx.thread_row(&a, &id);
         assert_eq!(row["mission_id"], "M-EXAMPLE-EA");
         assert_eq!(row["mission_link"], "");
 
-        // A pause now checks the task against the mission, and records the mission. The
-        // entry written before keeps its null mission.
         fx.ok(&a, &["thread", "pause", &id, "T-1", "with the mission"]);
         let latest = fx.latest_entry(&a, &id);
         assert_eq!(latest["mission_id"], "M-EXAMPLE-EA");
@@ -3304,7 +3141,6 @@ mod cases {
         assert_eq!(stored[0]["whats_next"], "before the mission");
         assert_eq!(stored[1]["mission_id"], "M-EXAMPLE-EA");
 
-        // The mission changes with an explicit thread ID, and the earlier entry keeps M-EXAMPLE-EA.
         fx.ok(&a, &["thread", "detach"]);
         assert_eq!(
             fx.ok(&a, &["thread", "set", "mission", "M-EXAMPLE-FG", &id]),
@@ -3317,21 +3153,17 @@ mod cases {
         assert_eq!(stored.len(), 3);
         assert_eq!(stored[1]["mission_id"], "M-EXAMPLE-EA");
         assert_eq!(stored[2]["mission_id"], "M-EXAMPLE-FG");
-        // M-EXAMPLE-FG has no tasks, so a task is refused by the mission record.
         assert_exit(&fx.tsk(&a, &["thread", "pause", &id, "T-01", "x"]), 1);
 
-        // A mission known only by its briefing stores the briefing path.
         fx.ok(&a, &["thread", "set", "mission", "M-EXAMPLE-BS-01"]);
         let row = fx.thread_row(&a, &id);
         assert_eq!(row["mission_id"], "M-EXAMPLE-BS-01");
         assert_eq!(row["mission_link"], BRIEFING);
 
-        // Another clone sees the change after the push.
         fx.ok(&a, &["ledger", "push", "Publish the mission"]);
         let b_clone = fx.b();
         assert_eq!(fx.thread_row(&b_clone, &id)["mission_id"], "M-EXAMPLE-BS-01");
 
-        // --none detaches the mission, and the briefing path goes with it.
         assert_eq!(
             fx.ok(&a, &["thread", "set", "mission", "--none"]),
             format!("mission-cleared:{}\n", id)
@@ -3343,12 +3175,10 @@ mod cases {
         let refused = fx.tsk(&a, &["thread", "pause", &id, "T-01", "x"]);
         assert_exit(&refused, 1);
         assert!(stderr(&refused).contains(NO_MISSION_ERROR));
-        // The entries are untouched.
         let stored = stored_entries(&fx, &a, &id);
         assert_eq!(stored.len(), 3);
         assert_eq!(stored[1]["mission_id"], "M-EXAMPLE-EA");
 
-        // --none with an explicit thread ID, after a mission is set again.
         fx.ok(&a, &["thread", "set", "mission", "M-EXAMPLE-EA"]);
         fx.ok(&a, &["thread", "detach"]);
         assert_eq!(
@@ -3357,8 +3187,6 @@ mod cases {
         );
         assert!(stores_no_mission(&fx, &a, &id));
 
-        // Refusals: no binding and no thread ID, an unknown thread, a bad ID, and --none
-        // with a mission ID.
         let unbound = fx.tsk(&a, &["thread", "set", "mission", "M-EXAMPLE-EA"]);
         assert_exit(&unbound, 1);
         assert!(
@@ -3392,7 +3220,6 @@ mod cases {
         fx.ok(&a, &["ledger", "push", "Add the mission"]);
         let id = fx.started(&a, &["thread", "start", "M-EXAMPLE-EJ"]);
 
-        // No entry yet: the existing text, with nothing about a latest entry.
         let none = fx.session_context(&a, "s-le-1", "claude");
         assert!(
             none.contains("The current focus of this thread is mission M-EXAMPLE-EJ"),
@@ -3401,7 +3228,6 @@ mod cases {
         );
         assert!(!none.contains("latest pause entry"), "{}", none);
 
-        // An entry by this actor: the task and its description, what is next, who and when.
         fx.ok(&a, &["thread", "pause", &id, "T-02", "Write the tests"]);
         let own = fx.session_context(&a, "s-le-2", "claude");
         assert!(
@@ -3419,7 +3245,6 @@ mod cases {
         assert!(!own.contains("WARNING"), "{}", own);
         assert!(!own.contains("now. The person confirmed it"), "{}", own);
 
-        // A start by `tsk harness wake` is unattended: it runs the resume, with no wait.
         let unattended =
             fx.session_context_with(&a, "s-le-2u", "claude", &[("TSK_UNATTENDED", "1")]);
         assert!(
@@ -3441,11 +3266,8 @@ mod cases {
             unattended
         );
 
-        // An entry by another actor adds a warning that names it.
         fx.ok(&b, &["thread", "resume", &id]);
         fx.ok(&b, &["thread", "pause", &id, "T-01", "Review the diff"]);
-        // The earlier starts of `a` recorded sessions, which are local until pushed, and a
-        // fetch keeps local changes. Publish them so the next start reads what `b` wrote.
         fx.ok(&a, &["ledger", "push", "Publish the recorded sessions"]);
         let other = fx.session_context(&a, "s-le-3", "claude");
         assert!(
@@ -3463,7 +3285,6 @@ mod cases {
             other
         );
 
-        // A thread with no mission keeps the shorter text.
         fx.ok(&a, &["thread", "set", "mission", "--none"]);
         let none = fx.session_context(&a, "s-le-4", "claude");
         assert!(none.contains("This thread has no mission"), "{}", none);
@@ -3529,7 +3350,6 @@ mod cases {
             unbound
         );
         assert!(unbound.contains("M-EXAMPLE-EJ\t"), "{}", unbound);
-        // The thread is held by the session of Robot Bee, and the prompt says so.
         assert!(
             unbound.contains(&format!("{} M-EXAMPLE-EJ", id)) && unbound.contains(" held by Robot Bee ("),
             "{}",
@@ -3560,7 +3380,6 @@ mod cases {
         );
         let attach = "To attach a mission, run `tsk thread set mission <mission-id>`.";
 
-        // No pause entry yet.
         for (session, format) in [("s-nm-1", "claude"), ("s-nm-2", "copilot")] {
             let context = fx.session_context(&a, session, format);
             let expected = format!(
@@ -3575,7 +3394,6 @@ mod cases {
             );
         }
 
-        // With a pause entry, its what's next.
         fx.ok(&a, &["thread", "pause", &id, "", "Review the draft"]);
         for (session, format) in [("s-nm-3", "claude"), ("s-nm-4", "copilot")] {
             let context = fx.session_context(&a, session, format);
@@ -3586,7 +3404,6 @@ mod cases {
             assert!(context.contains(&expected), "{}", context);
         }
 
-        // With a mission, the context is the mission's, and says nothing of "no mission".
         fx.ok(&a, &["thread", "set", "mission", "M-EXAMPLE-EJ"]);
         let context = fx.session_context(&a, "s-nm-5", "claude");
         assert!(
@@ -3599,9 +3416,6 @@ mod cases {
         assert!(!context.contains("has no mission"), "{}", context);
     }
 
-    // --- Status, discard and decision dates ---
-
-    /// The change line `status` prints for a mission record written locally.
     fn mission_change() -> String {
         "data\tmissions\tadded 1\tmodified 0\tdeleted 0".to_string()
     }
@@ -3681,8 +3495,6 @@ mod cases {
         expected.push(mission_change());
         expected.push("data\ttasks\tadded 1\tmodified 0\tdeleted 0".to_string());
         expected.push("docs\tlocal changes".to_string());
-        // Sorted by path.
-        // A write of a file with no id (the seed index) gives it the id of its path.
         expected.push("docs\tA\tindex.5a94a939.md".to_string());
         expected.push("docs\tD\tindex.md".to_string());
         expected.push("docs\tA\tlocal-note.1c0de01a.md".to_string());
@@ -3690,18 +3502,15 @@ mod cases {
         expected.push("data\tremote\tup to date".to_string());
         expected.push("docs\tremote\tup to date".to_string());
         assert_eq!(status_lines(&fx, &a), expected);
-        // Status wrote nothing: the changes are all still there.
         assert_eq!(status_lines(&fx, &a), expected);
         assert!(fx
             .ok(&a, &["mission", "list", "--porcelain"])
             .contains("M-EXAMPLE-DG"));
 
-        // The other clone never saw any of it.
         fx.ok(&other, &["ledger", "fetch"]);
         assert_eq!(fx.ok(&other, &["mission", "list", "--porcelain"]), "");
         assert_exit(&fx.get(&other, "local-note.md"), 1);
 
-        // Without --yes: the same summary, no remote lines, exit 1, nothing changes.
         let dry = fx.tsk(&a, &["ledger", "discard", "--porcelain"]);
         assert_exit(&dry, 1);
         assert_eq!(
@@ -3733,17 +3542,14 @@ mod cases {
             fx.ok(&a, &["ledger", "doc", "get", "index.md"]),
             "# Changed\n"
         );
-        // Origin was not touched, and a second discard is harmless.
         assert_eq!(fx.remote_ledger(), ledger_before);
         assert_eq!(fx.remote_docs(), docs_before);
         assert_eq!(fx.ok(&a, &["ledger", "discard", "--yes"]), "discarded\n");
         assert_eq!(status_lines(&fx, &other), clean_status("up to date"));
-        // A clean store has nothing to confirm.
         assert_eq!(
             fx.ok(&a, &["ledger", "discard", "--porcelain"]),
             "data\tclean\ndocs\tclean\n"
         );
-        // The ledger still works after a discard.
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-BG", "After"]);
         fx.ok(&a, &["ledger", "push", "After the discard"]);
         fx.ok(&other, &["ledger", "fetch"]);
@@ -3757,8 +3563,6 @@ mod cases {
         let (a, other) = (fx.a(), fx.b());
         fx.ok(&other, &["ledger", "fetch"]);
 
-        // Behind: the other clone pushes a record and a document. What it pushed is not
-        // reported as a local change here.
         fx.ok(
             &other,
             &["mission", "create", "M-EXAMPLE-EC", "From the other clone"],
@@ -3769,7 +3573,6 @@ mod cases {
         fx.ok(&a, &["ledger", "fetch"]);
         assert_eq!(status_lines(&fx, &a), clean_status("up to date"));
 
-        // Ahead: a push that origin refuses leaves a commit that is not pushed.
         let hook = install_hook(
             &fx.origin(),
             "pre-receive",
@@ -3793,7 +3596,6 @@ mod cases {
             lines[lines.len() - 2..],
             ["data\tremote\tahead 1", "docs\tremote\tahead 1"]
         );
-        // The committed work is what the dry run lists too.
         let dry = fx.tsk(&a, &["ledger", "discard", "--porcelain"]);
         assert_exit(&dry, 1);
         assert!(
@@ -3802,7 +3604,6 @@ mod cases {
             stdout(&dry)
         );
 
-        // Diverged: the other clone pushes while this one holds its commit.
         std::fs::remove_file(&hook).unwrap();
         fx.ok(&other, &["mission", "create", "M-EXAMPLE-EC-2", "Second"]);
         fx.put(&other, "other-2.md", "other 2\n");
@@ -3827,7 +3628,6 @@ mod cases {
             lines
         );
 
-        // Discard drops the commit and lands on origin's state.
         assert_eq!(fx.ok(&a, &["ledger", "discard", "--yes"]), "discarded\n");
         assert_eq!(status_lines(&fx, &a), clean_status("up to date"));
         let missions = fx.ok(&a, &["mission", "list", "--porcelain"]);
@@ -3870,7 +3670,6 @@ mod cases {
             ["data\tremote\tunknown", "docs\tremote\tunknown"]
         );
 
-        // Discard cannot reset to a state it could not fetch, so it changes nothing.
         let refused = fx.tsk(&a, &["ledger", "discard", "--yes"]);
         assert_exit(&refused, 1);
         assert!(
@@ -3899,7 +3698,6 @@ mod cases {
         out.lines().map(str::to_string).collect()
     }
 
-    /// The Local block for one mission record and one document `h.1c0de01b.md`, written locally.
     fn local_block(extra_commits: Option<&str>) -> Vec<String> {
         let mut lines = vec!["Local   2 changes not pushed".to_string()];
         lines.push("          data  missions       1 added".to_string());
@@ -3939,7 +3737,6 @@ mod cases {
             lines[at + 2],
             "        holds 1 mission, 2 tasks, 0 threads, 0 actors"
         );
-        // The porcelain form has no Ledger block.
         assert!(!fx
             .ok(&a, &["ledger", "status", "--porcelain"])
             .contains("Ledger"));
@@ -3977,7 +3774,6 @@ mod cases {
     }
 
     pub fn status_prints_local_and_origin_in_plain_columns() {
-        // A ledger that origin does not hold yet.
         let fresh = Fixture::new();
         fresh.ok(&fresh.a(), &["ledger", "fetch"]);
         assert_eq!(
@@ -3996,7 +3792,6 @@ mod cases {
             vec!["Local   nothing to push", "Origin  up to date"]
         );
 
-        // Changes not pushed; the discard preview prints the Local block alone.
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-CP", "Human"]);
         fx.put(&a, "h.1c0de01b.md", "h\n");
         let mut expected = local_block(None);
@@ -4010,7 +3805,6 @@ mod cases {
             stderr(&dry),
             "error: this would discard the local changes above. Rerun with --yes to discard them.\n"
         );
-        // The porcelain form is the tab-separated one.
         assert!(fx
             .ok(&a, &["ledger", "status", "--porcelain"])
             .starts_with("data\tlocal changes\n"));
@@ -4020,7 +3814,6 @@ mod cases {
             "Local   nothing to push\n"
         );
 
-        // Behind: the other clone pushes a record and a document.
         fx.ok(&other, &["mission", "create", "M-EXAMPLE-DU", "Other"]);
         fx.put(&other, "o.md", "o\n");
         fx.ok(&other, &["ledger", "push", "Other change"]);
@@ -4033,7 +3826,6 @@ mod cases {
         );
         fx.ok(&a, &["ledger", "fetch"]);
 
-        // Ahead: a refused push leaves commits that are not on origin.
         let hook = install_hook(
             &fx.origin(),
             "pre-receive",
@@ -4048,7 +3840,6 @@ mod cases {
         ));
         assert_eq!(human(&fx, &a), expected);
 
-        // Diverged: the other clone pushes while this one holds its commits.
         std::fs::remove_file(&hook).unwrap();
         fx.ok(&other, &["mission", "create", "M-EXAMPLE-DV", "Other 2"]);
         fx.put(&other, "o2.md", "o2\n");
@@ -4062,7 +3853,6 @@ mod cases {
         );
         fx.ok(&a, &["ledger", "discard", "--yes"]);
 
-        // Offline: origin cannot be reached.
         let moved = fx.root.path().join("origin-away.git");
         std::fs::rename(fx.origin(), &moved).unwrap();
         let out = fx.tsk(&a, &["ledger", "status"]);
@@ -4089,7 +3879,6 @@ mod cases {
         );
         assert_eq!(stdout(&out), "");
 
-        // Status reports a clone with no ledger store, and the next action.
         let out = fx.tsk(&a, &["ledger", "status"]);
         assert_success(&out);
         assert!(
@@ -4159,7 +3948,6 @@ mod cases {
             fx.ok(&a, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"]),
             before
         );
-        // The date survives a push and a fetch on the other clone.
         fx.ok(&a, &["ledger", "push", "Decisions"]);
         let other = fx.b();
         fx.ok(&other, &["ledger", "fetch"]);
@@ -4246,7 +4034,6 @@ mod cases {
         }
         assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-ET"), before);
 
-        // The dates survive a push and a fetch on the other clone.
         fx.ok(&a, &["ledger", "push", "Question dates"]);
         let other = fx.b();
         fx.ok(&other, &["ledger", "fetch"]);
@@ -4266,14 +4053,12 @@ mod cases {
             fx.ok(&a, &["question", "edit", "M-EXAMPLE-ET", "Q-01", "Why, then?"]),
             ""
         );
-        // Only the text changes: the list keeps its columns, order and dates.
         let after = lines(&fx.ok(&a, &["question", "list", "--porcelain"]));
         assert_eq!(after.len(), 3);
         assert_eq!(after[0][..3], before[0][..3]);
         assert_eq!(after[0][3], "Why, then?");
         assert_eq!(after[1], before[1]);
         assert_eq!(after[2], before[2]);
-        // A leading dash is text, as in question add.
         fx.ok(&a, &["question", "edit", "M-EXAMPLE-ET", "Q-02", "-dash?"]);
         assert_eq!(
             mission_json(&fx, &a, "M-EXAMPLE-ET")["questions"][1]["text"],
@@ -4284,7 +4069,6 @@ mod cases {
             after[1][2]
         );
 
-        // An answered question is final.
         fx.ok(
             &a,
             &[
@@ -4342,7 +4126,6 @@ mod cases {
             "Why, then?"
         );
 
-        // The edit travels with the push.
         fx.ok(&a, &["ledger", "push", "Edit a question"]);
         let other = fx.b();
         fx.ok(&other, &["ledger", "fetch"]);
@@ -4368,7 +4151,6 @@ mod cases {
             ],
         );
         fx.ok(&a, &["decision", "add", "M-EXAMPLE-ET", "No ADR", "--by", "Alex"]);
-        // The stored path is one spelling, and a task and a date go with an ADR.
         fx.ok(
             &a,
             &[
@@ -4406,7 +4188,6 @@ mod cases {
             ],
         );
 
-        // By mission: the four columns and the ADR path last.
         let rows = lines(&fx.ok(&a, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"]));
         assert_eq!(rows.len(), 3);
         for row in &rows {
@@ -4417,7 +4198,6 @@ mod cases {
         assert_eq!(rows[2][2..], ["T-01", "Spelled long", adr]);
         assert_eq!(rows[2][0], "2026-03-14");
 
-        // By ADR across missions: the mission leads, so there are six columns.
         for spelling in [adr.to_string(), format!("./{}", adr)] {
             let found = lines(&fx.ok(&a, &["decision", "list", "--adr", &spelling, "--porcelain"]));
             assert_eq!(found.len(), 3, "{:?}", found);
@@ -4439,7 +4219,6 @@ mod cases {
             );
             assert_eq!(found[2][1..4], [rows[0][0].as_str(), "Ann", "-"][..]);
         }
-        // By mission and ADR: one mission, the five-column form.
         let one = lines(&fx.ok(
             &a,
             &["decision", "list", "M-EXAMPLE-FH", "--adr", other_adr, "--porcelain"],
@@ -4459,7 +4238,6 @@ mod cases {
             ),
             ""
         );
-        // An ADR that no decision names is not an error, even when the file is gone.
         assert_eq!(
             fx.ok(
                 &a,
@@ -4473,8 +4251,6 @@ mod cases {
             ),
             ""
         );
-        // With no mission and no --adr, every decision of every mission is listed, led by
-        // the mission, in the six columns of the ADR form.
         let every = lines(&fx.ok(&a, &["decision", "list", "--porcelain"]));
         assert!(every.len() >= 3, "{:?}", every);
         for row in &every {
@@ -4502,14 +4278,11 @@ mod cases {
             "'..'",
         );
 
-        // The record carries the path, and null when there is none.
         let json = mission_json(&fx, &a, "M-EXAMPLE-ET");
         assert_eq!(json["decisions"][0]["adr"], adr);
         assert_eq!(json["decisions"][1]["adr"], serde_json::Value::Null);
         assert_eq!(json["decisions"][2]["adr"], adr);
 
-        // A path is checked against the repository the command runs in, from any
-        // directory of its working tree.
         let nested = a.join("docs");
         let out = fx.tsk(
             &nested,
@@ -4532,7 +4305,6 @@ mod cases {
             2
         );
 
-        // Refused paths write nothing.
         let before = fx.ok(&a, &["decision", "list", "--adr", adr, "--porcelain"]);
         let count = fx.ok(&a, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"]);
         fails(
@@ -4602,7 +4374,6 @@ mod cases {
             before
         );
 
-        // The links travel with the push, and the other clone finds them without the file.
         fx.ok(&a, &["ledger", "push", "Decisions with ADRs"]);
         let other = fx.b();
         fx.ok(&other, &["ledger", "fetch"]);
@@ -4642,7 +4413,6 @@ mod cases {
                 ])
             );
 
-            // A removed number stays gone, the highest one included.
             assert_eq!(fx.ok(&a, &["mission", command, "remove", "M-EXAMPLE-CY", "2"]), "");
             assert_eq!(list(&a, "M-EXAMPLE-CY"), "1\tone\n3\tthree\n");
             assert_eq!(
@@ -4700,7 +4470,6 @@ mod cases {
                 "is one line",
             );
             assert_eq!(list(&a, "M-EXAMPLE-CY"), "1\tone\n3\tthree\n5\t-dash five\n");
-            // Another mission has lists of its own.
             assert_eq!(list(&a, "M-EXAMPLE-FH"), "");
             assert_eq!(
                 fx.ok(&a, &["mission", command, "add", "M-EXAMPLE-FH", "mine"]),
@@ -4708,7 +4477,6 @@ mod cases {
             );
         }
 
-        // The two lists count apart, and the lists travel with the push.
         let record = mission_json(&fx, &a, "M-EXAMPLE-CY");
         assert_eq!(record["constraints"], record["out_of_scope"]);
         fx.ok(&a, &["ledger", "push", "Lists"]);
@@ -4785,7 +4553,6 @@ mod cases {
             }
             out.lines().map(str::to_string).collect()
         };
-        // The same command with --porcelain prints the tab-separated form.
         let squeeze = |line: &str| line.split_whitespace().collect::<Vec<_>>().join("\t");
         let same_cells = |args: &[&str]| {
             let mut porcelain = args.to_vec();
@@ -4833,7 +4600,6 @@ mod cases {
             fx.ok(&a, &["task", "list", "M-EXAMPLE-BB", "--porcelain"]),
             "T-01\ttodo\t-\tWrite it\t-\nT-02\tin-progress\tT-01\tTest it\t-\n"
         );
-        // The JSON form is not aligned.
         assert!(fx.ok(&a, &["mission", "list", "--json"]).starts_with("[{"));
     }
 
@@ -4857,7 +4623,6 @@ mod cases {
             assert_exit(&out, 1);
             assert_eq!(stderr(&out), format!("error: {}\n", message));
             assert_eq!(stdout(&out), "");
-            // The value on stdin is refused the same way.
             let out = fx.tsk_stdin(&a, &["mission", "set", "M-EXAMPLE-EL", field, "-"], "a\nb\n");
             assert_exit(&out, 1);
             assert_eq!(stderr(&out), format!("error: {}\n", message));
@@ -4876,11 +4641,6 @@ mod cases {
         assert_eq!(after["purpose"], "v");
     }
 
-    // --- Numbers and collisions ---
-
-    /// Two missions, M-EXAMPLE-FL with one record of every kind and M-EXAMPLE-FM with none, pushed from clone
-    /// A and fetched into clone B. It is built once per test process, and each test gets a
-    /// copy.
     fn numbered_fixture() -> Fixture {
         Fixture::cached("numbered", || (build_numbered_fixture(), String::new())).0
     }
@@ -4907,7 +4667,6 @@ mod cases {
         fx
     }
 
-    /// The lines a push printed before the commit it prints last.
     fn renumber_lines(out: &Output) -> Vec<String> {
         let text = stdout(out);
         let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
@@ -4915,8 +4674,6 @@ mod cases {
         lines
     }
 
-    /// `(number, text)` of each item of a kind of a mission, oldest first. A decision has
-    /// no number to read, so its number is its place in the list.
     fn items(fx: &Fixture, dir: &Path, mission: &str, kind: &str) -> Vec<(i64, String)> {
         let record = mission_json(fx, dir, mission);
         let list = |key: &str, number: &str, field: &str| -> Vec<(i64, String)> {
@@ -4968,7 +4725,6 @@ mod cases {
         assert_eq!(fx.ok(&a, &["task", "add", "M-EXAMPLE-FL", "from a"]), "T-02\n");
         assert_eq!(fx.ok(&other, &["task", "add", "M-EXAMPLE-FL", "from b"]), "T-02\n");
 
-        // The first push has nothing to renumber: it prints the commit and nothing else.
         let first = fx.tsk(&a, &["ledger", "push", "A adds a task"]);
         assert_success(&first);
         assert_eq!(stdout(&first).lines().count(), 1);
@@ -4984,7 +4740,6 @@ mod cases {
             fx.ok(&other, &["task", "list", "M-EXAMPLE-FL", "--porcelain"]),
             expected
         );
-        // The remote holds both tasks, and the counter is past both.
         fx.ok(&a, &["ledger", "fetch"]);
         assert_eq!(fx.ok(&a, &["task", "list", "M-EXAMPLE-FL", "--porcelain"]), expected);
         assert_eq!(fx.ok(&other, &["task", "add", "M-EXAMPLE-FL", "third"]), "T-04\n");
@@ -5029,7 +4784,6 @@ mod cases {
             let texts: Vec<&str> = found.iter().map(|i| i.1.as_str()).collect();
             assert_eq!(numbers, vec![1, 2, 3], "{}", kind);
             assert_eq!(texts[1..], ["from a", "from b"], "{}", kind);
-            // The counter is past both rows, here and on the remote.
             let added = add_item(&fx, &other, "M-EXAMPLE-FL", kind, "third");
             if kind != "decision" {
                 assert_eq!(added, third, "{}", kind);
@@ -5065,7 +4819,6 @@ mod cases {
         );
         let out = fx.tsk(&other, &["ledger", "push", "B"]);
         assert_success(&out);
-        // Only T-02 collided. T-03 is free on the remote, so it keeps its number.
         assert_eq!(renumber_lines(&out), vec!["T-02 is now T-04 in M-EXAMPLE-FL"]);
         assert_eq!(
             fx.ok(&other, &["task", "list", "M-EXAMPLE-FL", "--porcelain"]),
@@ -5114,7 +4867,6 @@ mod cases {
         assert_success(&fx.tsk(&a, &["ledger", "push", "A"]));
         let out = fx.tsk(&other, &["ledger", "push", "B"]);
         assert_success(&out);
-        // Only constraint 2 collided: A added no 3.
         assert_eq!(
             renumber_lines(&out),
             vec![
@@ -5153,7 +4905,6 @@ mod cases {
         assert_success(&fx.tsk(&a, &["ledger", "push", "A"]));
         let out = fx.tsk(&other, &["ledger", "push", "B"]);
         assert_success(&out);
-        // M-EXAMPLE-FM was untouched on the other side, so its task keeps its number.
         assert_eq!(renumber_lines(&out), vec!["T-02 is now T-03 in M-EXAMPLE-FL"]);
         fx.ok(&a, &["ledger", "fetch"]);
         for dir in [&a, &other] {
@@ -5173,7 +4924,6 @@ mod cases {
     pub fn a_counter_that_both_clones_moved_is_settled_without_a_collision() {
         let fx = numbered_fixture();
         let (a, other) = (fx.a(), fx.b());
-        // A adds two outcomes and removes them: no row, but the counter moves to 4.
         fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-FL", "gone"]);
         fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-FL", "gone too"]);
         fx.ok(&a, &["mission", "objective", "remove", "M-EXAMPLE-FL", "2"]);
@@ -5182,9 +4932,7 @@ mod cases {
         assert_success(&fx.tsk(&a, &["ledger", "push", "A"]));
         let out = fx.tsk(&other, &["ledger", "push", "B"]);
         assert_success(&out);
-        // Outcome 2 is free on the remote, since A removed it: no collision, no line.
         assert_eq!(renumber_lines(&out), Vec::<String>::new());
-        // The numbers A used and dropped are not handed out again.
         assert_eq!(
             fx.ok(&other, &["mission", "objective", "add", "M-EXAMPLE-FL", "next"]),
             "4\n"
@@ -5206,7 +4954,6 @@ mod cases {
         assert!(stderr(&out).contains("missions"), "{}", stderr(&out));
         assert_eq!(stdout(&out), "");
         assert_eq!(fx.remote_ledger(), before);
-        // B's local commit stays as it was, with its own number.
         assert_eq!(
             fx.ok(&other, &["task", "list", "M-EXAMPLE-FL", "--porcelain"]),
             "T-01\ttodo\t-\tbase task\t-\nT-02\ttodo\t-\tfrom b\t-\n"
@@ -5305,8 +5052,6 @@ conformance!(
     a_conflict_that_remains_stops_the_push_and_undoes_the_renumbering,
 );
 
-// --- A ref that holds a file ledger ---
-
 #[test]
 fn a_ref_that_holds_a_file_ledger_is_refused_and_names_the_way_out() {
     if !dolt_installed() {
@@ -5314,7 +5059,6 @@ fn a_ref_that_holds_a_file_ledger_is_refused_and_names_the_way_out() {
         return;
     }
     let fx = Fixture::new();
-    // A ledger ref as the removed files backend wrote it.
     let seed = fx.root.path().join("seed");
     git(&seed, &["switch", "--quiet", "--orphan", "files-ledger"]);
     write(&seed.join(".tsk-ledger.toml"), "version = 1\n");
@@ -5366,8 +5110,6 @@ fn a_missing_dolt_binary_is_reported_with_a_hint() {
     );
 }
 
-// --- The Dolt store ---
-
 #[test]
 fn dolt_session_start_exports_the_database_path_and_warns_about_pending_commits() {
     if !dolt_installed() {
@@ -5409,7 +5151,6 @@ fn dolt_session_start_exports_the_database_path_and_warns_about_pending_commits(
         .unwrap()
         .contains(&format!("export TSK_LEDGER_WT=\"{}\"", path.display())));
 
-    // A commit that never reached the remote.
     let db = |args: &[&str]| {
         common::stop_servers(fx.root.path(), true);
         let out = crate::common::cmd("dolt")
@@ -5421,7 +5162,6 @@ fn dolt_session_start_exports_the_database_path_and_warns_about_pending_commits(
             .unwrap();
         assert!(out.status.success(), "{}", stderr(&out));
     };
-    // A data change, committed in the database and never pushed.
     fx.add_binding(&a, "pending");
     db(&["add", "-A"]);
     db(&["commit", "-m", "Pending local work"]);
@@ -5502,8 +5242,6 @@ fn session_start_names_the_import_guide_only_while_the_ledger_has_no_missions() 
     assert!(guide.starts_with("# Importing an existing plan into tsk\n"));
 }
 
-// --- Documents on the tsk/docs branch ---
-
 const AWKWARD: &str = "no newline at end \"quoted\" 'single' \\ back\n\ttab; drop table documents; -- \u{e9} \u{65e5}\u{672c} \u{1f600}\r\nlast";
 
 fn install_hook(origin: &Path, name: &str, script: &str) -> PathBuf {
@@ -5532,7 +5270,6 @@ fn dolt_documents_are_plain_files_on_the_docs_branch_and_dolt_files_on_the_ledge
 
     assert_eq!(fx.remote_branches(), published_branches());
 
-    // The docs branch: real files, one blob each, byte for byte, and no manifest.
     let files = fx.origin_files(DOCS_REF);
     assert_eq!(
         files,
@@ -5564,7 +5301,6 @@ fn dolt_documents_are_plain_files_on_the_docs_branch_and_dolt_files_on_the_ledge
     let mode = git(&fx.origin(), &["ls-tree", DOCS_REF, "README.md"]);
     assert!(mode.starts_with("100644 blob "), "{}", mode);
 
-    // The ledger branch: Dolt's files only. No Markdown, no file ledger manifest.
     let ledger_files = fx.origin_files(LEDGER_REF);
     assert!(
         ledger_files.iter().any(|f| f == "manifest"),
@@ -5578,7 +5314,6 @@ fn dolt_documents_are_plain_files_on_the_docs_branch_and_dolt_files_on_the_ledge
     );
     assert!(!ledger_files.iter().any(|f| f == ".tsk-ledger.toml"));
 
-    // A fresh clone gets the document through fetch and doc get.
     let fetch = fx.tsk(&other, &["ledger", "fetch"]);
     assert_success(&fetch);
     assert!(stdout(&fetch).trim_end().ends_with("/ledger-db"));
@@ -5597,7 +5332,6 @@ fn dolt_documents_are_plain_files_on_the_docs_branch_and_dolt_files_on_the_ledge
         fx.ok(&other, &["ledger", "doc", "list", "notes/"]),
         columns(&["notes/empty.1c0de01f.md"])
     );
-    // The documents worktree is a linked worktree of the ledger clone, beside the database.
     let docs = fx.docs_path(&other);
     assert!(docs.join("missions/M-EXAMPLE-FL.1c0de01e.md").is_file());
     let lists = |dir: &Path| {
@@ -5636,7 +5370,6 @@ fn dolt_push_prints_the_dolt_commit_or_the_docs_commit_when_only_documents_chang
         stderr(&push)
     );
 
-    // A data change alone leaves the docs branch where it is.
     fx.add_binding(&a, "only-data");
     let docs_now = fx.remote_docs();
     let push = fx.tsk(&a, &["ledger", "push", "Only data"]);
@@ -5672,10 +5405,8 @@ fn a_rejected_docs_push_stops_before_the_dolt_push_and_the_next_push_delivers_bo
         "{}",
         stderr(&failed)
     );
-    // The Dolt data did not go: a record must never name a document the remote lacks.
     assert_eq!(fx.remote_ledger(), ledger_before);
     assert_eq!(fx.remote_docs(), docs_before);
-    // Both sides keep their local state. The reader on the other clone sees neither.
     fx.ok(&other, &["ledger", "fetch"]);
     assert_exit(&fx.get(&other, "late.md"), 1);
     assert_eq!(fx.binding_count(&other), "0");
@@ -5705,7 +5436,6 @@ fn a_stale_docs_push_is_rebased_for_different_files_and_refused_for_the_same_fil
     fx.ok(&a, &["ledger", "push", "Base"]);
     fx.ok(&other, &["ledger", "fetch"]);
 
-    // Different files: the second push rebases and goes.
     fx.put(&a, "from-a.1c0de011.md", "a\n");
     fx.ok(&a, &["ledger", "push", "From A"]);
     fx.put(&other, "from-b.1c0de012.md", "b\n");
@@ -5718,13 +5448,11 @@ fn a_stale_docs_push_is_rebased_for_different_files_and_refused_for_the_same_fil
     ] {
         assert!(files.iter().any(|f| f == expected), "{:?}", files);
     }
-    // Rebased, not merged: the docs history stays linear.
     assert_eq!(
         git(&fx.origin(), &["rev-list", "--merges", "--count", DOCS_REF]),
         "0"
     );
 
-    // The same file: stop, name it, and leave the remote alone.
     fx.ok(&a, &["ledger", "fetch"]);
     fx.put(&a, "same.1c0de019.md", "from a\n");
     fx.ok(&a, &["ledger", "push", "A writes same"]);
@@ -5756,9 +5484,7 @@ fn fetch_replaces_an_empty_local_ledger_with_the_ledger_origin_gets_later() {
     }
     let fx = Fixture::new();
     let (a, b) = (fx.a(), fx.b());
-    // A runs before origin has a ledger, so it makes an empty one of its own.
     fx.ok(&a, &["ledger", "fetch"]);
-    // B publishes the first ledger: a different root.
     fx.ok(&b, &["ledger", "fetch"]);
     fx.ok(&b, &["mission", "create", "M-EXAMPLE-EK", "Made in B"]);
     fx.put(&b, "note.md", "from b\n");
@@ -5775,7 +5501,6 @@ fn fetch_replaces_an_empty_local_ledger_with_the_ledger_origin_gets_later() {
     assert!(fx.ok(&a, &["mission", "list"]).contains("M-EXAMPLE-EK"));
     assert_eq!(fx.ok(&a, &["ledger", "doc", "get", "note.md"]), "from b\n");
 
-    // The replacement is once: the next fetch is quiet, and a push works.
     let again = fx.tsk(&a, &["ledger", "fetch"]);
     assert_success(&again);
     assert!(!stderr(&again).contains("replaced"), "{}", stderr(&again));
@@ -5793,7 +5518,6 @@ fn fetch_keeps_a_local_ledger_that_holds_a_commit_of_its_own() {
     let (a, b) = (fx.a(), fx.b());
     fx.ok(&a, &["ledger", "fetch"]);
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-DG", "Made in A"]);
-    // A record, committed in the database and never pushed.
     let path = fx.ledger_path(&a);
     let db = |args: &[&str]| {
         common::stop_servers(fx.root.path(), true);
@@ -5820,8 +5544,6 @@ fn fetch_keeps_a_local_ledger_that_holds_a_commit_of_its_own() {
         "{}",
         stderr(&fetch)
     );
-    // The ledger is kept. Its documents branch is still only the creation commit, so that
-    // side has nothing to lose and origin's replaces it.
     assert!(
         !stderr(&fetch).contains(REPLACED_NOTE),
         "{}",
@@ -5897,8 +5619,6 @@ fn thread_commands_work_on_a_version_two_ledger() {
     );
 }
 
-// --- Mission and task tables and the version 8 ledger ---
-
 const TASK_TABLES: [&str; 4] = ["questions", "decisions", "task_blocks", "tasks"];
 
 const MISSION_TABLES: [&str; 10] = [
@@ -5914,8 +5634,6 @@ const MISSION_TABLES: [&str; 10] = [
     "missions",
 ];
 
-/// What a ledger below version 7 has for the constraints and out of scope of a mission: two
-/// text columns on `missions`, and no list tables or counters.
 const OLD_LISTS: [&str; 6] = [
     "drop table mission_constraints",
     "drop table mission_out_of_scope",
@@ -5925,9 +5643,6 @@ const OLD_LISTS: [&str; 6] = [
     "alter table missions add column out_of_scope longtext null",
 ];
 
-/// What a ledger below version 8 has for bindings: the `cloud_session_bindings` table, and
-/// no `bindings`. It has no `actors` and no `instances` either (version 9), no `sessions`
-/// (version 11), and none of the layout 12 tables or the `ledger_id`.
 const OLD_BINDINGS: [&str; 9] = [
     "drop table if exists sessions",
     "drop table if exists session_actors",
@@ -5940,9 +5655,6 @@ const OLD_BINDINGS: [&str; 9] = [
     "create table cloud_session_bindings (session_id varchar(255) primary key, thread_id varchar(64) not null, registered_at varchar(32) not null)",
 ];
 
-/// The statements that take a current ledger back to layout 13: no `doc_id` on
-/// `mission_documents`, whose paths lose the id they carry, and the version. The files on the
-/// documents branch lose their ids too: [`strip_document_ids`] renames them.
 fn layout_thirteen_sql() -> String {
     [
         "alter table tasks drop column ext_tracking_id",
@@ -5954,8 +5666,6 @@ fn layout_thirteen_sql() -> String {
     .join("; ")
 }
 
-/// The statements that take a current ledger back to layout 14: no `ext_tracking_id` on a task,
-/// and the version.
 fn layout_fourteen_sql() -> String {
     [
         "alter table tasks drop column ext_tracking_id",
@@ -5964,8 +5674,6 @@ fn layout_fourteen_sql() -> String {
     .join("; ")
 }
 
-/// Rename every file of a documents worktree that carries an id (`name.<id>.md`) to the name
-/// an older tsk gave it, `name.md`.
 fn strip_document_ids(root: &Path) {
     for entry in std::fs::read_dir(root).unwrap() {
         let path = entry.unwrap().path();
@@ -5981,10 +5689,6 @@ fn strip_document_ids(root: &Path) {
     }
 }
 
-/// The statements that take a current ledger back to layout 11: no `uid` on a task, a
-/// decision and a question (layout 13), `bindings` under its old name and column, no
-/// `actors.uid`, none of the two layout 12 tables, and no `ledger_id`. The rows of the
-/// bindings are kept.
 fn layout_eleven_sql() -> String {
     [
         "alter table mission_documents drop index mission_documents_doc_unique",
@@ -6006,8 +5710,6 @@ fn layout_eleven_sql() -> String {
     .join("; ")
 }
 
-/// The statements that take a current ledger back to what versions 3 to 7 have for the
-/// lists and the bindings, joined for one `dolt sql` call.
 fn old_schema() -> String {
     OLD_LISTS
         .iter()
@@ -6017,10 +5719,6 @@ fn old_schema() -> String {
         .join("; ")
 }
 
-/// The statements that take the missions of a current ledger back to what layouts 3 to 9
-/// have: no `code` column, and the code as the ID in every table that names a mission. A
-/// mission made by this binary has a random ID, so each table is rewritten to the code.
-/// A fixture for an older layout runs them first, then removes what that layout lacks.
 fn layout_nine_sql() -> String {
     let mut sql = vec![
         "set foreign_key_checks = 0".to_string(),
@@ -6063,8 +5761,6 @@ fn layout_nine_sql() -> String {
     sql.join("; ")
 }
 
-/// What a ledger below version 5 has for `threads`: no `mission_id`, and a briefing path
-/// that is never null.
 const OLD_THREADS: [&str; 2] = [
     "alter table threads drop column mission_id",
     "alter table threads modify column briefing_path varchar(1024) not null",
@@ -6083,8 +5779,6 @@ impl Fixture {
         self.dolt_sql(dir, "show tables")
     }
 
-    /// A published Dolt ledger at version 2, as the previous release left it: clone A
-    /// drops the mission tables, records the version and pushes.
     fn version_two_ledger() -> Fixture {
         Fixture::cached("version-two", || {
             (Fixture::build_version_two_ledger(), String::new())
@@ -6096,7 +5790,6 @@ impl Fixture {
         let fx = Fixture::new();
         let a = fx.a();
         fx.ok(&a, &["ledger", "fetch"]);
-        // The document first: a write of a document upgrades a ledger to the current layout.
         fx.put(&a, "base.md", "base\n");
         let mut sql: Vec<String> = MISSION_TABLES
             .iter()
@@ -6112,8 +5805,6 @@ impl Fixture {
 }
 
 impl Fixture {
-    /// A published Dolt ledger at version 3, as the previous release left it: one mission
-    /// with an objective outcome and a blocker, and no task, decision or question tables.
     fn version_three_ledger() -> Fixture {
         Fixture::cached("version-three", || {
             (Fixture::build_version_three_ledger(), String::new())
@@ -6159,7 +5850,6 @@ fn a_version_three_ledger_reads_without_task_tables_and_the_first_record_write_u
     assert_eq!(fx.manifest_version(&other), "3");
     assert!(!fx.tables(&other).contains("tasks"));
 
-    // Reads see the missions and no records, and write nothing.
     assert_eq!(fx.ok(&other, &["task", "list", "M-EXAMPLE-DX", "--porcelain"]), "");
     assert_eq!(
         fx.ok(&other, &["decision", "list", "M-EXAMPLE-DX", "--porcelain"]),
@@ -6171,7 +5861,6 @@ fn a_version_three_ledger_reads_without_task_tables_and_the_first_record_write_u
     assert_eq!(parsed["tasks"], serde_json::json!([]));
     assert_eq!(parsed["decisions"], serde_json::json!([]));
     assert_eq!(parsed["questions"], serde_json::json!([]));
-    // A refused write upgrades nothing.
     let out = fx.tsk(&other, &["task", "add", "M-EXAMPLE-DR", "x"]);
     assert_exit(&out, 1);
     assert!(stderr(&out).contains("no such mission: M-EXAMPLE-DR"));
@@ -6181,8 +5870,6 @@ fn a_version_three_ledger_reads_without_task_tables_and_the_first_record_write_u
         "c\n0\n"
     );
 
-    // The first write creates the tables, adds the counters, adds the thread column and
-    // records version 9.
     assert_eq!(
         fx.ok(&other, &["task", "add", "M-EXAMPLE-DX", "First on version 3"]),
         "T-01\n"
@@ -6199,7 +5886,6 @@ fn a_version_three_ledger_reads_without_task_tables_and_the_first_record_write_u
         ),
         "next_task,next_question\n1,1\n2,1\n"
     );
-    // The mission rows are intact.
     assert_eq!(
         fx.ok(&other, &["mission", "list", "--porcelain"]),
         "M-EXAMPLE-BW\ttodo\t-\t-\tDependency\nM-EXAMPLE-DX\ttodo\tM-EXAMPLE-BW\t-\tMade on three\n"
@@ -6212,7 +5898,6 @@ fn a_version_three_ledger_reads_without_task_tables_and_the_first_record_write_u
     );
     assert_eq!(after["blocked_by"][0]["id"], "M-EXAMPLE-BW");
     assert_eq!(after["tasks"][0]["description"], "First on version 3");
-    // Every record kind works afterwards.
     fx.ok(&other, &["task", "add", "M-EXAMPLE-DX", "Second"]);
     fx.ok(&other, &["task", "block", "M-EXAMPLE-DX", "T-02", "T-01"]);
     fx.ok(
@@ -6226,7 +5911,6 @@ fn a_version_three_ledger_reads_without_task_tables_and_the_first_record_write_u
         "Q-01\n"
     );
 
-    // The other clone is still at version 3 until the push.
     assert_eq!(fx.manifest_version(&a), "3");
     fx.ok(&other, &["ledger", "push", "First task"]);
     fx.ok(&a, &["ledger", "fetch"]);
@@ -6297,7 +5981,6 @@ fn a_version_two_ledger_reads_as_no_missions_and_the_first_mission_write_upgrade
     fx.ok(&other, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&other), "2");
 
-    // Reads behave as an empty mission set and write nothing.
     assert_eq!(fx.ok(&other, &["mission", "list", "--porcelain"]), "");
     assert_eq!(fx.ok(&other, &["mission", "list", "--json"]), "[]\n");
     for args in [
@@ -6332,13 +6015,10 @@ fn a_version_two_ledger_reads_as_no_missions_and_the_first_mission_write_upgrade
         fx.dolt_sql(&other, "select count(*) as c from dolt_status"),
         "c\n0\n"
     );
-    // Everything else a version 2 ledger did still works, and it pushes.
     assert_eq!(
         fx.ok(&other, &["ledger", "doc", "get", "base.md"]),
         "base\n"
     );
-    // The first mission write creates the tables, the column and records version 9 in one
-    // change.
     fx.ok(&other, &["mission", "create", "M-EXAMPLE-FL", "First on version 2"]);
     assert_eq!(fx.manifest_version(&other), "15");
     let tables = fx.tables(&other);
@@ -6356,7 +6036,6 @@ fn a_version_two_ledger_reads_as_no_missions_and_the_first_mission_write_upgrade
         fx.ok(&other, &["mission", "list", "--porcelain"]),
         "M-EXAMPLE-FL\ttodo\t-\t-\tFirst on version 2\n"
     );
-    // The other clone is still at version 2 until the push.
     assert_eq!(fx.manifest_version(&a), "2");
     fx.ok(&other, &["ledger", "push", "First mission"]);
     fx.ok(&a, &["ledger", "fetch"]);
@@ -6378,15 +6057,12 @@ fn a_version_two_ledger_upgrades_at_the_first_thread_write_and_not_before() {
     let fx = Fixture::version_two_ledger();
     let (a, other) = (fx.a(), fx.b());
     fx.ok(&other, &["ledger", "fetch"]);
-    // A briefing as an older tsk wrote it: no id in the name. A write of a document would
-    // upgrade the ledger, so the file is written into the worktree.
     let briefing = fx.docs_path(&other).join("missions/operational");
     std::fs::create_dir_all(&briefing).unwrap();
     std::fs::write(briefing.join("M-EXAMPLE-BS-01-old.md"), "# Old\n").unwrap();
     fx.ok(&other, &["ledger", "push", "A briefing"]);
     assert_eq!(fx.manifest_version(&other), "2");
 
-    // Reads and refused writes upgrade nothing.
     assert_eq!(fx.ok(&other, &["thread", "list"]), "");
     assert_exit(&fx.tsk(&other, &["thread", "start", "M-EXAMPLE-DR"]), 1);
     assert_exit(
@@ -6400,7 +6076,6 @@ fn a_version_two_ledger_upgrades_at_the_first_thread_write_and_not_before() {
         "c\n0\n"
     );
 
-    // The first thread write creates the tables and the column and records version 9.
     let started = fx.ok(&other, &["thread", "start", "M-EXAMPLE-BS-01"]);
     let id = started
         .trim_end()
@@ -6422,7 +6097,6 @@ fn a_version_two_ledger_upgrades_at_the_first_thread_write_and_not_before() {
         ),
         "mission_id,briefing_path\nM-EXAMPLE-BS-01,missions/operational/M-EXAMPLE-BS-01-old.7391a6fe.md\n"
     );
-    // The start pushed itself.
     assert_eq!(fx.manifest_version(&a), "2");
     fx.ok(&a, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&a), "15");
@@ -6430,9 +6104,6 @@ fn a_version_two_ledger_upgrades_at_the_first_thread_write_and_not_before() {
 }
 
 impl Fixture {
-    /// A published Dolt ledger at version 4, as the previous release left it: `threads`
-    /// has no `mission_id`, its `briefing_path` is not null, and it holds one legacy
-    /// thread for the briefing of M-EXAMPLE-BS-01.
     fn version_four_ledger() -> Fixture {
         Fixture::cached("version-four", || {
             (Fixture::build_version_four_ledger(), String::new())
@@ -6474,7 +6145,6 @@ fn a_version_four_ledger_reads_threads_and_upgrades_at_the_first_thread_start() 
     fx.ok(&other, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&other), "4");
 
-    // Reads see the legacy thread with a derived mission ID, and write nothing.
     let row = fx.thread_row(&other, "aaaa1111");
     assert_eq!(row["mission_id"], "M-EXAMPLE-BS-01");
     assert_eq!(row["mission_link"], BRIEFING);
@@ -6482,7 +6152,6 @@ fn a_version_four_ledger_reads_threads_and_upgrades_at_the_first_thread_start() 
     let context = fx.session_context(&other, "s-four", "claude");
     assert!(context.contains("No thread binding"), "{}", context);
     assert_eq!(fx.ok(&other, &["thread", "skip"]), "skipped\n");
-    // Refused writes upgrade nothing either.
     let refused = fx.tsk(&other, &["thread", "start", "M-EXAMPLE-DR"]);
     assert_exit(&refused, 1);
     assert!(stderr(&refused).contains("M-EXAMPLE-DR"), "{}", stderr(&refused));
@@ -6496,7 +6165,6 @@ fn a_version_four_ledger_reads_threads_and_upgrades_at_the_first_thread_start() 
         "c\n0\n"
     );
 
-    // A pause appends an entry, which needs no new column: the version stays 4.
     fx.ok(&other, &["thread", "pause", "aaaa1111", "", "carry on"]);
     assert_eq!(fx.manifest_version(&other), "4");
     assert_eq!(
@@ -6505,7 +6173,6 @@ fn a_version_four_ledger_reads_threads_and_upgrades_at_the_first_thread_start() 
     );
     fx.ok(&other, &["thread", "detach"]);
 
-    // The first thread start alters the table and records version 9, in its own push.
     let id = fx.started(&other, &["thread", "start", "M-EXAMPLE-BS-01"]);
     assert_eq!(fx.manifest_version(&other), "15");
     assert_eq!(
@@ -6520,7 +6187,6 @@ fn a_version_four_ledger_reads_threads_and_upgrades_at_the_first_thread_start() 
     );
     assert_eq!(fx.thread_row(&other, "aaaa1111")["mission_id"], "M-EXAMPLE-BS-01");
 
-    // The other clone takes the upgrade with its next fetch.
     assert_eq!(fx.manifest_version(&a), "4");
     fx.ok(&a, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&a), "15");
@@ -6530,10 +6196,6 @@ fn a_version_four_ledger_reads_threads_and_upgrades_at_the_first_thread_start() 
 
 #[test]
 fn a_ledger_version_the_binary_does_not_know_stops_every_command_at_the_manifest_check() {
-    // What the previous release does with a Dolt ledger the new release has written:
-    // the manifest check is the first thing every command runs. The supported list is
-    // faked in a unit test (ledger::manifest); here a version no release knows yet
-    // stands in, because this binary supports 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10.
     if !dolt_installed() {
         eprintln!("note: dolt is not installed; skipping");
         return;
@@ -6603,14 +6265,11 @@ fn dolt_status_labels_a_schema_upgrade_and_hides_the_lines_it_caused() {
     let (a, other) = (fx.a(), fx.b());
     fx.ok(&other, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&other), "2");
-    // Before any write there is nothing to label.
     assert_eq!(
         fx.ok(&other, &["ledger", "status", "--porcelain"]),
         "data\tclean\ndocs\tclean\ndata\tremote\tup to date\ndocs\tremote\tup to date\n"
     );
 
-    // The first write upgrades the layout and adds a mission. The status shows the
-    // upgrade as one change and the mission as another, and no manifest or schema lines.
     fx.ok(
         &other,
         &["mission", "create", "M-EXAMPLE-DO", "First on version 2"],
@@ -6640,8 +6299,6 @@ fn dolt_status_labels_a_schema_upgrade_and_hides_the_lines_it_caused() {
         Some("data\tclean")
     );
 
-    // Clone A takes the upgrade with its fetch. Its next write is an ordinary change:
-    // origin has the same version, so there is no label.
     fx.ok(&a, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&a), "15");
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-DB", "After the upgrade"]);
@@ -6667,8 +6324,6 @@ fn dolt_status_keeps_the_rows_a_person_changed_in_an_upgrade_write() {
         eprintln!("note: dolt is not installed; skipping");
         return;
     }
-    // Version 3 holds two missions. The write edits one of them. Dolt counts both rows
-    // as modified because the table gained columns; only the edited one is a change.
     let fx = Fixture::version_three_ledger();
     let other = fx.b();
     fx.ok(&other, &["ledger", "fetch"]);
@@ -6686,8 +6341,6 @@ fn dolt_status_keeps_the_rows_a_person_changed_in_an_upgrade_write() {
 }
 
 impl Fixture {
-    /// A published Dolt ledger at version 5, as the previous release left it: a mission
-    /// with a task and a decision, and a `decisions` table without `adr_path`.
     fn version_five_ledger() -> Fixture {
         Fixture::cached("version-five", || {
             (Fixture::build_version_five_ledger(), String::new())
@@ -6744,7 +6397,6 @@ fn a_version_five_ledger_reads_decisions_and_the_first_adr_write_adds_the_column
         .dolt_sql(&other, "show create table decisions")
         .contains("adr_path"));
 
-    // Reads see the decision with no ADR, and write nothing.
     assert_eq!(
         fx.ok(&other, &["decision", "list", "M-EXAMPLE-DX", "--porcelain"]),
         "2026-01-02\tAlex\tT-01\tOld call\t-\n"
@@ -6758,7 +6410,6 @@ fn a_version_five_ledger_reads_decisions_and_the_first_adr_write_adds_the_column
     );
     let record = json(&fx.ok(&other, &["mission", "list", "M-EXAMPLE-DX", "--json"]));
     assert_eq!(record["decisions"][0]["adr"], serde_json::Value::Null);
-    // A write that is refused upgrades nothing, an ADR that is not a file included.
     let refused = fx.tsk(
         &other,
         &[
@@ -6782,7 +6433,6 @@ fn a_version_five_ledger_reads_decisions_and_the_first_adr_write_adds_the_column
         fx.dolt_sql(&other, "select count(*) as c from dolt_status"),
         "c\n0\n"
     );
-    // The first write that names an ADR adds the column.
     std::fs::create_dir_all(other.join("docs/adr")).unwrap();
     write(&other.join("docs/adr/0001-first.md"), "# ADR 1\n");
     fx.ok(
@@ -6809,7 +6459,6 @@ fn a_version_five_ledger_reads_decisions_and_the_first_adr_write_adds_the_column
         ),
         "COLUMN_NAME,IS_NULLABLE,COLUMN_TYPE\nadr_path,YES,varchar(1024)\n"
     );
-    // The old decision keeps its row, with a null path.
     assert_eq!(
         fx.ok(&other, &["decision", "list", "M-EXAMPLE-DX", "--porcelain"]),
         "2026-01-02\tAlex\tT-01\tOld call\t-\n2026-01-03\tAlex\t-\tNew call\tdocs/adr/0001-first.md\n"
@@ -6818,7 +6467,6 @@ fn a_version_five_ledger_reads_decisions_and_the_first_adr_write_adds_the_column
         fx.dolt_sql(&other, "select seq, adr_path from decisions order by seq"),
         "seq,adr_path\n1,\n2,docs/adr/0001-first.md\n"
     );
-    // The status labels the upgrade, and shows the one decision that was added.
     assert_eq!(
         fx.ok(&other, &["ledger", "status", "--porcelain"]),
         "data\tlocal changes\n\
@@ -6829,7 +6477,6 @@ fn a_version_five_ledger_reads_decisions_and_the_first_adr_write_adds_the_column
          docs\tremote\tup to date\n"
     );
 
-    // The other clone is still at version 5 until the push.
     assert_eq!(fx.manifest_version(&a), "5");
     fx.ok(&other, &["ledger", "push", "First ADR link"]);
     fx.ok(&a, &["ledger", "fetch"]);
@@ -6870,10 +6517,6 @@ fn a_decision_without_an_adr_upgrades_a_version_five_ledger_too() {
 }
 
 impl Fixture {
-    /// A published Dolt ledger at version 6, as the previous release left it: the
-    /// constraints and out of scope of a mission are two text columns of `missions`.
-    /// M-EXAMPLE-DX holds lines with blanks, padding and a Windows line break, M-EXAMPLE-BN holds
-    /// only white space, and M-EXAMPLE-DT holds nothing.
     fn version_six_ledger() -> Fixture {
         Fixture::cached("version-six", || {
             (Fixture::build_version_six_ledger(), String::new())
@@ -6925,7 +6568,6 @@ fn a_version_six_ledger_reads_its_text_as_lists_and_the_first_write_moves_it() {
     fx.ok(&other, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&other), "6");
 
-    // Reads split the text by the line rule and write nothing.
     assert_eq!(
         fx.ok(&other, &["mission", "constraint", "list", "M-EXAMPLE-DX"]),
         "1\tfirst\n2\tsecond\n3\tthird\n"
@@ -6951,7 +6593,6 @@ fn a_version_six_ledger_reads_its_text_as_lists_and_the_first_write_moves_it() {
         record["out_of_scope"],
         serde_json::json!([{"n": 1, "text": "only one"}])
     );
-    // A refused write upgrades nothing.
     assert_exit(
         &fx.tsk(&other, &["mission", "constraint", "add", "M-EXAMPLE-DR", "x"]),
         1,
@@ -6969,8 +6610,6 @@ fn a_version_six_ledger_reads_its_text_as_lists_and_the_first_write_moves_it() {
         .dolt_sql(&other, "show create table missions")
         .contains("constraints_text"));
 
-    // The first write moves the text into the tables, drops the columns and records the
-    // version, in one local change with the item it added.
     assert_eq!(
         fx.ok(&other, &["mission", "constraint", "add", "M-EXAMPLE-DX", "fourth"]),
         "4\n"
@@ -7010,7 +6649,6 @@ fn a_version_six_ledger_reads_its_text_as_lists_and_the_first_write_moves_it() {
         ),
         "mission_id,seq,text\nM-EXAMPLE-DX,1,only one\n"
     );
-    // The counters follow the last item; a mission with no text keeps 1.
     assert_eq!(
         fx.dolt_sql(
             &other,
@@ -7018,7 +6656,6 @@ fn a_version_six_ledger_reads_its_text_as_lists_and_the_first_write_moves_it() {
         ),
         "id,next_constraint,next_out_of_scope\nM-EXAMPLE-BN,1,1\nM-EXAMPLE-DT,1,1\nM-EXAMPLE-DX,5,2\n"
     );
-    // The rest of the mission is intact.
     let after = mission_json_of(&fx, &other, "M-EXAMPLE-DX");
     assert_eq!(after["purpose"], "Keep me");
     assert_eq!(
@@ -7029,7 +6666,6 @@ fn a_version_six_ledger_reads_its_text_as_lists_and_the_first_write_moves_it() {
         after["constraints"][3],
         serde_json::json!({"n": 4, "text": "fourth"})
     );
-    // Numbers keep growing, and the other lists work.
     assert_eq!(
         fx.ok(
             &other,
@@ -7044,8 +6680,6 @@ fn a_version_six_ledger_reads_its_text_as_lists_and_the_first_write_moves_it() {
         ),
         "1\n"
     );
-    // The status shows the upgrade and the rows that exist because of it and the
-    // writes, not the columns that went.
     let status = fx.ok(&other, &["ledger", "status", "--porcelain"]);
     assert!(
         status.contains("data\tupgrade\tschema upgraded to version 15\n"),
@@ -7055,7 +6689,6 @@ fn a_version_six_ledger_reads_its_text_as_lists_and_the_first_write_moves_it() {
     assert!(!status.contains("manifest"), "{}", status);
     assert!(!status.contains("data\tmissions"), "{}", status);
 
-    // The other clone is still at version 6 until the push.
     assert_eq!(fx.manifest_version(&a), "6");
     fx.ok(&other, &["ledger", "push", "Move the lists"]);
     fx.ok(&a, &["ledger", "fetch"]);
@@ -7099,12 +6732,7 @@ fn a_thread_write_moves_the_lists_of_a_version_six_ledger_too() {
     );
 }
 
-// --- Bindings of every actor in one table, and the version 8 ledger ---
-
 impl Fixture {
-    /// A published Dolt ledger at version 7, as the previous release left it: the bindings
-    /// are rows of `cloud_session_bindings`, and the one thread is bound by `cse_old`.
-    /// Returns the thread ID.
     fn version_seven_ledger() -> (Fixture, String) {
         Fixture::cached("version-seven", Fixture::build_version_seven_ledger)
     }
@@ -7146,7 +6774,6 @@ fn a_version_seven_ledger_reads_its_bindings_from_the_old_table_and_the_first_wr
     fx.ok(&other, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&other), "7");
 
-    // Reads use the old table and upgrade nothing, offline or not.
     let clean = || fx.dolt_sql(&other, "select count(*) as c from dolt_status");
     assert_eq!(
         stdout(&fx.tsk_cloud(&other, "cse_old", &["thread", "binding"])),
@@ -7172,11 +6799,8 @@ fn a_version_seven_ledger_reads_its_bindings_from_the_old_table_and_the_first_wr
         .any(|t| t == "cloud_session_bindings"));
     assert!(!fx.tables(&other).lines().any(|t| t == "bindings"));
 
-    // A write upgrades: this bind creates the table, copies the rows as cloud rows, drops
-    // the old table and records version 9, and the push after it carries it.
     assert_success(&fx.tsk_cloud(&other, "cse_new", &["thread", "resume", &id, "--take-over"]));
     assert_eq!(fx.manifest_version(&other), "15");
-    // The bind is local. The next push carries the upgrade.
     fx.ok(&other, &["ledger", "push", "Upgrade to version 9"]);
     let tables = fx.tables(&other);
     assert!(tables.lines().any(|t| t == "thread_bindings"), "{}", tables);
@@ -7203,7 +6827,6 @@ fn a_version_seven_ledger_reads_its_bindings_from_the_old_table_and_the_first_wr
         ),
         BINDINGS_COLUMNS
     );
-    // The original clone picks the upgrade up from origin.
     let a = fx.a();
     fx.ok(&a, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&a), "15");
@@ -7213,18 +6836,11 @@ fn a_version_seven_ledger_reads_its_bindings_from_the_old_table_and_the_first_wr
     );
 }
 
-/// The columns of `bindings`, as `information_schema.columns` lists them. Version 9 leaves
-/// the table as version 8 made it.
 const BINDINGS_COLUMNS: &str =
     "COLUMN_NAME,COLUMN_TYPE\ninstance,varchar(255)\nkind,\"enum('cloud','worktree')\"\n\
      thread_id,varchar(64)\nregistered_at,varchar(32)\n";
 
-// --- Actors and harness instances, and the version 9 ledger ---
-
 impl Fixture {
-    /// A published Dolt ledger at version 8, as the previous release left it: no `actors`
-    /// and no `instances` table, and the one thread is bound by `cse_old`. Returns the
-    /// thread ID.
     fn version_eight_ledger() -> (Fixture, String) {
         Fixture::cached("version-eight", Fixture::build_version_eight_ledger)
     }
@@ -7267,7 +6883,6 @@ fn a_version_eight_ledger_reads_without_actor_tables_and_the_first_registration_
     assert!(!tables.lines().any(|t| t == "actors"), "{}", tables);
     assert!(!tables.lines().any(|t| t == "instances"), "{}", tables);
 
-    // Reads see no actor, and upgrade nothing.
     let clean = || fx.dolt_sql(&other, "select count(*) as c from dolt_status");
     assert_eq!(
         stdout(&fx.tsk_cloud(&other, "cse_old", &["thread", "binding"])),
@@ -7287,8 +6902,6 @@ fn a_version_eight_ledger_reads_without_actor_tables_and_the_first_registration_
     assert_eq!(fx.manifest_version(&other), "8");
     assert_eq!(clean(), "c\n0\n");
 
-    // The first registration upgrades: both tables are made, every binding row is kept,
-    // and version 9 is recorded in the same local change.
     let registered = fx.tsk_cloud(
         &other,
         "cse_old",
@@ -7333,7 +6946,6 @@ fn a_version_eight_ledger_reads_without_actor_tables_and_the_first_registration_
         "{}",
         status
     );
-    // The registration is local until the next push, which carries the upgrade too.
     fx.ok(&other, &["ledger", "push", "Upgrade to version 9"]);
     let a = fx.a();
     fx.ok(&a, &["ledger", "fetch"]);
@@ -7362,7 +6974,6 @@ fn a_marker_file_on_a_version_seven_ledger_is_migrated_by_a_write_that_upgrades_
     fx.ok(&other, &["ledger", "fetch"]);
     write(&fx.marker(&other), &format!("{}\n", id));
 
-    // Without a fetch the marker is read and left, and the ledger is not written.
     assert_eq!(
         fx.ok(&other, &["thread", "binding", "--no-fetch"]),
         format!("worktree:{}\n", id)
@@ -7370,7 +6981,6 @@ fn a_marker_file_on_a_version_seven_ledger_is_migrated_by_a_write_that_upgrades_
     assert!(fx.marker(&other).exists());
     assert_eq!(fx.manifest_version(&other), "7");
 
-    // The row is written, the ledger is upgraded in the same local change, the file goes.
     assert_eq!(
         fx.ok(&other, &["thread", "binding"]),
         format!("worktree:{}\n", id)
@@ -7389,14 +6999,12 @@ fn a_marker_file_on_a_version_seven_ledger_is_migrated_by_a_write_that_upgrades_
             actor = actor
         )
     );
-    // The change is local: origin still holds version 7.
     let status = fx.ok(&other, &["ledger", "status", "--porcelain"]);
     assert!(
         status.contains("data\tupgrade\tschema upgraded to version 15\n"),
         "{}",
         status
     );
-    // The rows the upgrade copied are not shown as changes: only the worktree row is.
     assert!(
         status.contains("data\tthread_bindings\tadded 1\tmodified 0\tdeleted 0\n"),
         "{}",
@@ -7419,16 +7027,13 @@ fn the_stop_hook_check_reads_the_local_ledger_store_and_works_offline() {
     }
     let fx = Fixture::with_briefing();
     let a = fx.a();
-    // Unbound: the check blocks. Bound by the worktree row: it passes.
     assert!(fx.guard_reason(&a, None).is_some());
     let id = fx.started(&a, &["thread", "start", "M-EXAMPLE-BS-01"]);
     assert!(!fx.marker(&a).exists());
     let start = fx.tsk_cloud(&a, "cse_off", &["thread", "resume", &id, "--take-over"]);
     assert_success(&start);
-    // The bind is local. The check would ask for a push, so publish it first.
     fx.ok(&a, &["ledger", "push", "Publish the binding"]);
 
-    // The origin is gone: the check never fetches, so it answers from the local store.
     let moved = fx.root.path().join("origin-away.git");
     std::fs::rename(fx.origin(), &moved).unwrap();
     assert_eq!(fx.guard_reason(&a, None), None);
@@ -7438,23 +7043,16 @@ fn the_stop_hook_check_reads_the_local_ledger_store_and_works_offline() {
         fx.ok(&a, &["thread", "binding", "--no-fetch"]),
         format!("worktree:{}\n", id)
     );
-    // A detach is a write that needs the origin, but the local store answers the check
-    // once the row is gone: nothing else in the store binds this worktree.
     std::fs::rename(&moved, fx.origin()).unwrap();
     fx.ok(&a, &["thread", "detach"]);
     std::fs::rename(fx.origin(), &moved).unwrap();
     assert!(fx.guard_reason(&a, None).is_some());
 }
 
-// --- A ledger held in a nexus repo ---
-
 const NEXUS_REF: &str = "refs/heads/ledgers/work-api/ledger";
 const NEXUS_DOCS_REF: &str = "refs/heads/ledgers/work-api/docs";
 
 impl Fixture {
-    /// A bare nexus repo whose `nexus.json` holds `work-api` as a nexus-held ledger local
-    /// to this machine, attached in the user config. Both clones carry the cached repo ID,
-    /// so the entry is found without matching the origin URL.
     fn attach_nexus(&self) -> PathBuf {
         let root = self.root.path();
         git(
@@ -7507,7 +7105,6 @@ fn a_ledger_held_in_a_nexus_repo_round_trips_between_clones() {
     let nexus = fx.attach_nexus();
     let (a, other) = (fx.a(), fx.b());
 
-    // A new ledger names the nexus ref, not the managed repo's.
     let fetch = fx.tsk(&a, &["ledger", "fetch"]);
     assert_success(&fetch);
     assert!(
@@ -7518,7 +7115,6 @@ fn a_ledger_held_in_a_nexus_repo_round_trips_between_clones() {
     );
     assert!(stdout(&fetch).trim_end().ends_with("/ledger-db"));
 
-    // Records, a document, a thread and events written in clone A.
     fx.put(&a, BRIEFING, "# Mission: conformance\n");
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-BS-01", "Conformance"]);
     fx.ok(&a, &["task", "add", "M-EXAMPLE-BS-01", "Do the thing"]);
@@ -7541,7 +7137,6 @@ fn a_ledger_held_in_a_nexus_repo_round_trips_between_clones() {
     let push = fx.ok(&a, &["ledger", "push", "First commit"]);
     assert!(!push.trim().is_empty());
 
-    // The ledger and its documents are on the nexus, and nothing is on the managed repo.
     assert!(ref_exists(&nexus, NEXUS_REF));
     assert!(ref_exists(&nexus, NEXUS_DOCS_REF));
     assert!(!ref_exists(&nexus, "refs/heads/ledgers/work-api"));
@@ -7565,7 +7160,6 @@ fn a_ledger_held_in_a_nexus_repo_round_trips_between_clones() {
         "work-api"
     );
 
-    // Clone B reads all of it from the nexus.
     let fetch = fx.tsk(&other, &["ledger", "fetch"]);
     assert_success(&fetch);
     assert!(
@@ -7589,11 +7183,9 @@ fn a_ledger_held_in_a_nexus_repo_round_trips_between_clones() {
     let resumed = json(&fx.ok(&other, &["thread", "resume", &id]));
     assert_eq!(resumed["latest"]["task_id"], "T-01");
     assert_eq!(resumed["latest"]["whats_next"], "Carry on");
-    // The bind is local, and a read of the event queue refuses local changes.
     fx.ok(&other, &["ledger", "push", "Bind B"]);
     assert_eq!(fx.ok(&other, &["events", "read-new"]).lines().count(), 1);
 
-    // A write in B reaches A through the nexus too, and a stale push merges.
     fx.ok(&other, &["task", "add", "M-EXAMPLE-BS-01", "Second"]);
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-BS-02", "Other"]);
     fx.ok(&other, &["ledger", "push", "From B"]);
@@ -7610,7 +7202,6 @@ fn a_ledger_held_in_a_nexus_repo_round_trips_between_clones() {
         .contains("M-EXAMPLE-BS-02"));
     assert_eq!(fx.remote_ledger(), None);
 
-    // A manifest that names another repo stops the push, and the nexus is unchanged.
     let before = git(&nexus, &["rev-parse", NEXUS_REF]);
     fx.dolt_sql(
         &a,
@@ -7626,9 +7217,6 @@ fn a_ledger_held_in_a_nexus_repo_round_trips_between_clones() {
     assert_eq!(git(&nexus, &["rev-parse", NEXUS_REF]), before);
 }
 
-// --- A clone that pushes between another command's refresh and its push ---
-
-/// The path of an installed program, found on `PATH` before it is changed.
 fn installed_program(name: &str) -> PathBuf {
     std::env::var_os("PATH")
         .and_then(|path| {
@@ -7639,11 +7227,6 @@ fn installed_program(name: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("{} is not on PATH", name))
 }
 
-/// A directory with a `git` stand-in. Before the first `git push` of a command that has
-/// `TSK_RACE` set, it runs that shell command once (`TSK_RACE_DONE` marks that it ran), then
-/// runs the real `git`. The first push of a command is the push of the documents, after its
-/// refresh and before the push of the data, so the shell command acts between the refresh
-/// and the pushes.
 fn race_shim(root: &Path) -> PathBuf {
     let dir = root.join("race-shim");
     std::fs::create_dir_all(&dir).unwrap();
@@ -7680,7 +7263,6 @@ fn a_clone_that_pushes_between_the_refresh_and_the_push_is_merged_not_overwritte
         eprintln!("note: dolt is not installed; skipping");
         return;
     }
-    // A stop asks origin first, so the rejections are said aloud.
     a_race_between_the_refresh_and_the_push(&["thread", "stop"], true, true);
 }
 
@@ -7690,14 +7272,9 @@ fn a_start_that_went_on_the_record_of_the_last_fetch_is_merged_and_says_nothing(
         eprintln!("note: dolt is not installed; skipping");
         return;
     }
-    // A start does not ask origin first, so its first rejection only shows the record was old.
     a_race_between_the_refresh_and_the_push(&["thread", "start"], false, false);
 }
 
-/// A thread command of A runs while B writes a document and a mission and pushes both, after
-/// A's command has refreshed and before it pushes. `bound` starts a thread on A first, for a
-/// command that needs one. `says_so` is whether the command asked origin before it wrote, so
-/// that the rejections of its first push are said aloud.
 fn a_race_between_the_refresh_and_the_push(args: &[&str], bound: bool, says_so: bool) {
     let fx = Fixture::fetched();
     let (a, b) = (fx.a(), fx.b());
@@ -7707,11 +7284,8 @@ fn a_race_between_the_refresh_and_the_push(args: &[&str], bound: bool, says_so: 
         fx.ok(&a, &["thread", "start"]);
     }
     fx.ok(&b, &["ledger", "fetch"]);
-    // A holds a document of its own that its thread command pushes with its data.
     fx.put(&a, "from-a.1c0de014.md", "a\n");
 
-    // B writes a document and a mission and pushes both, after A's command has refreshed
-    // and before it pushes.
     let tsk = env!("CARGO_BIN_EXE_tsk");
     let race = format!(
         "cd '{b}' && printf 'from b\\n' | '{tsk}' ledger doc put from-b.1c0de015.md && \
@@ -7729,8 +7303,6 @@ fn a_race_between_the_refresh_and_the_push(args: &[&str], bound: bool, says_so: 
         .unwrap();
     assert_success(&output);
     assert!(done.exists(), "B did not push in between");
-    // Neither push went over the other. Both sides were rejected once, then merged. A command
-    // that went on the record of the last fetch found its record old, and does not say so.
     let notes = stderr(&output);
     if says_so {
         assert!(
@@ -7752,28 +7324,20 @@ fn a_race_between_the_refresh_and_the_push(args: &[&str], bound: bool, says_so: 
     for expected in ["from-a.1c0de014.md", "from-b.1c0de015.md"] {
         assert!(files.iter().any(|f| f == expected), "{:?}", files);
     }
-    // A's local store holds B's mission, and B sees A's thread.
     assert!(fx
         .ok(&a, &["mission", "list", "--porcelain"])
         .contains("M-EXAMPLE-EI"));
     fx.ok(&b, &["ledger", "fetch"]);
-    // A stop deleted the thread. A start made one.
     let threads = if args[1] == "stop" { 0 } else { 1 };
     assert_eq!(fx.ok(&b, &["thread", "list"]).lines().count(), threads);
     assert!(fx
         .ok(&b, &["mission", "list", "--porcelain"])
         .contains("M-EXAMPLE-EI"));
-    // Nothing is left unpushed on A.
     let status = fx.ok(&a, &["ledger", "status"]);
     assert!(status.contains("nothing to push"), "{}", status);
     assert!(status.contains("up to date"), "{}", status);
 }
 
-// --- The up-to-date check: one ls-remote, and a fetch only when origin has something new ---
-
-/// A directory with a `git` stand-in that logs its arguments, one line per run, to the file
-/// named by `TSK_GIT_LOG`, then runs the real `git`. The processes that `dolt` starts find
-/// it on `PATH` too.
 fn git_log_shim(root: &Path) -> PathBuf {
     let dir = root.join("git-log-shim");
     std::fs::create_dir_all(&dir).unwrap();
@@ -7791,13 +7355,9 @@ fn git_log_shim(root: &Path) -> PathBuf {
     dir
 }
 
-/// The network operations a command started: the `git` runs whose verb is `ls-remote`,
-/// `fetch` or `push`, counting those that `dolt` started.
 #[derive(Debug, PartialEq, Eq)]
 struct NetOps {
-    /// The runs of `tsk` asking for both ledger refs at once.
     asks: usize,
-    /// Every `ls-remote`, which includes those `dolt` starts inside a fetch or a push.
     ls_remote: usize,
     fetch: usize,
     push: usize,
@@ -7826,8 +7386,6 @@ fn net_ops(log: &str) -> NetOps {
 }
 
 impl Fixture {
-    /// Run `tsk` with the logging `git` stand-in and return its output and the network
-    /// operations it started.
     fn counted(&self, dir: &Path, args: &[&str]) -> (Output, NetOps, String) {
         let log = self.root.path().join("git-log.txt");
         let _ = std::fs::remove_file(&log);
@@ -7875,8 +7433,6 @@ fn a_status_of_an_unpublished_ledger_makes_two_network_calls() {
     let a = fx.a();
     fx.ok(&a, &["ledger", "fetch"]);
 
-    // The combined fetch fails because origin lacks the refs, and one question to origin
-    // says so. Neither ref is fetched again, and the question is not repeated.
     let (_, ops) = fx.counted_ok(&a, &["ledger", "status"]);
     assert_eq!(
         ops,
@@ -7899,11 +7455,9 @@ fn a_refresh_with_nothing_new_asks_origin_once_and_fetches_nothing() {
     let (a, b) = (fx.a(), fx.b());
     fx.ok(&b, &["ledger", "fetch"]);
 
-    // The first fetch of a clone brings the data. The second finds nothing new.
     let (output, ops, log) = fx.counted(&b, &["ledger", "fetch"]);
     assert_success(&output);
     assert_eq!(ops, NOTHING_NEW);
-    // One question names both refs, so one connection answers for the data and the documents.
     assert!(
         log.contains(&format!("ls-remote origin {} {}", LEDGER_REF, DOCS_REF)),
         "{}",
@@ -7913,14 +7467,12 @@ fn a_refresh_with_nothing_new_asks_origin_once_and_fetches_nothing() {
     assert_eq!(ops, NOTHING_NEW);
     let (_, ops) = fx.counted_ok(&b, &["thread", "list"]);
     assert_eq!(ops, NOTHING_NEW);
-    // A push does not ask origin first: the record of the last fetch stands in for it.
     let (_, ops) = fx.counted_ok(&b, &["ledger", "push", "Nothing"]);
     assert_eq!(ops, NO_NET);
     let (output, ops, _) = fx.counted(&b, &["thread", "session-start", "--format", "claude"]);
     assert_success(&output);
     assert_eq!(ops, NOTHING_NEW);
 
-    // The same holds on the clone that pushed: its own push is recorded as fetched.
     fx.put(&a, "late.md", "late\n");
     fx.add_binding(&a, "late");
     let (_, ops) = fx.counted_ok(&a, &["ledger", "push", "A pushes"]);
@@ -7932,7 +7484,6 @@ fn a_refresh_with_nothing_new_asks_origin_once_and_fetches_nothing() {
     let (_, ops) = fx.counted_ok(&a, &["ledger", "status"]);
     assert_eq!(ops, NOTHING_NEW);
 
-    // A command that does not read origin starts no network operation.
     let (_, ops) = fx.counted_ok(&a, &["mission", "list"]);
     assert_eq!(
         ops,
@@ -7955,7 +7506,6 @@ fn a_change_on_origin_is_fetched_once_and_then_the_check_is_quiet_again() {
     let (a, b) = (fx.a(), fx.b());
     fx.ok(&b, &["ledger", "fetch"]);
 
-    // A changes the data and the documents.
     fx.put(&a, "late.md", "late\n");
     fx.add_binding(&a, "late");
     fx.ok(&a, &["ledger", "push", "A pushes both"]);
@@ -7963,13 +7513,11 @@ fn a_change_on_origin_is_fetched_once_and_then_the_check_is_quiet_again() {
     let (_, ops) = fx.counted_ok(&b, &["ledger", "status"]);
     assert_eq!(ops.asks, 1);
     assert!(ops.fetch >= 2, "both refs are fetched: {:?}", ops);
-    // The status fetched the remote refs and nothing else: B still has to merge.
     let (_, ops) = fx.counted_ok(&b, &["ledger", "fetch"]);
     assert_eq!(ops, NOTHING_NEW);
     assert_eq!(fx.binding_count(&b), "1");
     assert_eq!(fx.ok(&b, &["ledger", "doc", "get", "late.md"]), "late\n");
 
-    // Only the documents change: the data is not fetched.
     fx.put(&a, "later.md", "later\n");
     fx.ok(&a, &["ledger", "push", "A pushes a document"]);
     let (_, ops) = fx.counted_ok(&b, &["ledger", "fetch"]);
@@ -7990,7 +7538,6 @@ fn status_local_asks_origin_nothing_and_says_it_did_not_check() {
     let (a, b) = (fx.a(), fx.b());
     fx.ok(&b, &["ledger", "fetch"]);
 
-    // Clean, then with a data change and a document change that are not pushed.
     let (text, ops) = fx.counted_ok(&b, &["ledger", "status", "--local"]);
     assert_eq!(
         ops,
@@ -8028,8 +7575,6 @@ fn status_local_asks_origin_nothing_and_says_it_did_not_check() {
         porcelain
     );
 
-    // Commits not pushed are counted from what was last fetched, and origin moving is
-    // not noticed: that is what the flag means.
     fx.ok(&b, &["ledger", "push", "B pushes"]);
     fx.put(&a, "from-a.1c0de016.md", "a\n");
     fx.ok(&a, &["ledger", "push", "A pushes"]);
@@ -8038,15 +7583,10 @@ fn status_local_asks_origin_nothing_and_says_it_did_not_check() {
         text,
         "Local   nothing to push\nOrigin  not checked (--local)\n"
     );
-    // The plain status does ask, and sees A's push.
     let text = fx.ok(&b, &["ledger", "status"]);
     assert!(text.contains("to fetch"), "{}", text);
 }
 
-// --- The dolt processes of a thread write ---
-
-/// A directory with a `dolt` stand-in that logs its arguments, one line per run, to the file
-/// named by `TSK_DOLT_LOG`, then runs the real `dolt`.
 fn dolt_log_shim(root: &Path) -> PathBuf {
     let dir = root.join("dolt-log-shim");
     std::fs::create_dir_all(&dir).unwrap();
@@ -8065,7 +7605,6 @@ fn dolt_log_shim(root: &Path) -> PathBuf {
 }
 
 impl Fixture {
-    /// Run `tsk` and count the `dolt` processes it started.
     fn dolt_launches(&self, dir: &Path, args: &[&str]) -> (Output, usize) {
         let log = self.root.path().join("dolt-log.txt");
         let _ = std::fs::remove_file(&log);
@@ -8094,13 +7633,8 @@ fn a_thread_write_launches_a_handful_of_dolt_processes() {
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-DC", "Launch"]);
     fx.ok(&a, &["task", "add", "M-EXAMPLE-DC", "A task"]);
     fx.ok(&a, &["ledger", "push", "Mission"]);
-    // The first command of a machine sets the Dolt identity, which costs a process. Run
-    // one before counting.
     fx.ok(&a, &["ledger", "fetch"]);
 
-    // Each count is the refresh in one process, the writes, the commit and its reads in
-    // one process, the checks before the push in one, and the push. Before the reads were
-    // batched these took 18 or more.
     let (output, launches) = fx.dolt_launches(&a, &["thread", "start", "M-EXAMPLE-DC"]);
     assert_success(&output);
     assert!(
@@ -8122,7 +7656,6 @@ fn a_thread_write_launches_a_handful_of_dolt_processes() {
         launches
     );
 
-    // A resume of the thread this clone is bound to writes nothing.
     let (output, launches) = fx.dolt_launches(&a, &["thread", "resume", &id]);
     assert_success(&output);
     assert!(
@@ -8142,7 +7675,6 @@ fn thread_list_reads_every_thread_in_a_few_dolt_processes() {
     let a = fx.a();
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-DF", "List"]);
     fx.ok(&a, &["task", "add", "M-EXAMPLE-DF", "A task"]);
-    // Four threads, each bound to a cloud session of its own, two of them paused.
     let mut ids = Vec::new();
     for session in ["cse_one", "cse_two", "cse_three", "cse_four"] {
         let started = fx.tsk_cloud(&a, session, &["thread", "start", "M-EXAMPLE-DF"]);
@@ -8166,8 +7698,6 @@ fn thread_list_reads_every_thread_in_a_few_dolt_processes() {
 
     let (output, launches) = fx.dolt_launches(&a, &["thread", "list"]);
     assert_success(&output);
-    // The refresh with its reads, and the continuation lines of every thread. It was two
-    // processes for each thread, and more for the refresh.
     assert!(
         launches <= 3,
         "thread list launched {} dolt processes",
@@ -8180,16 +7710,11 @@ fn thread_list_reads_every_thread_in_a_few_dolt_processes() {
         .filter(|row| row["latest_whats_next"] == "Next steps")
         .collect();
     assert_eq!(paused.len(), 2);
-    // Newest pause first, then the threads that were never paused.
     assert_eq!(rows[0]["latest_whats_next"], "Next steps");
     assert_eq!(rows[1]["latest_whats_next"], "Next steps");
     assert!(rows[2]["latest_whats_next"].is_null());
 }
 
-// --- The query-by-query paths: TSK_NO_BATCH=1 gives the same output as the batched reads ---
-
-/// One command of a scripted flow, run in clone `who` (`a` or `b`). `{tid}` in an argument
-/// stands for the thread the latest `thread start` made.
 #[derive(Clone)]
 struct Run {
     who: char,
@@ -8212,7 +7737,6 @@ fn run_with_stdin(who: char, args: &[&str], stdin: &str) -> Run {
     }
 }
 
-/// What a command printed, how it ended and how many `dolt` processes it started.
 #[derive(Clone, Debug, PartialEq)]
 struct Observed {
     command: String,
@@ -8222,8 +7746,6 @@ struct Observed {
     launches: usize,
 }
 
-/// Run the script in a fresh fixture, with the batched reads or without them, and return
-/// what every command did with the ids, hashes, times and paths masked.
 fn observe(no_batch: bool, script: &[Run]) -> Vec<Observed> {
     let extra: &[(&str, &str)] = if no_batch {
         &[("TSK_NO_BATCH", "1")]
@@ -8233,12 +7755,10 @@ fn observe(no_batch: bool, script: &[Run]) -> Vec<Observed> {
     observe_with(extra, script)
 }
 
-/// [`observe`] with `extra` set in the environment of every command.
 fn observe_with(extra: &[(&str, &str)], script: &[Run]) -> Vec<Observed> {
     observe_program(None, extra, script)
 }
 
-/// [`observe_with`] for another binary than the one under test, such as an earlier release.
 fn observe_program(
     program: Option<&Path>,
     extra: &[(&str, &str)],
@@ -8247,7 +7767,6 @@ fn observe_program(
     observe_in(&Fixture::fetched(), program, extra, script)
 }
 
-/// [`observe_program`] in a fixture the caller made.
 fn observe_in(
     fx: &Fixture,
     program: Option<&Path>,
@@ -8327,8 +7846,6 @@ fn observe_in(
         .collect()
 }
 
-/// Replace what differs between two runs of the same script: the fixture path, the clone
-/// and thread ids, Dolt and git commit ids and UTC timestamps.
 fn mask_run(text: &str, root: &str, replacements: &[(String, String)]) -> String {
     let mut out = text.replace(root, "<root>");
     for (from, to) in replacements {
@@ -8369,7 +7886,6 @@ fn mask_run(text: &str, root: &str, replacements: &[(String, String)]) -> String
     masked
 }
 
-/// The length of a `2026-10-19T12:00:00Z` timestamp at the start of `chars`.
 fn timestamp_len(chars: &[char]) -> Option<usize> {
     const SHAPE: &str = "dddd-dd-ddTdd:dd:ddZ";
     if chars.len() < SHAPE.len() {
@@ -8382,7 +7898,6 @@ fn timestamp_len(chars: &[char]) -> Option<usize> {
     fits.then_some(SHAPE.len())
 }
 
-/// The `TSK_DOLT_SERVER` value that the run does not use: the third run of a script sets it.
 fn other_server_setting() -> &'static str {
     if server_on() {
         "off"
@@ -8391,12 +7906,6 @@ fn other_server_setting() -> &'static str {
     }
 }
 
-/// Run the script three times, each in a fresh fixture: with the batched reads, with
-/// `TSK_NO_BATCH=1`, and with the Dolt server switch the other way round. Require the same
-/// output, errors and exit codes from every command in the batched and the one by one
-/// runs, and in the runs with the server off and on. The one by one run must start more
-/// `dolt` processes than the batched run (when the server is off), and the run with the
-/// server must start fewer than half of those of the run without it.
 fn assert_same_three_ways(script: &[Run]) {
     let batched = observe(false, script);
     let one_by_one = observe(true, script);
@@ -8405,14 +7914,6 @@ fn assert_same_three_ways(script: &[Run]) {
     assert_same_server_runs(&batched, &flipped);
 }
 
-/// [`assert_same_three_ways`] for a script that follows [`seed_records`], given as the
-/// `tail` after the seed. The seed runs once per test process, batched, into a cached
-/// template, and its observed commands are kept. The batched and the one by one runs each
-/// start from their own copy of the seeded fixture and run only `tail`, and the seed
-/// commands themselves are compared in the batched and the one by one runs by
-/// `records_read_the_same_without_batching_and_with_the_server`. The run with the server
-/// the other way round runs the whole script in a fresh fixture, and its commands are
-/// compared with the seed and the batched tail together.
 fn assert_same_three_ways_after_seed(tail: &[Run]) {
     let run_tail = |no_batch: bool| {
         let extra: &[(&str, &str)] = if no_batch {
@@ -8440,12 +7941,8 @@ fn assert_same_three_ways_after_seed(tail: &[Run]) {
 static SEED_OBSERVED: std::sync::OnceLock<Vec<Observed>> = std::sync::OnceLock::new();
 
 impl Fixture {
-    /// A fetched ledger with [`seed_records`] written to clone A, built once per test
-    /// process. A test gets its own copy and never writes to the template.
     fn seeded_records() -> Fixture {
         Fixture::cached("seeded-records", || {
-            // Built here, not through `Fixture::fetched`: `cached` holds the template
-            // lock while it builds, and a nested `cached` call would wait on itself.
             let fx = Fixture::new();
             fx.ok(&fx.a(), &["ledger", "fetch"]);
             let seeded = observe_in(&fx, None, &[], &seed_records());
@@ -8462,8 +7959,6 @@ impl Fixture {
         .0
     }
 
-    /// What the seed commands of [`Fixture::seeded_records`] did when the template was
-    /// built, with the same masks as a run in a fresh fixture.
     fn seeded_records_observed() -> Vec<Observed> {
         Fixture::seeded_records();
         SEED_OBSERVED.get().unwrap().clone()
@@ -8514,8 +8009,6 @@ fn assert_same_observed(what: &str, batched: &[Observed], one_by_one: &[Observed
         );
     }
     let total = |runs: &[Observed]| runs.iter().map(|o| o.launches).sum::<usize>();
-    // With the Dolt server on, neither run starts a `dolt` process for its SQL, so the
-    // counts cannot tell the paths apart. The comparison of the output above stands.
     if server_on() {
         return;
     }
@@ -8528,10 +8021,6 @@ fn assert_same_observed(what: &str, batched: &[Observed], one_by_one: &[Observed
     );
 }
 
-/// Require the same output, errors and exit codes from every command in a run with the
-/// Dolt server off and a run with it on. With the server on, a command starts no `dolt`
-/// process for its SQL, so the run with the server starts fewer in total. `one` and
-/// `other` are the two runs of the script, in either order.
 fn assert_same_server_runs(one: &[Observed], other: &[Observed]) {
     let (off, on) = if server_on() {
         (other, one)
@@ -8681,7 +8170,6 @@ fn push_merge_tail() -> Vec<Run> {
     vec![
         run('a', &["ledger", "push", "Seed the records"]),
         run('b', &["ledger", "fetch"]),
-        // Both change different rows and documents, and the second push merges.
         run('a', &["task", "add", "M-EXAMPLE-DN", "From A"]),
         run_with_stdin('a', &["ledger", "doc", "put", "from-a.1c0de017.md"], "a\n"),
         run('a', &["ledger", "push", "From A"]),
@@ -8692,7 +8180,6 @@ fn push_merge_tail() -> Vec<Run> {
         run('a', &["ledger", "fetch"]),
         run('a', &["task", "list", "M-EXAMPLE-DN"]),
         run('a', &["ledger", "doc", "list"]),
-        // A linked document that is gone stops the push, with the same error.
         run('a', &["ledger", "doc", "rm", "m/design.md"]),
         run('a', &["task", "add", "M-EXAMPLE-DN", "Stopped"]),
         run('a', &["ledger", "push", "Stopped by a link"]),
@@ -8763,10 +8250,6 @@ fn thread_commands_read_the_same_without_batching_and_with_the_server() {
     assert_same_three_ways_after_seed(&tail);
 }
 
-/// With the switch off, `tsk` is the release before the server: the same output, errors and
-/// exit codes from every command, and the same number of `dolt` processes. The case runs
-/// when `TSK_BASELINE_BIN` names that release's binary (a 0.22.0 build), and skips
-/// otherwise, because the test run does not have one.
 #[test]
 fn with_the_switch_off_every_command_is_that_of_the_baseline_release() {
     if !dolt_installed() {
@@ -8804,11 +8287,7 @@ fn with_the_switch_off_every_command_is_that_of_the_baseline_release() {
     eprintln!("note: {} commands matched the baseline", commands);
 }
 
-// --- A pause, a start and a push do not ask origin first; a fresh clone fetches once ---
-
 impl Fixture {
-    /// A fetched ledger with mission M-EXAMPLE-EE and its task T-01, and a thread started on it
-    /// from clone A. Returns the fixture and the thread ID.
     fn paused_thread() -> (Fixture, String) {
         let fx = Fixture::fetched();
         let a = fx.a();
@@ -8824,8 +8303,6 @@ impl Fixture {
         (fx, id)
     }
 
-    /// Clone B adds a task to M-EXAMPLE-EE and publishes it, so that clone A's record of the
-    /// last fetch is out of date.
     fn b_moves_origin(&self, task: &str) {
         let b = self.b();
         self.ok(&b, &["ledger", "fetch"]);
@@ -8852,8 +8329,6 @@ fn a_pause_does_not_ask_origin_and_pushes_once() {
             id
         )
     );
-    // The record of the last fetch stands in for the question to origin, so the one
-    // network operation is the push of the data. The documents did not change.
     assert_eq!(
         ops,
         NetOps {
@@ -8866,7 +8341,6 @@ fn a_pause_does_not_ask_origin_and_pushes_once() {
         log
     );
 
-    // The entry reached origin.
     fx.ok(&b, &["ledger", "fetch"]);
     let list = fx.ok(&b, &["thread", "list"]);
     assert!(
@@ -8874,7 +8348,6 @@ fn a_pause_does_not_ask_origin_and_pushes_once() {
         "{}",
         list
     );
-    // Nothing is left to push on A.
     let status = fx.ok(&a, &["ledger", "status"]);
     assert!(status.contains("nothing to push"), "{}", status);
 }
@@ -8898,8 +8371,6 @@ fn a_pause_after_origin_moved_is_rejected_quietly_once_and_keeps_both_changes() 
             id
         )
     );
-    // The first rejection only shows that the record was out of date, which an ask to
-    // origin first would have shown without a note. It is not said.
     assert_eq!(stderr(&output), "");
 
     fx.ok(&b, &["ledger", "fetch"]);
@@ -8918,7 +8389,6 @@ fn a_pause_checks_what_it_does_not_know_against_a_fresh_fetch() {
     let (fx, _) = Fixture::paused_thread();
     let (a, b) = (fx.a(), fx.b());
 
-    // B starts a thread and adds a task after A's last fetch. A's record knows neither.
     fx.ok(&b, &["ledger", "fetch"]);
     let started = fx.tsk_cloud(&b, "cse_pause_b", &["thread", "start", "M-EXAMPLE-EE"]);
     assert_success(&started);
@@ -8942,7 +8412,6 @@ fn a_pause_checks_what_it_does_not_know_against_a_fresh_fetch() {
     let list = fx.ok(&a, &["thread", "list"]);
     assert!(list.contains("From A"), "{}", list);
 
-    // A thread nobody has made, and a task the mission lacks, are named as before.
     let unknown = fx.tsk(&a, &["thread", "pause", "zzzzzzzz", "", "Next"]);
     assert_exit(&unknown, 1);
     assert!(
@@ -8967,7 +8436,6 @@ fn a_thread_start_checks_the_mission_against_a_fresh_fetch_when_the_record_lacks
     fx.ok(&b, &["mission", "create", "M-EXAMPLE-DA", "Late"]);
     fx.ok(&b, &["ledger", "push", "B adds a mission"]);
 
-    // A's record does not hold M-EXAMPLE-DA yet; the start finds it on a fresh fetch.
     let started = fx.tsk_cloud(&a, "cse_late", &["thread", "start", "M-EXAMPLE-DA"]);
     assert_success(&started);
     assert!(
@@ -8994,7 +8462,6 @@ fn a_push_and_a_pause_launch_few_dolt_processes() {
     let a = fx.a();
     fx.ok(&a, &["ledger", "fetch"]);
 
-    // The refresh, the write with the commit and the reads of the push, and the push.
     let (output, launches) = fx.dolt_launches(&a, &["thread", "pause", &id, "T-01", "Next"]);
     assert_success(&output);
     assert!(
@@ -9029,8 +8496,6 @@ fn a_fresh_clone_fetches_both_refs_in_one_network_operation() {
     let fx = Fixture::with_briefing();
     let b = fx.b();
 
-    // B has no ledger store and no record: one fetch brings both refs, with no question to
-    // origin and no second fetch.
     let (output, ops, log) = fx.counted(&b, &["ledger", "fetch"]);
     assert_success(&output);
     assert_eq!(
@@ -9049,7 +8514,6 @@ fn a_fresh_clone_fetches_both_refs_in_one_network_operation() {
         fx.ok(&b, &["ledger", "doc", "get", BRIEFING]),
         "# Mission: conformance\n"
     );
-    // The next fetch finds nothing new and asks once, as before.
     let (_, ops) = fx.counted_ok(&b, &["ledger", "fetch"]);
     assert_eq!(ops, NOTHING_NEW);
 }
@@ -9062,11 +8526,9 @@ fn a_fresh_clone_of_a_new_ledger_asks_when_origin_lacks_the_refs() {
     }
     let fx = Fixture::new();
     let a = fx.a();
-    // Origin holds neither ref: the combined fetch fails and the question says so.
     let (output, ops, _) = fx.counted(&a, &["ledger", "fetch"]);
     assert_success(&output);
     assert_eq!(ops.fetch, 1);
-    // The question for both refs, as before the combined fetch existed.
     assert_eq!(ops.asks, 1);
     assert!(
         stderr(&output).contains("does not exist yet"),
@@ -9086,8 +8548,6 @@ fn a_refresh_that_finds_origin_moved_reads_the_database_in_few_processes() {
     fx.ok(&a, &["ledger", "fetch"]);
     fx.b_moves_origin("Moved");
 
-    // The reads that ride with the question, the fetch, the reads after it, and the reset
-    // with the reads that follow it. It was five.
     let (output, launches) = fx.dolt_launches(&a, &["ledger", "fetch"]);
     assert_success(&output);
     assert!(
@@ -9098,7 +8558,6 @@ fn a_refresh_that_finds_origin_moved_reads_the_database_in_few_processes() {
     let tasks = fx.ok(&a, &["task", "list", "M-EXAMPLE-EE", "--porcelain"]);
     assert!(tasks.contains("Moved"), "{}", tasks);
 
-    // A clone with a change of its own refuses to reset over it, as before, when origin moved.
     fx.ok(&b, &["task", "add", "M-EXAMPLE-EE", "Local to B"]);
     fx.ok(&a, &["task", "add", "M-EXAMPLE-EE", "From A"]);
     fx.ok(&a, &["ledger", "push", "A adds a task"]);
@@ -9118,13 +8577,7 @@ fn a_refresh_that_finds_origin_moved_reads_the_database_in_few_processes() {
     );
 }
 
-// --- Layout 10: a mission has a code that a rename changes and an internal ID that it does not ---
-
 impl Fixture {
-    /// A published Dolt ledger at version 9, as the previous release left it: the missions
-    /// table has no `code`. It holds M-EXAMPLE-DQ, with a parent, a blocker, a constraint, an
-    /// out-of-scope item, an objective, a document, two tasks with a block, a decision that
-    /// names a task, a question and a thread. Returns the thread ID.
     fn version_nine_ledger() -> (Fixture, String) {
         Fixture::cached("version-nine", Fixture::build_version_nine_ledger)
     }
@@ -9179,14 +8632,11 @@ impl Fixture {
         (fx, id)
     }
 
-    /// The record of a mission as JSON, without its `uid`.
     fn record(&self, dir: &Path, mission: &str) -> serde_json::Value {
         let mut record = json(&self.ok(dir, &["mission", "list", mission, "--json"]));
         if let Some(object) = record.as_object_mut() {
             object.remove("uid");
             object.remove("urn");
-            // A task, a decision and a question have a URN too (layout 13): it differs
-            // between two ledgers made separately, like the mission's.
             for key in ["tasks", "decisions", "questions", "documents"] {
                 for item in object
                     .get_mut(key)
@@ -9203,7 +8653,6 @@ impl Fixture {
         record
     }
 
-    /// The row of a mission as `id,code`, read from the table by its code.
     fn id_and_code(&self, dir: &Path, code: &str) -> String {
         self.dolt_sql(
             dir,
@@ -9230,8 +8679,6 @@ fn a_version_nine_ledger_upgrades_by_adding_the_code_and_keeps_every_record() {
         .dolt_sql(&b, "show create table missions")
         .contains("code"));
 
-    // A read shows every record of the older layout and upgrades nothing. A mission of
-    // that layout has its first ID as its internal ID.
     let before: Vec<serde_json::Value> = ["M-EXAMPLE-FF", "M-EXAMPLE-BW", "M-EXAMPLE-DQ"]
         .iter()
         .map(|m| fx.record(&b, m))
@@ -9245,7 +8692,6 @@ fn a_version_nine_ledger_upgrades_by_adding_the_code_and_keeps_every_record() {
     assert_eq!(fx.manifest_version(&b), "9");
     assert_eq!(fx.thread_row(&b, &id)["mission_id"], "M-EXAMPLE-DQ");
 
-    // The first write upgrades, in a change that adds one column and one index.
     fx.ok(&b, &["mission", "set", "M-EXAMPLE-DQ", "purpose", "Changed"]);
     assert_eq!(fx.manifest_version(&b), "15");
     for (at, mission) in ["M-EXAMPLE-FF", "M-EXAMPLE-BW", "M-EXAMPLE-DQ"].iter().enumerate() {
@@ -9261,7 +8707,6 @@ fn a_version_nine_ledger_upgrades_by_adding_the_code_and_keeps_every_record() {
         assert_eq!(record, before[at], "{}", mission);
     }
     assert_eq!(fx.thread_row(&b, &id)["mission_id"], "M-EXAMPLE-DQ");
-    // A new mission gets a random internal ID, and its code is the ID a person typed.
     assert_eq!(fx.ok(&b, &["task", "add", "M-EXAMPLE-DQ", "Third"]), "T-03\n");
     fx.ok(&b, &["mission", "create", "M-EXAMPLE-DO", "New"]);
     let row = fx.id_and_code(&b, "M-EXAMPLE-DO");
@@ -9284,7 +8729,6 @@ fn two_clones_that_upgrade_a_version_nine_ledger_on_their_own_merge() {
     let (a, b) = (fx.a(), fx.b());
     fx.ok(&a, &["ledger", "fetch"]);
     fx.ok(&b, &["ledger", "fetch"]);
-    // Each clone upgrades with a write of its own, before either pushes.
     fx.ok(&a, &["task", "add", "M-EXAMPLE-DQ", "From A"]);
     fx.ok(&b, &["question", "add", "M-EXAMPLE-DQ", "From B?"]);
     assert_eq!(fx.manifest_version(&a), "15");
@@ -9307,13 +8751,7 @@ fn two_clones_that_upgrade_a_version_nine_ledger_on_their_own_merge() {
     }
 }
 
-// --- tsk mv ---
-
 impl Fixture {
-    /// A ledger with M-EXAMPLE-DX, which has a parent, a blocker, a child, two tasks (T-02 is blocked
-    /// by T-01), a decision on T-01, a decision on no task, a question, a thread and two
-    /// linked documents, one named for it. M-EXAMPLE-EC waits for M-EXAMPLE-DX and has a task that names
-    /// it. It is pushed from clone A and fetched into clone B.
     fn mv_ledger() -> (Fixture, String) {
         let fx = Fixture::new();
         let (a, b) = (fx.a(), fx.b());
@@ -9400,7 +8838,6 @@ impl Fixture {
         (fx, id)
     }
 
-    /// The internal ID of a mission, as `mission list --json` prints it.
     fn internal_id(&self, dir: &Path, mission: &str) -> String {
         json(&self.ok(dir, &["mission", "list", mission, "--json"]))["uid"]
             .as_str()
@@ -9419,7 +8856,6 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
     let (a, b) = (fx.a(), fx.b());
     let internal = fx.internal_id(&a, "M-EXAMPLE-DX");
     assert_eq!(internal.len(), 36, "{}", internal);
-    // Another mission links the document that is named for M-EXAMPLE-DX.
     fx.ok(
         &a,
         &[
@@ -9436,14 +8872,12 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
                  link M-EXAMPLE-EC missions/M-EXAMPLE-DO-notes.1a1a1a1a.md\n\
                  mentions M-EXAMPLE-EC T-01\n";
 
-    // A dry run prints the lines and changes nothing.
     let dry = fx.tsk(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DO", "--dry-run"]);
     assert_success(&dry);
     assert_eq!(stdout(&dry), lines);
     assert!(stderr(&dry).contains("dry run"), "{}", stderr(&dry));
     assert!(fx.ok(&a, &["mission", "list"]).contains("M-EXAMPLE-DX"));
 
-    // Nothing in the way: a taken ID, a bad ID and an unknown mission are refused.
     for (args, needle) in [
         (["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-EC"], "already exists"),
         (["mission", "mv", "M-EXAMPLE-DX", "m-example-do"], "is not a mission ID"),
@@ -9454,8 +8888,6 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
         assert_exit(&refused, 1);
         assert!(stderr(&refused).contains(needle), "{}", stderr(&refused));
     }
-    // A document with the new name and another id is another document: the rename keeps
-    // the id of the document it moves, and leaves that one as it is.
     fx.put(&a, "missions/M-EXAMPLE-DO-notes.md", "another\n");
     let other_notes = fx.ok(&a, &["ledger", "doc", "list", "missions/M-EXAMPLE-DO-notes."]);
     assert_eq!(other_notes.lines().count(), 1, "{}", other_notes);
@@ -9464,7 +8896,6 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
 
     assert_eq!(fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DO"]), lines);
     assert!(stderr(&fx.tsk(&a, &["mission", "list", "M-EXAMPLE-DX"])).contains("no such mission"));
-    // The internal ID is the one it had, and every record is under the new code.
     assert_eq!(fx.internal_id(&a, "M-EXAMPLE-DO"), internal);
     let record = fx.record(&a, "M-EXAMPLE-DO");
     assert_eq!(record["name"], "Old name");
@@ -9481,7 +8912,6 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
             {"path": "other/keep.2b2b2b2b.md", "id": "2b2b2b2b", "role": "design"}
         ])
     );
-    // The others that name it follow, and a text that names it is left as written.
     assert_eq!(fx.record(&a, "M-EXAMPLE-EC")["blocked_by"][0]["id"], "M-EXAMPLE-DO");
     assert_eq!(
         fx.record(&a, "M-EXAMPLE-EC")["documents"],
@@ -9513,20 +8943,16 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
         "notes\n"
     );
 
-    // Published, the rename reaches the other clone, whose record is the same.
     fx.ok(&a, &["ledger", "push", "Rename M-EXAMPLE-DX"]);
     fx.ok(&b, &["ledger", "fetch"]);
     assert_eq!(fx.record(&b, "M-EXAMPLE-DO"), record);
     assert_eq!(fx.internal_id(&b, "M-EXAMPLE-DO"), internal);
     assert_eq!(fx.thread_row(&b, &thread)["mission_id"], "M-EXAMPLE-DO");
-    // A new mission can take the old ID: its internal ID is its own.
     fx.ok(&b, &["mission", "create", "M-EXAMPLE-DX", "Reuses the ID"]);
     assert_ne!(fx.internal_id(&b, "M-EXAMPLE-DX"), internal);
     assert_eq!(fx.record(&b, "M-EXAMPLE-DO")["tasks"].as_array().unwrap().len(), 2);
 }
 
-/// A part moves under another parent: it takes the next free number
-/// there, and its tasks, a thread binding, a block and its URNs follow.
 #[test]
 fn mission_reparent_moves_a_part_under_another_parent() {
     if !dolt_installed() {
@@ -9614,7 +9040,6 @@ fn mission_reparent_moves_a_part_under_another_parent() {
         "M-XXX-EXAMPLE-CN-01"
     );
     assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-XXX-EXAMPLE-CN-01");
-    // The next part under M-XXX-EXAMPLE-CH-03's old parent is free again, and a second move counts on.
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-CH-04", "Part four"]);
     fx.ok(
         &a,
@@ -9623,9 +9048,6 @@ fn mission_reparent_moves_a_part_under_another_parent() {
     assert_eq!(fx.record(&a, "M-XXX-EXAMPLE-CN-02")["parent"], "M-XXX-EXAMPLE-CN");
 }
 
-/// A thread made from a briefing document stores the path of the document
-/// and not the internal ID of a mission. A rename moves the document, so the thread follows
-/// the new path and reads the new code in `thread list` and `thread title`.
 #[test]
 fn mission_rewrite_replaces_an_old_id_in_every_kind_of_text() {
     if !dolt_installed() {
@@ -9645,7 +9067,6 @@ fn mission_rewrite_replaces_an_old_id_in_every_kind_of_text() {
             "Keep M-EXAMPLE-DX in step",
         ],
     );
-    // M-EXAMPLE-EC holds a task that names M-EXAMPLE-DX, and a constraint. M-EXAMPLE-DX-2 is another ID.
     fx.ok(&a, &["task", "add", "M-EXAMPLE-EC", "See M-EXAMPLE-DX-2"]);
     let dry = fx.ok(&a, &["mission", "rewrite", "M-EXAMPLE-DX", "M-EXAMPLE-DO", "--dry-run"]);
     assert!(dry.contains("rewrote M-EXAMPLE-EC constraint 1"), "{}", dry);
@@ -9662,7 +9083,6 @@ fn mission_rewrite_replaces_an_old_id_in_every_kind_of_text() {
         .to_string()
         .contains("Wait for M-EXAMPLE-DO, then go"));
     assert!(after["tasks"].to_string().contains("See M-EXAMPLE-DX-2"));
-    // A second run finds nothing to change.
     let again = fx.ok(&a, &["mission", "rewrite", "M-EXAMPLE-DX", "M-EXAMPLE-DO"]);
     assert!(!again.contains("rewrote"), "{}", again);
     let gone = fx.tsk(&a, &["mission", "rewrite", "M-EXAMPLE-DX", "M-EXAMPLE-CO"]);
@@ -9685,7 +9105,6 @@ fn rm_commands_refuse_referred_records_and_force_removes_them() {
         assert!(stderr(&out).contains(needle), "{}", stderr(&out));
         assert_eq!(stdout(&out), "");
     };
-    // T-02 is blocked by T-01, and the first decision names T-01.
     refused(
         &["task", "rm", "M-EXAMPLE-DX", "T-01"],
         "referred to by other records",
@@ -9714,7 +9133,6 @@ fn rm_commands_refuse_referred_records_and_force_removes_them() {
     fx.ok(&a, &["question", "rm", "M-EXAMPLE-DX", "Q-01"]);
     refused(&["question", "rm", "M-EXAMPLE-DX", "Q-01"], "no question Q-01");
 
-    // The mission has a child, tasks, blocks, links and a thread.
     refused(&["mission", "rm", "M-EXAMPLE-DX"], "has child missions: M-EXAMPLE-CX");
     fx.ok(&a, &["mission", "rm", "M-EXAMPLE-CX"]);
     refused(&["mission", "rm", "M-EXAMPLE-DX"], "1 task");
@@ -9742,7 +9160,6 @@ fn rm_commands_refuse_referred_records_and_force_removes_them() {
         list
     );
     assert!(list.contains("M-EXAMPLE-EC"), "{}", list);
-    // The documents stay, and the ledger pushes and fetches.
     assert!(fx
         .ok(
             &a,
@@ -9766,8 +9183,6 @@ fn mission_mv_moves_the_briefing_path_of_a_thread_made_from_a_document() {
     let fx = Fixture::new();
     let a = fx.a();
     fx.ok(&a, &["ledger", "fetch"]);
-    // The briefing document comes first, so the thread stores its path and the mission ID
-    // as text. The record is made after, as the missions of this repo were.
     fx.put(
         &a,
         "missions/operational/M-EXAMPLE-DX-briefing.1c0de024.md",
@@ -9813,7 +9228,6 @@ fn mission_mv_moves_the_briefing_path_of_a_thread_made_from_a_document() {
         row["mission_link"],
         "missions/operational/M-EXAMPLE-DO-briefing.1c0de024.md"
     );
-    // A thread of another mission is not touched.
     let row = fx.thread_row(&a, &other);
     assert_eq!(row["mission_id"], "M-EXAMPLE-CW");
     assert_eq!(
@@ -9821,7 +9235,6 @@ fn mission_mv_moves_the_briefing_path_of_a_thread_made_from_a_document() {
         "missions/operational/M-EXAMPLE-CW-briefing.1c0de025.md"
     );
 
-    // The thread now names the mission by its internal ID, so a second rename follows too.
     fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DO", "M-EXAMPLE-DP"]);
     assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-EXAMPLE-DP");
 }
@@ -9908,7 +9321,6 @@ fn task_mv_moves_the_task_and_its_decisions_and_refuses_blocks() {
         fx.ok(&a, &["decision", "list", "M-EXAMPLE-EC", "--porcelain"]),
         "2026-01-02\tAlex\tT-02\tOn one\t-\n"
     );
-    // The first mission does not give the number again.
     assert_eq!(fx.ok(&a, &["task", "add", "M-EXAMPLE-DX", "Third"]), "T-03\n");
 
     fx.ok(&a, &["ledger", "push", "Move a task"]);
@@ -9917,7 +9329,6 @@ fn task_mv_moves_the_task_and_its_decisions_and_refuses_blocks() {
         fx.ok(&b, &["task", "list", "M-EXAMPLE-EC", "--porcelain"]),
         other
     );
-    // A move to the same or an unknown mission is refused.
     for to in ["M-EXAMPLE-DX", "M-EXAMPLE-DR"] {
         let refused = fx.tsk(&a, &["task", "mv", "M-EXAMPLE-DX", "T-02", to]);
         assert_exit(&refused, 1);
@@ -9940,7 +9351,6 @@ fn decision_mv_and_question_mv_move_by_place_and_by_number() {
         fx.ok(&a, &["decision", "list", "M-EXAMPLE-DX", "--porcelain"]),
         "2026-01-02\tAlex\t-\tOn none\t-\n"
     );
-    // The next one is the first of the list now.
     fx.ok(&a, &["task", "add", "M-EXAMPLE-EC", "Target task"]);
     assert_eq!(
         fx.ok(
@@ -10015,7 +9425,6 @@ fn doc_mv_renames_the_file_and_every_link_to_it() {
         fx.record(&a, "M-EXAMPLE-EC")["documents"],
         serde_json::json!([{"path": "other/kept.2b2b2b2b.md", "id": "2b2b2b2b", "role": "report"}])
     );
-    // A missing document, another id and the same path are refused.
     for (from, to, needle) in [
         ("other/none.md", "other/x.md", "no such document"),
         (
@@ -10033,7 +9442,6 @@ fn doc_mv_renames_the_file_and_every_link_to_it() {
         assert_exit(&refused, 1);
         assert!(stderr(&refused).contains(needle), "{}", stderr(&refused));
     }
-    // The push checks that every link names a document, and passes.
     fx.ok(&a, &["ledger", "push", "Move a document"]);
     fx.ok(&b, &["ledger", "fetch"]);
     assert_eq!(
@@ -10046,8 +9454,6 @@ fn doc_mv_renames_the_file_and_every_link_to_it() {
     );
 }
 
-// --- The mission prefix (ADR 0027) ---
-
 #[test]
 fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
     if !dolt_installed() {
@@ -10058,7 +9464,6 @@ fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
     let (a, b) = (fx.a(), fx.b());
     fx.ok(&a, &["ledger", "fetch"]);
 
-    // No prefix: an ID is used as typed, and the command says how to set one.
     let none = fx.tsk(&a, &["mission", "prefix"]);
     assert_exit(&none, 1);
     assert!(
@@ -10078,7 +9483,6 @@ fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
     );
     assert_eq!(stdout(&second), "");
 
-    // A prefix is 3 or 4 capital letters.
     for bad in ["tsk", "TS", "TSKXY", "TS1"] {
         let refused = fx.tsk(&a, &["mission", "prefix", bad]);
         assert_exit(&refused, 1);
@@ -10091,7 +9495,6 @@ fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
     fx.ok(&b, &["ledger", "fetch"]);
     assert_eq!(fx.ok(&b, &["mission", "prefix"]), "XXX\n");
 
-    // The prefix is added when it is missing, and the new ID is printed.
     let boot = fx.tsk(&a, &["mission", "create", "M-EXAMPLE-CH", "Widgets"]);
     assert_success(&boot);
     assert_eq!(stdout(&boot), "M-XXX-EXAMPLE-CH\n");
@@ -10111,7 +9514,6 @@ fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
     );
     assert!(ids.contains("M-EXAMPLE-DX\t"), "{}", ids);
 
-    // A number is a part of a mission that exists, which becomes its parent.
     let part = fx.tsk(&a, &["mission", "create", "M-EXAMPLE-CH-01", "Part"]);
     assert_success(&part);
     assert_eq!(stdout(&part), "M-XXX-EXAMPLE-CH-01\n");
@@ -10141,7 +9543,6 @@ fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
         stderr(&wrong)
     );
 
-    // A rename takes the prefix too, and a number needs the parent the mission has.
     let moved = fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-FC"]);
     assert!(
         moved.starts_with("mission M-EXAMPLE-DX -> M-XXX-EXAMPLE-FC\n"),
@@ -10159,7 +9560,6 @@ fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
         .ok(&a, &["mission", "list", "--porcelain"])
         .contains("M-EXAMPLE-DY\t"));
 
-    // Two clones that set the same prefix on their own merge.
     let fx2 = Fixture::new();
     let (c, d) = (fx2.a(), fx2.b());
     fx2.ok(&c, &["ledger", "fetch"]);
@@ -10214,8 +9614,6 @@ fn actor_attach_joins_an_existing_robot_and_creates_none() {
     );
 }
 
-/// A session start records the session beside its harness instance, and `tsk session find`
-/// reads it back by the URN or by the id alone (ADR 0029).
 #[test]
 fn a_session_start_records_the_session_and_tsk_session_find_names_its_instance() {
     if !dolt_installed() {
@@ -10228,7 +9626,6 @@ fn a_session_start_records_the_session_and_tsk_session_find_names_its_instance()
 
     fx.session_context(&a, "s1", "claude");
     fx.session_context(&a, "c1", "copilot");
-    // A second start of the same session, after a clear, changes nothing.
     assert_success(&fx.tsk_stdin(
         &a,
         &["thread", "session-start", "--format", "claude"],
@@ -10266,7 +9663,6 @@ fn a_session_start_records_the_session_and_tsk_session_find_names_its_instance()
     assert_eq!(json[0]["actor"], "alice");
 }
 
-/// Copilot runs its hooks outside the repo and names the repo in the `cwd` of the hook input.
 #[test]
 fn a_copilot_session_start_outside_the_repo_enters_the_cwd_of_the_hook_input() {
     if !dolt_installed() {
@@ -10302,7 +9698,6 @@ fn a_copilot_session_start_outside_the_repo_enters_the_cwd_of_the_hook_input() {
     );
 }
 
-/// A cloud session is named by the cloud session ID, which is also its instance key.
 #[test]
 fn a_cloud_session_start_records_the_cloud_session_as_its_own_instance() {
     if !dolt_installed() {
@@ -10340,9 +9735,6 @@ fn a_cloud_session_start_records_the_cloud_session_as_its_own_instance() {
     );
 }
 
-/// A ledger at layout 10 has no `sessions` table: a read finds no sessions, and a session
-/// start records nothing and upgrades nothing. The first write that upgrades makes the table,
-/// and the next session start records.
 #[test]
 fn a_layout_10_ledger_records_no_session_until_another_write_upgrades_it() {
     if !dolt_installed() {
@@ -10375,12 +9767,6 @@ fn a_layout_10_ledger_records_no_session_until_another_write_upgrades_it() {
     );
 }
 
-// --- Layout 12: thread_bindings, actor uids, session actors and the ledger ID (ADR 0030) ---
-
-/// A layout 11 ledger upgrades at its first write: the bindings move to `thread_bindings`,
-/// every actor gets a uid from its name, the name history and the session actors are filled
-/// from the rows the ledger held, and the ledger ID is recorded. Two clones that upgrade on
-/// their own write the same values, so the second push merges.
 #[test]
 fn a_layout_11_ledger_upgrades_the_same_way_on_two_clones_and_merges() {
     if !dolt_installed() {
@@ -10389,8 +9775,6 @@ fn a_layout_11_ledger_upgrades_the_same_way_on_two_clones_and_merges() {
     }
     let fx = Fixture::fetched();
     let (a, b) = (fx.a(), fx.b());
-    // A thread, a registered actor and a recorded session on a current ledger, then the
-    // ledger is taken back to layout 11 and pushed.
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-BS-01", "Conformance"]);
     fx.ok(&a, &["task", "add", "M-EXAMPLE-BS-01", "Old task"]);
     fx.ok(
@@ -10423,7 +9807,6 @@ fn a_layout_11_ledger_upgrades_the_same_way_on_two_clones_and_merges() {
     fx.ok(&b, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&b), "11");
 
-    // Reads work on layout 11 and upgrade nothing.
     let listed = fx.ok(&b, &["actor", "list", "--porcelain"]);
     let first: Vec<&str> = listed.lines().next().unwrap().split('\t').collect();
     assert_eq!(&first[..2], &["alice", "robot"], "{}", listed);
@@ -10431,7 +9814,6 @@ fn a_layout_11_ledger_upgrades_the_same_way_on_two_clones_and_merges() {
     assert_eq!(fx.tsk(&b, &["ledger", "id"]).status.code(), Some(1));
     assert_eq!(fx.manifest_version(&b), "11");
 
-    // Each clone upgrades with a write of its own.
     fx.ok(&a, &["mission", "set", "M-EXAMPLE-BS-01", "purpose", "On a"]);
     fx.ok(
         &b,
@@ -10445,7 +9827,6 @@ fn a_layout_11_ledger_upgrades_the_same_way_on_two_clones_and_merges() {
         }
         assert!(!tables.lines().any(|t| t == "bindings"), "{}", tables);
     }
-    // The records got their uids from the mission and the number, the same on both clones.
     let record_uids = |dir: &Path| {
         fx.dolt_sql(
             dir,
@@ -10485,7 +9866,6 @@ fn a_layout_11_ledger_upgrades_the_same_way_on_two_clones_and_merges() {
         )
     );
 
-    // The second push merges: the same schema and the same upgrade rows on both sides.
     fx.ok(&a, &["ledger", "push", "Upgrade on a"]);
     fx.ok(&b, &["ledger", "push", "Upgrade on b"]);
     fx.ok(&a, &["ledger", "fetch"]);
@@ -10556,9 +9936,6 @@ fn the_commit_msg_hook_adds_the_co_author_only_after_a_human_joined_the_session(
     assert_eq!(commit_message_after_hook(&fx, &a, None), "Add a thing\n");
 }
 
-/// A new session of an instance continues from the latest pause a session of that instance
-/// wrote: it is recorded with the same actors (ADR 0030, decision 6). The session start
-/// context prints the bindings, and `tsk session actor` lists the actors.
 #[test]
 fn a_new_session_takes_the_actors_of_the_pause_its_instance_wrote() {
     if !dolt_installed() {
@@ -10568,8 +9945,6 @@ fn a_new_session_takes_the_actors_of_the_pause_its_instance_wrote() {
     let fx = Fixture::fetched();
     let a = fx.a();
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-BS-01", "Conformance"]);
-    // Session s1 of this worktree: it registers a robot, starts a thread, a human joins it,
-    // and it pauses. The pause names the session.
     fx.session_context(&a, "s1", "claude");
     assert_success(&fx.tsk(&a, &["actor", "register", "Robot One", "--kind", "robot"]));
     assert_success(&fx.tsk(&a, &["actor", "register", "Alex", "--kind", "human"]));
@@ -10585,8 +9960,6 @@ fn a_new_session_takes_the_actors_of_the_pause_its_instance_wrote() {
         .nth(1)
         .unwrap()
         .to_string();
-    // Alex registered last, so Alex is the primary: make the robot primary again and Alex
-    // supporting, as a supervised session is recorded.
     assert_success(&fx.tsk(&a, &["actor", "join", &robot, "--primary"]));
     let id = fx.started(&a, &["thread", "start", "M-EXAMPLE-BS-01"]);
     assert_eq!(
@@ -10605,15 +9978,12 @@ fn a_new_session_takes_the_actors_of_the_pause_its_instance_wrote() {
             id
         ),
     );
-    // The CSV output doubles every quote.
     assert!(
         entry.contains("\"\"written_by\"\":\"\"urn:tsk:session:claude-cli:s1\"\""),
         "{}",
         entry
     );
 
-    // Session s2 in the same worktree (a /clear): it is recorded with the actors of s1, and
-    // the context names the bindings.
     let context = fx.session_context(&a, "s2", "claude");
     assert!(
         context.contains("session: urn:tsk:session:claude-cli:s2"),
@@ -10660,11 +10030,9 @@ fn a_new_session_takes_the_actors_of_the_pause_its_instance_wrote() {
         .count(),
         2
     );
-    // The thread list names the actor of the instance through its latest session.
     let row = fx.thread_row(&a, &id);
     assert_eq!(row["actors"][0]["name"], "Robot One");
     assert!(row["urn"].as_str().unwrap().ends_with(&format!(":{}", id)));
-    // A resume by the same actor from another instance does not warn.
     assert_success(&fx.tsk_cloud(
         &a,
         "cse_two",
@@ -10673,7 +10041,6 @@ fn a_new_session_takes_the_actors_of_the_pause_its_instance_wrote() {
     let resumed = fx.tsk_cloud(&a, "cse_two", &["thread", "resume", &id, "--take-over"]);
     assert_success(&resumed);
     assert_eq!(json(&stdout(&resumed))["warning"], "");
-    // A resume by another actor warns, naming the actor.
     assert_success(&fx.tsk_cloud(
         &a,
         "cse_three",
@@ -10690,7 +10057,6 @@ fn a_new_session_takes_the_actors_of_the_pause_its_instance_wrote() {
     );
 }
 
-/// `tsk actor join` refuses an unknown uid and needs a session URN.
 #[test]
 fn actor_join_needs_a_known_uid_and_a_session() {
     if !dolt_installed() {
@@ -10719,9 +10085,6 @@ fn actor_join_needs_a_known_uid_and_a_session() {
     assert_eq!(fx.ok(&a, &["session", "actor"]), "no actor registered\n");
 }
 
-/// A task, a decision and a question have a URN (layout 13) that carries the ledger ID and
-/// the uid. A new record gets a new uid, a renumbering keeps it, and a record moved to
-/// another mission is a new row with a uid of its own.
 #[test]
 fn a_record_has_a_urn_that_a_renumbering_keeps() {
     if !dolt_installed() {
@@ -10753,13 +10116,11 @@ fn a_record_has_a_urn_that_a_renumbering_keeps() {
     }
     let task_urn = record["tasks"][0]["urn"].as_str().unwrap().to_string();
 
-    // Another task takes the next number and a different uid.
     fx.ok(&a, &["task", "add", "M-EXAMPLE-FI", "Second"]);
     let record = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-FI", "--json"]));
     assert_eq!(record["tasks"][0]["urn"], task_urn.as_str());
     assert_ne!(record["tasks"][1]["urn"], task_urn.as_str());
 
-    // A task edited keeps its URN, and a task moved gets a new one.
     fx.ok(&a, &["task", "set", "M-EXAMPLE-FI", "T-01", "status", "done"]);
     let record = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-FI", "--json"]));
     assert_eq!(record["tasks"][0]["urn"], task_urn.as_str());
@@ -10769,9 +10130,6 @@ fn a_record_has_a_urn_that_a_renumbering_keeps() {
     assert!(moved_urn.starts_with("urn:tsk:task:"), "{}", moved_urn);
 }
 
-/// A layout 13 ledger holds documents named without an id and links by path. Each clone
-/// upgrades on its own, with a write: the links get the ids of their paths, and the first push
-/// of each renames the files to match. Both give the same ids and names, so the pushes merge.
 #[test]
 fn a_layout_13_ledger_gives_its_documents_the_same_ids_on_two_clones_and_merges() {
     if !dolt_installed() {
@@ -10794,7 +10152,6 @@ fn a_layout_13_ledger_gives_its_documents_the_same_ids_on_two_clones_and_merges(
             "report",
         ],
     );
-    // Take the ledger back to layout 13 and publish it, files and rows.
     fx.dolt_sql(&a, &layout_thirteen_sql());
     strip_document_ids(&fx.docs_path(&a));
     assert_eq!(fx.manifest_version(&a), "13");
@@ -10804,7 +10161,6 @@ fn a_layout_13_ledger_gives_its_documents_the_same_ids_on_two_clones_and_merges(
     let origin = fx.origin_files(DOCS_REF);
     assert!(origin.iter().any(|f| f == "notes/free.md"), "{:?}", origin);
 
-    // Reads upgrade nothing and rename nothing. A link reads as the upgrade will leave it.
     assert_eq!(
         fx.ok(&b, &["ledger", "doc", "list", "notes/"]),
         "notes/free.md  -\n"
@@ -10813,14 +10169,12 @@ fn a_layout_13_ledger_gives_its_documents_the_same_ids_on_two_clones_and_merges(
     let report = "missions/M-EXAMPLE-BY/report.d4611d1c.md";
     assert_eq!(fx.record(&b, "M-EXAMPLE-BY")["documents"][0]["path"], report);
     assert_eq!(fx.record(&b, "M-EXAMPLE-BY")["documents"][0]["id"], "d4611d1c");
-    // The old name and the name with the id both read the file.
     assert_eq!(fx.ok(&b, &["ledger", "doc", "get", report]), "report\n");
     assert_eq!(
         fx.ok(&b, &["ledger", "doc", "get", "missions/M-EXAMPLE-BY/report.md"]),
         "report\n"
     );
 
-    // Each clone upgrades with a write of its own.
     fx.ok(&a, &["mission", "set", "M-EXAMPLE-BY", "purpose", "On a"]);
     fx.ok(&b, &["mission", "set", "M-EXAMPLE-BY", "name", "Documents on b"]);
     let links = |dir: &Path| {
@@ -10840,7 +10194,6 @@ fn a_layout_13_ledger_gives_its_documents_the_same_ids_on_two_clones_and_merges(
         links(&a)
     );
 
-    // The first push of each clone renames its files the same way, the documents first.
     fx.ok(&a, &["ledger", "push", "Upgrade on a"]);
     let files = fx.origin_files(DOCS_REF);
     for expected in [report, "notes/free.5776bd52.md"] {
@@ -10858,7 +10211,6 @@ fn a_layout_13_ledger_gives_its_documents_the_same_ids_on_two_clones_and_merges(
         fx.ok(&a, &["ledger", "doc", "list", "notes/"]),
         "notes/free.5776bd52.md  5776bd52\n"
     );
-    // A clean worktree on both: the renames were committed with the push.
     assert!(!fx
         .ok(&a, &["ledger", "status", "--porcelain"])
         .contains("docs\tA"));
@@ -10867,9 +10219,6 @@ fn a_layout_13_ledger_gives_its_documents_the_same_ids_on_two_clones_and_merges(
         .contains("docs\tA"));
 }
 
-/// A task has an optional ticket in an external tracker. `task set` sets it from the bare or
-/// the full form, `task list` shows the ID part in the last column, `mission list --json` has
-/// the URN, `none` clears it, and a malformed value is refused with nothing written.
 #[test]
 fn a_task_ext_tracking_id_is_set_listed_shown_in_json_and_cleared() {
     if !dolt_installed() {
@@ -10888,7 +10237,6 @@ fn a_task_ext_tracking_id_is_set_listed_shown_in_json_and_cleared() {
     let record = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-CE", "--json"]));
     assert!(record["tasks"][0]["ext_tracking_id"].is_null());
 
-    // The bare form is stored as the full URN, and the full form as it is.
     fx.ok(
         &a,
         &[
@@ -10929,7 +10277,6 @@ fn a_task_ext_tracking_id_is_set_listed_shown_in_json_and_cleared() {
         "urn:tsk:ext:ticket:jira:ABC-12"
     );
 
-    // A malformed value is refused, and the stored one stays.
     for bad in [
         "TEAM1-546",
         "Linear:TEAM1-546",
@@ -10955,7 +10302,6 @@ fn a_task_ext_tracking_id_is_set_listed_shown_in_json_and_cleared() {
         .ok(&a, &["task", "list", "M-EXAMPLE-CE", "--porcelain"])
         .starts_with("T-01\ttodo\t-\tFirst\tTEAM1-546\n"));
 
-    // The value travels with the ledger, and `none` clears it.
     fx.ok(&a, &["ledger", "push", "Tickets"]);
     fx.ok(&b, &["ledger", "fetch"]);
     assert_eq!(
@@ -10974,9 +10320,6 @@ fn a_task_ext_tracking_id_is_set_listed_shown_in_json_and_cleared() {
     assert!(record["tasks"][0]["ext_tracking_id"].is_null());
 }
 
-/// A layout 14 ledger has no `ext_tracking_id` column. Reads show no value and upgrade
-/// nothing. The first write adds the column with no value and records version 15, and a task
-/// set afterwards keeps its ticket.
 #[test]
 fn a_layout_14_ledger_reads_with_no_ext_tracking_id_and_the_first_write_adds_the_column() {
     if !dolt_installed() {
@@ -10993,7 +10336,6 @@ fn a_layout_14_ledger_reads_with_no_ext_tracking_id_and_the_first_write_adds_the
     fx.ok(&b, &["ledger", "fetch"]);
     assert_eq!(fx.manifest_version(&b), "14");
 
-    // Reads see no value and write nothing.
     assert_eq!(
         fx.ok(&b, &["task", "list", "M-EXAMPLE-DX", "--porcelain"]),
         "T-01\ttodo\t-\tBefore\t-\n"
@@ -11005,7 +10347,6 @@ fn a_layout_14_ledger_reads_with_no_ext_tracking_id_and_the_first_write_adds_the
         .dolt_sql(&b, "show create table tasks")
         .contains("ext_tracking_id"));
 
-    // A refused write upgrades nothing.
     let out = fx.tsk(
         &b,
         &[
@@ -11020,7 +10361,6 @@ fn a_layout_14_ledger_reads_with_no_ext_tracking_id_and_the_first_write_adds_the
     assert_exit(&out, 1);
     assert_eq!(fx.manifest_version(&b), "14");
 
-    // The first write adds the column with no value.
     fx.ok(&b, &["task", "add", "M-EXAMPLE-DX", "After"]);
     assert_eq!(fx.manifest_version(&b), "15");
     assert!(fx
@@ -11050,8 +10390,6 @@ fn a_layout_14_ledger_reads_with_no_ext_tracking_id_and_the_first_write_adds_the
     );
 }
 
-/// A put mints an id; a second put by the path without it rewrites the same file; the id
-/// finds it too. A move keeps the id and the link, and the URN follows the id.
 #[test]
 fn a_document_id_is_minted_by_the_first_put_and_kept_by_a_move() {
     if !dolt_installed() {
@@ -11071,7 +10409,6 @@ fn a_document_id_is_minted_by_the_first_put_and_kept_by_a_move() {
     let id = id_in(&path).expect("the put minted an id");
     assert_eq!(path, format!("missions/M-EXAMPLE-CS/report.{}.md", id));
 
-    // The path without the id, and the id alone, name the same file.
     let second = fx.tsk_stdin(
         &a,
         &["ledger", "doc", "put", "missions/M-EXAMPLE-CS/report.md"],
@@ -11087,7 +10424,6 @@ fn a_document_id_is_minted_by_the_first_put_and_kept_by_a_move() {
         fx.ok(&a, &["ledger", "doc", "list", "--porcelain"]),
         format!("README.md\t\nindex.md\t\n{}\t{}\n", path, id)
     );
-    // A second document takes another id.
     let other = fx.tsk_stdin(
         &a,
         &["ledger", "doc", "put", "missions/M-EXAMPLE-CS/other.md"],
@@ -11095,7 +10431,6 @@ fn a_document_id_is_minted_by_the_first_put_and_kept_by_a_move() {
     );
     assert_ne!(id_in(stdout(&other).trim_end()), Some(id.clone()));
 
-    // The link names the id; the URN carries the ledger.
     fx.ok(&a, &["mission", "link", "M-EXAMPLE-CS", &id, "--role", "report"]);
     let ledger = fx.ok(&a, &["ledger", "id"]);
     let ledger = ledger.trim().strip_prefix("urn:tsk:ledger:").unwrap();
@@ -11106,7 +10441,6 @@ fn a_document_id_is_minted_by_the_first_put_and_kept_by_a_move() {
         format!("urn:tsk:document:{}:{}", ledger, id)
     );
 
-    // A move changes the path and keeps the id, so the link and the URN stay.
     let moved = fx.ok(&a, &["ledger", "doc", "mv", &id, "archive/old-report.md"]);
     assert_eq!(
         moved,
@@ -11135,13 +10469,11 @@ fn a_document_id_is_minted_by_the_first_put_and_kept_by_a_move() {
             .code()
             == Some(1)
     );
-    // The path column of the link in the table follows the file.
     assert_eq!(
         fx.dolt_sql(&a, "select path, doc_id from mission_documents"),
         format!("path,doc_id\narchive/old-report.{id},{id}\n", id = id)
             .replace(&format!("report.{}", id), &format!("report.{}.md", id))
     );
-    // Published, the other clone reads the same id and path.
     fx.ok(&a, &["ledger", "push", "Ids"]);
     fx.ok(&b, &["ledger", "fetch"]);
     assert_eq!(
@@ -11149,7 +10481,6 @@ fn a_document_id_is_minted_by_the_first_put_and_kept_by_a_move() {
         format!("archive/old-report.{}.md", id).as_str()
     );
     assert_eq!(fx.ok(&b, &["ledger", "doc", "get", &id]), "two\n");
-    // A path given with an id that another document has is refused.
     let clash = fx.tsk_stdin(
         &a,
         &["ledger", "doc", "put", &format!("clash.{}.md", id)],

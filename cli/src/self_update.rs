@@ -8,11 +8,8 @@ use clap::Args;
 pub const REPO_URL_VAR: &str = "TSK_RELEASE_REPO_URL";
 pub const DOWNLOAD_URL_VAR: &str = "TSK_RELEASE_DOWNLOAD_URL";
 pub const NO_CHECK_VAR: &str = "TSK_NO_UPDATE_CHECK";
-/// `always` checks the network at every session start. `never` does not check.
 pub const UPDATE_CHECK_VAR: &str = "TSK_UPDATE_CHECK";
-/// The file in the tsk state directory that holds the last check.
 const CACHE_FILE: &str = "update-check";
-/// The session start check goes to the network at most this often.
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 pub const DEFAULT_REPO_URL: &str = "https://github.com/jimbarritt/tsk";
 pub const DEFAULT_DOWNLOAD_URL: &str = "https://github.com/jimbarritt/tsk/releases/download";
@@ -23,11 +20,8 @@ const ATTESTATION_REPO: &str = "jimbarritt/tsk";
 const ATTESTATION_SIGNER_WORKFLOW: &str = "jimbarritt/tsk/.github/workflows/binaries.yml";
 const ATTESTATION_ERROR_PREFIX: &str = "error: the attestation of the release archive";
 
-/// How long `tsk self-update` waits for the tag lookup.
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(60);
-/// How long the session start notice waits for the tag lookup.
 const NOTICE_TIMEOUT: Duration = Duration::from_secs(5);
-/// How long the cloud upgrade waits for the tag lookup.
 const CLOUD_LOOKUP_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Args)]
@@ -66,8 +60,6 @@ impl std::fmt::Display for Version {
     }
 }
 
-/// The highest `vX.Y.Z` tag in `git ls-remote --tags --refs` output. Tags that do
-/// not parse as three numeric parts are ignored.
 pub fn highest_version(ls_remote: &str) -> Option<Version> {
     ls_remote
         .lines()
@@ -96,19 +88,13 @@ fn download_base() -> String {
         .unwrap_or_else(|| DEFAULT_DOWNLOAD_URL.to_string())
 }
 
-/// How often the session start lookup goes to the network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckMode {
-    /// At most once in `CHECK_INTERVAL`; in between, the last result is used.
     Daily,
-    /// At every session start (`TSK_UPDATE_CHECK=always`).
     Always,
-    /// Never (`TSK_UPDATE_CHECK=never`, or `TSK_NO_UPDATE_CHECK` set to any value but 0).
     Never,
 }
 
-/// The mode from the values of `TSK_UPDATE_CHECK` and `TSK_NO_UPDATE_CHECK`. Any other
-/// value of `TSK_UPDATE_CHECK` means `Daily`.
 pub fn check_mode(update_check: Option<&str>, no_check: Option<&str>) -> CheckMode {
     if no_check.is_some_and(|v| !v.is_empty() && v != "0") {
         return CheckMode::Never;
@@ -134,12 +120,9 @@ pub fn check_disabled() -> bool {
     mode_from_env() == CheckMode::Never
 }
 
-/// The result of the last network lookup, kept in the tsk state directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CachedCheck {
-    /// Seconds since the Unix epoch.
     pub checked_at: u64,
-    /// The repository the lookup asked, so a changed `TSK_RELEASE_REPO_URL` misses.
     pub repo_url: String,
     pub latest: Option<Version>,
 }
@@ -171,9 +154,6 @@ impl CachedCheck {
         })
     }
 
-    /// True when the result answers a lookup of `repo_url` made at `now`, and is less
-    /// than `CHECK_INTERVAL` old. A result dated in the future (the clock moved back)
-    /// is not fresh.
     pub fn is_fresh(&self, repo_url: &str, now: u64) -> bool {
         self.repo_url == repo_url
             && self.checked_at <= now
@@ -181,11 +161,9 @@ impl CachedCheck {
     }
 }
 
-/// A release lookup, from the network or from the cache.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Lookup {
     pub latest: Option<Version>,
-    /// Seconds since the Unix epoch of the network lookup, set when the cache answered.
     pub cached_from: Option<u64>,
 }
 
@@ -200,7 +178,6 @@ fn read_cache(file: &Path) -> Option<CachedCheck> {
 }
 
 fn write_cache(file: &Path, check: &CachedCheck) {
-    // A cache that cannot be written only means the next start looks again.
     let _ = (|| -> std::io::Result<()> {
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
@@ -213,11 +190,6 @@ fn write_cache(file: &Path, check: &CachedCheck) {
     })();
 }
 
-/// The latest release under `mode`. `Daily` answers from the cache file when it is
-/// fresh, and otherwise calls `fetch` and stores its result. `Always` calls `fetch`
-/// and stores the result. `Never` returns `Ok` with no release and does not call
-/// `fetch`. A failed `fetch` is not stored, so the next call looks again. `now` is
-/// seconds since the Unix epoch.
 pub fn lookup_with(
     mode: CheckMode,
     cache: Option<&Path>,
@@ -264,7 +236,6 @@ fn unix_now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// The release lookup of the session start paths: cached under `TSK_UPDATE_CHECK`.
 fn session_lookup(timeout: Duration) -> Result<Lookup, String> {
     let url = repo_url();
     lookup_with(
@@ -276,7 +247,6 @@ fn session_lookup(timeout: Duration) -> Result<Lookup, String> {
     )
 }
 
-/// The sentence added to the notice when the cache answered.
 pub fn cached_sentence(checked_at: u64, now: u64) -> String {
     let hours = now.saturating_sub(checked_at) / 3600;
     let age = match hours {
@@ -300,7 +270,6 @@ fn drain<R: Read + Send + 'static>(stream: Option<R>) -> std::thread::JoinHandle
     })
 }
 
-/// Runs `git ls-remote` against `url` and kills it after `timeout`.
 fn ls_remote(url: &str, timeout: Duration) -> Result<String, String> {
     let mut command = Command::new("git");
     command
@@ -345,7 +314,6 @@ fn ls_remote(url: &str, timeout: Duration) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&stdout).into_owned())
 }
 
-/// The highest release version, or `None` when the repo has no `vX.Y.Z` tag.
 pub fn latest_release(timeout: Duration) -> Result<Option<Version>, String> {
     Ok(highest_version(&ls_remote(&repo_url(), timeout)?))
 }
@@ -367,9 +335,6 @@ impl Method {
     }
 }
 
-/// How the binary at `exe` (already canonicalised) was installed. A path with
-/// `/Cellar/`, `/homebrew/` or `/linuxbrew/` is Homebrew. A path under
-/// `$CARGO_HOME/bin` or `~/.cargo/bin` is Cargo. Anything else is a release binary.
 pub fn detect_method(exe: &Path, cargo_home: Option<&Path>, home: Option<&Path>) -> Method {
     let text = exe.to_string_lossy();
     if ["/Cellar/", "/homebrew/", "/linuxbrew/"]
@@ -391,7 +356,6 @@ pub fn detect_method(exe: &Path, cargo_home: Option<&Path>, home: Option<&Path>)
     Method::ReleaseBinary
 }
 
-/// The release target for a platform, as `std::env::consts` names it.
 pub fn target_for(os: &str, arch: &str) -> Result<&'static str, String> {
     match (os, arch) {
         ("macos", "aarch64") => Ok("aarch64-apple-darwin"),
@@ -415,8 +379,6 @@ pub fn archive_url(base: &str, version: Version, target: &str) -> String {
     )
 }
 
-/// Runs a command with its stdout sent to stderr, so `self-update` keeps stdout for
-/// its own lines and a hook keeps stdout for its JSON.
 fn run_streaming(program: &str, args: &[&str]) -> Result<(), String> {
     let command = format!("{} {}", program, args.join(" "));
     let status = Command::new(program)
@@ -497,8 +459,6 @@ fn permission_hint(path: &Path, e: &std::io::Error) -> String {
     }
 }
 
-/// Copies `new` next to `exe` and renames it over `exe`. The rename is atomic on one
-/// filesystem, and a running binary keeps its old inode.
 fn replace_binary(new: &Path, exe: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let dir = exe
@@ -627,9 +587,6 @@ fn current_exe() -> Result<PathBuf, String> {
     Ok(std::fs::canonicalize(&exe).unwrap_or(exe))
 }
 
-/// Installs `version`. A Homebrew binary upgrades with brew. Any other binary takes the
-/// release archive for its platform, and a binary under the cargo bin directory falls back
-/// to `cargo install` when the archive fails. Returns the method used.
 fn install(version: Version) -> Result<Method, String> {
     let exe = current_exe()?;
     let cargo_home = std::env::var_os("CARGO_HOME").map(PathBuf::from);
@@ -639,9 +596,6 @@ fn install(version: Version) -> Result<Method, String> {
     match method {
         Method::Homebrew => upgrade_homebrew(&SystemBrew, version)?,
         Method::ReleaseBinary => install_release_binary(&exe, version)?,
-        // The release archive installs with no compile. `cargo install` builds the crate,
-        // which takes about 25 s, so it is the fallback for an archive that cannot be
-        // installed (no archive for the platform, or no release asset yet).
         Method::Cargo => {
             if let Err(e) = install_release_binary(&exe, version) {
                 if e.starts_with(ATTESTATION_ERROR_PREFIX) {
@@ -687,16 +641,12 @@ pub fn run(args: SelfUpdateArgs) -> Result<(), String> {
     Ok(())
 }
 
-/// What an update did: the versions before and after, and the install method.
 pub struct Updated {
     pub from: Version,
     pub to: Version,
     pub method: Method,
 }
 
-/// Installs the latest release when it is newer than the running version, and prints
-/// nothing to stdout. `None` means the running version is the latest. This is the update
-/// that `tsk self-update` makes, for a caller that needs the result.
 pub fn update_to_latest() -> Result<Option<Updated>, String> {
     let from = running_version()?;
     let to = latest_release(LOOKUP_TIMEOUT)?
@@ -715,8 +665,6 @@ pub fn available_sentence(latest: Version, current: Version) -> String {
     )
 }
 
-/// The session start notice, or `None` when tsk is current or the lookup fails,
-/// times out or is switched off.
 pub fn session_notice() -> Option<String> {
     if check_disabled() {
         return None;
@@ -726,8 +674,6 @@ pub fn session_notice() -> Option<String> {
     notice_for(lookup, current, unix_now())
 }
 
-/// The notice for a lookup, or `None` when `current` is the latest release. A cached
-/// lookup adds a sentence that says so.
 pub fn notice_for(lookup: Lookup, current: Version, now: u64) -> Option<String> {
     let latest = lookup.latest.filter(|latest| *latest > current)?;
     let mut notice = available_sentence(latest, current);
@@ -740,13 +686,11 @@ pub fn notice_for(lookup: Lookup, current: Version, now: u64) -> Option<String> 
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum CloudUpgrade {
-    /// Nothing to do: tsk is current, the check is off, or the lookup failed.
     Current,
     Updated(Version),
     Failed(String),
 }
 
-/// Upgrades tsk in a cloud session when a newer release exists. Output goes to stderr.
 pub fn upgrade_for_cloud() -> CloudUpgrade {
     if check_disabled() {
         return CloudUpgrade::Current;
@@ -1079,7 +1023,6 @@ mod tests {
         assert!(check.is_fresh(URL, 1_000 + DAY - 1));
         assert!(!check.is_fresh(URL, 1_000 + DAY));
         assert!(!check.is_fresh("https://other.test/tsk", 1_100));
-        // The clock moved back.
         assert!(!check.is_fresh(URL, 999));
     }
 

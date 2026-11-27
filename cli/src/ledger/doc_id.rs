@@ -1,24 +1,13 @@
-//! The identity of a document, kept in its file name (layout 14, `docs/domain/urn-scheme.md`).
-//! A document file is named `<name>.<id>.<ext>`: the id is 8 lowercase hexadecimal characters,
-//! unique within the ledger, and sits before the last extension. A path with no extension
-//! ends in `.<id>`. The record side (`mission_documents.doc_id`) indexes the id, and the path
-//! is whatever the tree holds, so a rename of the file rewrites no link.
-
-/// The length of a document id.
 pub const ID_LEN: usize = 8;
 
-/// True when `text` is a document id: 8 lowercase hexadecimal characters.
 pub fn is_id(text: &str) -> bool {
     text.len() == ID_LEN && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Where the extension of a file name starts: the index of its last dot, when the dot is not
-/// the first character.
 fn extension_at(name: &str) -> Option<usize> {
     name.rfind('.').filter(|at| *at > 0)
 }
 
-/// Split a path into the directory part (with its trailing slash) and the file name.
 fn split_name(path: &str) -> (&str, &str) {
     match path.rfind('/') {
         Some(at) => (&path[..=at], &path[at + 1..]),
@@ -26,17 +15,13 @@ fn split_name(path: &str) -> (&str, &str) {
     }
 }
 
-/// The id a path carries and the path without it. `missions/x/r.3f2a9c1e.md` gives
-/// `Some("3f2a9c1e")` and `missions/x/r.md`. A path with no id gives `None` and itself.
 pub fn split_id(path: &str) -> (Option<String>, String) {
     let (dir, name) = split_name(path);
     if let Some(dot) = extension_at(name) {
         let (stem, ext) = (&name[..dot], &name[dot + 1..]);
-        // `<stem>.<id>`: the id is the last extension and the file has no other.
         if is_id(ext) {
             return (Some(ext.to_string()), format!("{}{}", dir, stem));
         }
-        // `<stem>.<id>.<ext>`.
         if let Some(inner) = extension_at(stem) {
             let id = &stem[inner + 1..];
             if is_id(id) {
@@ -50,12 +35,10 @@ pub fn split_id(path: &str) -> (Option<String>, String) {
     (None, path.to_string())
 }
 
-/// The id in a path, if it has one.
 pub fn id_of(path: &str) -> Option<String> {
     split_id(path).0
 }
 
-/// The path with the id before its last extension. The path must not carry an id already.
 pub fn with_id(path: &str, id: &str) -> String {
     let (dir, name) = split_name(path);
     match extension_at(name) {
@@ -64,15 +47,11 @@ pub fn with_id(path: &str, id: &str) -> String {
     }
 }
 
-/// The id a document of layout 13 gets: the first 8 hexadecimal characters of the MD5 of
-/// `urn:tsk:document-path:<path>`. The same on every clone.
 pub fn derived_id(path: &str) -> String {
     let digest = md5_hex(format!("urn:tsk:document-path:{}", path).as_bytes());
     digest[..ID_LEN].to_string()
 }
 
-/// The id and the path of a document at the layout 14 upgrade: a path that carries an id
-/// keeps it, any other gets the derived id.
 pub fn upgraded(path: &str) -> (String, String) {
     match split_id(path) {
         (Some(id), _) => (id, path.to_string()),
@@ -84,8 +63,6 @@ pub fn upgraded(path: &str) -> (String, String) {
     }
 }
 
-/// The MD5 of `input` as 32 lowercase hexadecimal characters. It matches the `md5()` of the
-/// Dolt SQL, so the upgrade of a ledger names a document the same way on every clone.
 pub fn md5_hex(input: &[u8]) -> String {
     const S: [u32; 64] = [
         7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5,
@@ -180,7 +157,6 @@ mod tests {
             );
             assert_eq!(split_id(path), (None, path.to_string()), "{}", path);
         }
-        // Upper case and a wrong length are not ids.
         assert_eq!(id_of("a.3F2A9C1E.md"), None);
         assert_eq!(id_of("a.3f2a9c1.md"), None);
     }

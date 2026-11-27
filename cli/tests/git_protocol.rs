@@ -1,7 +1,3 @@
-//! The git protocol version that tsk sets for its git processes, and for the git
-//! processes that `dolt` starts. A `git` first on `PATH` logs the config environment of
-//! every launch, then runs the real one. Cases return when `dolt` is not installed.
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -39,7 +35,6 @@ struct Fixture {
     root: TempDir,
 }
 
-/// What the logging `git` wrote for one launch.
 #[derive(Debug)]
 struct Launch {
     count: String,
@@ -105,7 +100,6 @@ impl Fixture {
         self.root.path().join("launches.log")
     }
 
-    /// A `git` that logs the config environment and the arguments of each launch.
     fn install_logging_git(&self) {
         let real = String::from_utf8(
             crate::common::cmd("sh")
@@ -175,8 +169,6 @@ impl Fixture {
         String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
-    /// Fetch and push from the first clone, then fetch and read from the second.
-    /// Returns what the second clone reads.
     fn round_trip(&self, tweak: &dyn Fn(&mut Command)) -> String {
         let (a, b) = (
             self.root.path().join("work"),
@@ -241,7 +233,6 @@ fn every_git_launch_of_a_fetch_and_a_push_carries_protocol_version_0() {
         return;
     }
     let fx = Fixture::new();
-    // The fetch, the push and the read all work with the setting.
     assert_eq!(fx.round_trip(&|_| {}), "# Note\n");
     let launches = fx.launches();
     let network: Vec<&Launch> = launches.iter().filter(|l| l.is_network()).collect();
@@ -250,7 +241,6 @@ fn every_git_launch_of_a_fetch_and_a_push_carries_protocol_version_0() {
         "expected network launches, got {:?}",
         launches
     );
-    // The second entry turns git hooks off for the ledger's own git processes.
     for launch in &launches {
         assert_eq!(launch.count, "2", "{:?}", launch);
         assert!(launch.sets("protocol.version", "0"), "{:?}", launch);
@@ -306,7 +296,6 @@ fn tsk_git_protocol_default_leaves_the_setting_out() {
     let launches = fx.launches();
     assert!(!launches.is_empty());
     for launch in &launches {
-        // Only the entry that turns git hooks off is left.
         assert_eq!(launch.count, "1", "{:?}", launch);
         assert!(!launch.sets("protocol.version", "0"), "{:?}", launch);
         assert!(launch.sets("core.hooksPath", "/dev/null"), "{:?}", launch);

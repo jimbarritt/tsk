@@ -1,40 +1,26 @@
-//! What `tsk ledger status` prints for a clone with no ledger store: where the ledger is,
-//! as far as the attached nexus and origin say, and the next action. A fresh clone, and a
-//! fresh cloud session above all, starts here.
-
 use std::path::Path;
 
 use super::location::{state_root_from_env, Repo};
 use super::nexus;
 
-/// What the attached nexus says about this repo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NexusState {
-    /// No nexus URL in the user config.
     None,
-    /// The nexus could not be fetched, with the last line of the error.
     Unreachable(String),
-    /// The nexus lists this repo: its id, and whether its ledger is in the nexus.
     Entry {
         id: String,
         in_nexus: bool,
         workflow: Option<String>,
         not_used: bool,
     },
-    /// The nexus does not list this repo.
     NoEntry,
 }
 
-/// The one action that moves a clone with no ledger on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Next {
-    /// In a cloud session: attach the nexus repository to the session.
     AttachNexus,
-    /// Outside a cloud session: the machine's git cannot fetch a remote.
     CheckAccess,
-    /// A ledger exists: fetch it.
     Fetch,
-    /// No ledger exists: create one.
     Init,
 }
 
@@ -42,16 +28,12 @@ pub enum Next {
 pub struct Report {
     pub nexus_url: Option<String>,
     pub nexus: NexusState,
-    /// Whether origin holds a ledger: `None` when origin was not asked or cannot be.
     pub origin: Option<bool>,
-    /// True when origin was asked.
     pub origin_asked: bool,
     pub next: Next,
     pub cloud: bool,
 }
 
-/// The report for the clone at `dir`, or `None` when the clone has a ledger store. With
-/// `local`, nothing on the network is asked, and only the Local line is printed.
 pub fn report(dir: &Path, local: bool) -> Result<Option<Report>, String> {
     let repo = Repo::discover(dir)?;
     let state_root = state_root_from_env()?;
@@ -113,7 +95,6 @@ pub fn report(dir: &Path, local: bool) -> Result<Option<Report>, String> {
     }))
 }
 
-/// The next action, from what the nexus and origin say.
 pub fn next_action(nexus: &NexusState, origin: Option<bool>, cloud: bool) -> Next {
     match nexus {
         NexusState::Unreachable(_) if cloud => Next::AttachNexus,
@@ -127,7 +108,6 @@ pub fn next_action(nexus: &NexusState, origin: Option<bool>, cloud: bool) -> Nex
     }
 }
 
-/// The line of a fetch error that names the cause: git's `fatal:` line, else the last line.
 fn last_line(error: &str) -> String {
     let lines: Vec<&str> = error
         .lines()
@@ -145,7 +125,6 @@ fn last_line(error: &str) -> String {
         .to_string()
 }
 
-/// `owner` and `repo` of a GitHub URL, for the add_repo tool.
 pub fn github_owner_repo(url: &str) -> Option<(String, String)> {
     let normal = nexus::normalise_url(url)?;
     let path = normal.strip_prefix("github.com/")?;
@@ -225,7 +204,6 @@ impl Report {
         }
     }
 
-    /// The lines for a person, with `local` as `tsk ledger status --local` prints them.
     pub fn human_lines(&self, local: bool) -> Vec<String> {
         let mut lines = vec!["Local   no ledger in this clone".to_string()];
         if local {
@@ -239,7 +217,6 @@ impl Report {
         lines
     }
 
-    /// The tab-separated facts, one per line.
     pub fn porcelain_lines(&self, local: bool) -> Vec<String> {
         let mut lines = vec!["local\tnone".to_string()];
         if local {

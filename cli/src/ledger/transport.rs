@@ -1,18 +1,3 @@
-//! How the Dolt data of a ledger travels between clones. See ADR 0017.
-//!
-//! - `git-remote`: the ledger ref holds Dolt's own git blobstore, and `dolt push` and
-//!   `dolt fetch` talk to origin through git processes that Dolt starts. This is the layout
-//!   before 0.21.0, kept as a fallback.
-//! - `file-remote`: the ledger ref holds a Dolt file remote, a directory of `manifest`,
-//!   table files and zero-byte `LOCK` files. tsk keeps that directory as a linked worktree
-//!   of the ledger home's bare clone, beside the ledger database. The ledger store's `origin` is
-//!   `file://<that directory>`, so Dolt never starts git. tsk moves the directory with one
-//!   `git fetch` and one plain `git push`.
-//!
-//! The ref says which layout it holds: a file remote has the file [`MARKER_FILE`] at the top
-//! of its tree. The clone's own store says which layout it uses through the URL of its
-//! `origin` remote.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -22,18 +7,11 @@ use super::location::LedgerLocation;
 use super::push::{commit_changes, parse_push_status};
 use super::refs::{is_server_refusal, refused_push, LedgerRefs};
 
-/// Set to `git-remote` to make a new ledger use the older layout.
 pub const ENV_VAR: &str = "TSK_LEDGER_TRANSPORT";
-/// The file at the top of a file remote's tree that names its transport.
 pub const MARKER_FILE: &str = ".tsk-transport";
-/// What a file remote directory ignores: Dolt's lock files hold no data.
 pub const GITIGNORE_FILE: &str = ".gitignore";
 pub const GITIGNORE_TEXT: &str = "LOCK\noldgen/LOCK\n";
-/// The name of the directory, beside the ledger database, that holds the file remote. A
-/// worktree of the ledger home's bare clone.
 pub const REMOTE_DIR_NAME: &str = "ledger";
-/// The file, beside the ledger database in the ledger home, that records the ledger ref of a file-remote store.
-/// A git remote records it in Dolt's `repo_state.json`; a file remote has no ref there.
 pub const REF_FILE: &str = "ledger-ref";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +36,6 @@ impl Transport {
         }
     }
 
-    /// The transport a Dolt remote URL belongs to.
     pub fn of_url(url: &str) -> Transport {
         if url.starts_with("file://") {
             Transport::FileRemote
@@ -68,7 +45,6 @@ impl Transport {
     }
 }
 
-/// The transport the environment forces, or `None` when it is unset.
 pub fn forced() -> Result<Option<Transport>, String> {
     forced_from(std::env::var(ENV_VAR).ok().as_deref())
 }
@@ -85,12 +61,10 @@ fn forced_from(value: Option<&str>) -> Result<Option<Transport>, String> {
     }
 }
 
-/// The transport a new ledger uses: the environment's choice, else the file remote.
 pub fn for_new_ledger() -> Result<Transport, String> {
     Ok(forced()?.unwrap_or(Transport::FileRemote))
 }
 
-/// The transport the ledger ref holds at `commit`, which must be in `git`'s object database.
 pub fn of_commit(git: &Git, commit: &str) -> Result<Transport, String> {
     let listing = git.run(["ls-tree", "--name-only", "-z", commit])?;
     Ok(if split_nul(&listing).contains(&MARKER_FILE) {
@@ -100,8 +74,6 @@ pub fn of_commit(git: &Git, commit: &str) -> Result<Transport, String> {
     })
 }
 
-/// The Dolt URL of a file remote directory. A directory that does not exist yet is spelled
-/// as it will be once it does: its parent canonical, its name appended.
 pub fn file_url(dir: &Path) -> String {
     let dir = match std::fs::canonicalize(dir) {
         Ok(full) => full,
@@ -113,7 +85,6 @@ pub fn file_url(dir: &Path) -> String {
     format!("file://{}", dir.to_string_lossy())
 }
 
-/// An orphan commit holding the two files a file remote directory starts with.
 pub fn initial_commit(git: &Git) -> Result<String, String> {
     let marker = git.run_stdin(
         ["hash-object", "-w", "--stdin"],
@@ -133,9 +104,6 @@ pub fn initial_commit(git: &Git) -> Result<String, String> {
     ])
 }
 
-/// Make the directory at `path` a linked worktree of the ledger clone `owner` at `commit`:
-/// created when absent, else reset to the commit. Anything in it that the commit does not
-/// hold is dropped; Dolt sends it again on the next push.
 pub fn sync_checkout(owner: &Git, path: &Path, commit: &str) -> Result<(), String> {
     if path.exists() {
         let wt = Git::new(path);
@@ -148,18 +116,13 @@ pub fn sync_checkout(owner: &Git, path: &Path, commit: &str) -> Result<(), Strin
     }
 }
 
-/// What a publish of the directory did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Published {
-    /// `HEAD` is a commit origin already holds: nothing was pushed.
     Unchanged(String),
     Pushed(String),
-    /// Origin's ref is not an ancestor of the commit: origin moved.
     Rejected(String),
 }
 
-/// Commit what the directory holds and push the commit to the ledger ref with a plain
-/// `git push`: no force, no lease. `known_tip` is the commit origin is known to hold.
 pub fn publish(
     location: &LedgerLocation,
     path: &Path,
@@ -214,7 +177,6 @@ pub fn publish(
     }
 }
 
-/// A short random wait before a retry, so two writers that collided do not collide again.
 pub fn retry_wait() -> Duration {
     Duration::from_millis(50 + random_below(201))
 }
@@ -232,7 +194,6 @@ fn random_below(bound: u64) -> u64 {
     hasher.finish() % bound
 }
 
-/// The ledger ref a file-remote store was made for, from the file beside its database.
 pub fn read_ref_file(clone_dir: &Path) -> Option<String> {
     let text = std::fs::read_to_string(clone_dir.join(REF_FILE)).ok()?;
     let name = text.trim();
@@ -245,7 +206,6 @@ pub fn write_ref_file(clone_dir: &Path, ref_name: &str) -> Result<(), String> {
         .map_err(|e| format!("error: could not write {}: {}", file.display(), e))
 }
 
-/// The directory of the file remote for the clone whose database is at `db_path`.
 pub fn remote_dir_beside(db_path: &Path) -> PathBuf {
     db_path
         .parent()
@@ -253,7 +213,6 @@ pub fn remote_dir_beside(db_path: &Path) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(REMOTE_DIR_NAME))
 }
 
-/// The URL of the `origin` remote that Dolt's `repo_state.json` in `db_path` records.
 pub fn store_url(db_path: &Path) -> Option<String> {
     let state = std::fs::read_to_string(db_path.join(".dolt").join("repo_state.json")).ok()?;
     let state: serde_json::Value = serde_json::from_str(&state).ok()?;
@@ -265,9 +224,6 @@ pub fn store_url(db_path: &Path) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Point the store's `origin` remote at the file remote in `dir`, and record `ref_name` as
-/// its ledger ref. The remote-tracking branch is gone until the next `dolt fetch`. Dolt's
-/// cache of the old blobstore remote is dropped. The commits of the store stay.
 pub fn point_store_at_file_remote(
     db: &super::dolt::Dolt,
     dir: &Path,

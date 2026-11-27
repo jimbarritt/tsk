@@ -1,24 +1,3 @@
-//! The move of a nexus ledger's refs to the new names (ADR 0035).
-//!
-//! Before, a nexus held `ledgers/<id>` and `ledgers/<id>-docs`. Now it holds
-//! `ledgers/<id>/ledger` and `ledgers/<id>/docs`. Git cannot hold `ledgers/<id>` and
-//! `ledgers/<id>/ledger` together, so the old ref goes first, or in the same push.
-//!
-//! The move is best-effort and per pair (the data ref and the documents ref move
-//! independently), and it never loses a commit:
-//!
-//! 1. A backup ref `ledgers-backup/<id>/<ref>` is pushed first. At every point of the move one
-//!    ref on the remote holds the tip.
-//! 2. One push deletes the old ref and creates the new one, each under a lease on the old tip.
-//!    `--atomic` is not used: git refuses it for a ref and its folder. A server that refuses the
-//!    combined push gets the delete and the create one after the other.
-//! 3. The backup goes when the new ref holds its tip.
-//!
-//! A refused delete, an unreachable remote or a lost lease leaves the ledger usable on the old
-//! names for that process. Another machine with direct access finishes the move. The state of
-//! each pair is read from one `git ls-remote`, so a machine that meets a half-finished move
-//! resumes it: the old ref gone and the backup present never starts a new ledger.
-
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,9 +9,7 @@ use super::location::{backup_prefix, LedgerLocation, RefLayout, Repo};
 use super::push::parse_push_status;
 use super::refs::LedgerRefs;
 
-/// The file in the ledger home that records a move that did not finish: its error and time.
 pub const LAST_FILE: &str = "remote-move.last";
-/// A failed move is tried again once an hour, and at every `tsk ledger push`.
 const RETRY_SECS: u64 = 3600;
 const PIN_LEDGER: &str = "refs/tsk/migrate/ledger";
 const PIN_DOCS: &str = "refs/tsk/migrate/docs";
@@ -40,8 +17,6 @@ const PIN_DOCS: &str = "refs/tsk/migrate/docs";
 static RETRY_NOW: AtomicBool = AtomicBool::new(false);
 static FULL_CHECK: AtomicBool = AtomicBool::new(false);
 
-/// `tsk ledger fetch` reads the remote's refs of this ledger even when the entry is marked, so
-/// that documents an older tsk wrote to the old name are found and merged (ADR 0035).
 pub fn request_full_check() {
     FULL_CHECK.store(true, Ordering::SeqCst);
 }
@@ -50,12 +25,10 @@ pub fn full_check_requested() -> bool {
     FULL_CHECK.load(Ordering::SeqCst)
 }
 
-/// `tsk ledger push` asks for the move to be tried even when it failed less than an hour ago.
 pub fn request_retry() {
     RETRY_NOW.store(true, Ordering::SeqCst);
 }
 
-/// The layouts a nexus ledger is at, for the data ref and the documents ref.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layouts {
     pub data: RefLayout,
@@ -73,7 +46,6 @@ impl Layouts {
     };
 }
 
-/// What `ls-remote` showed for one pair of refs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PairState {
     pub new: Option<String>,
@@ -81,30 +53,18 @@ pub struct PairState {
     pub backup: Option<String>,
 }
 
-/// What to do with one pair.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Moved: only the new ref exists.
     Settled,
-    /// The new ref exists with a backup beside it: delete the backup when the new ref holds it.
     DropBackup,
-    /// The old ref only: move it.
     Move,
-    /// The backup only: put it at the new name.
     Resume,
-    /// Nothing exists for this pair.
     Nothing,
-    /// The old ref and the new one both exist. For the documents ref, an older tsk
-    /// recreated the old name after the move.
     Stray,
-    /// The old ref exists and so does a backup that holds another commit: something recreated
-    /// the old ref after the move deleted it. Nothing is moved.
     Fork,
-    /// The data pair holds the old and the new ref: no real server allows it.
     Impossible,
 }
 
-/// The decision table of the design, for one pair. `is_data` marks the data pair.
 pub fn decide(state: &PairState, is_data: bool) -> Action {
     match (&state.new, &state.old, &state.backup) {
         (Some(_), None, None) => Action::Settled,
@@ -135,7 +95,6 @@ struct Names {
 }
 
 impl Names {
-    /// New, old and backup names, in `refs` mode.
     fn of(base: &LedgerLocation, refs: LedgerRefs) -> Names {
         let located = base.with_refs(refs, base.source());
         let current = located.with_layout(RefLayout::V2);
@@ -210,11 +169,6 @@ pub(crate) fn stale_refs(
     Ok(stale)
 }
 
-/// The layouts to use for this process, and the move when one is needed. `recorded` is the
-/// layout the local store was made for, when there is a store.
-///
-/// Reads the remote once. With nothing to move it writes nothing. A failure that leaves the
-/// move undone is a note, not an error: the ledger works on the names it has.
 pub fn run(
     repo: &Repo,
     state_root: &Path,
@@ -234,9 +188,6 @@ pub fn run(
             _ => Layouts::OLD,
         });
     }
-    // Another process of this home may be in the middle of the move: wait for it, then read.
-    // Not while the local move of this clone is still to run: that move takes `migrate.lock`
-    // and the old push lock before the home lock, so the home lock is not taken first here.
     let early_lock = match peek_home(repo, state_root, base) {
         Some(existing) if existing.root().exists() && !has_legacy_state(repo, state_root) => {
             Some(clone_lock::take(&existing.db())?)
@@ -246,7 +197,6 @@ pub fn run(
     let git = super::nexus::open_clone(state_root)?;
     let listing = match list_refs(&git, base.remote(), id) {
         Ok(listing) => listing,
-        // The remote cannot be asked: the layout the store was made for stands.
         Err(_) => {
             return Ok(match recorded {
                 Some(RefLayout::V1) => Layouts::OLD,
@@ -259,7 +209,6 @@ pub fn run(
     let other = Names::of(base, mode.other());
     let holds = |names: &Names| names.all().any(|n| listing.contains_key(n));
     if holds(&other) && !holds(&this) {
-        // The ledger is on the other refs: the mismatch error says so, and nothing is written.
         return Ok(Layouts::NEW);
     }
 
@@ -267,8 +216,6 @@ pub fn run(
     let docs = pair_state(&listing, &this.docs);
     let mut data_action = decide(&data, true);
     let mut docs_action = decide(&docs, false);
-    // A backup that the old ref has moved past is stale, not a fork: the ledger stayed on the
-    // old names after an earlier move did not finish, and its work went on there.
     if let Action::Fork = data_action {
         if backup_is_behind(&git, base.remote(), &this.ledger, PIN_LEDGER) {
             data_action = Action::Move;
@@ -304,7 +251,6 @@ pub fn run(
         Some(lock) => lock,
         None => {
             let lock = clone_lock::take(&home.db())?;
-            // Taken late: another process may have moved the refs since the read.
             drop(lock);
             return run(repo, state_root, base, recorded);
         }
@@ -319,7 +265,6 @@ pub fn run(
     let mut failure: Option<String> = None;
     let mut moved = false;
 
-    // The data pair first: the documents pair is never moved ahead of it.
     match mover.pair(PIN_LEDGER, &this.ledger, &data, &data_action) {
         Ok(Done::Moved) => moved = true,
         Ok(Done::Unchanged) => {}
@@ -355,8 +300,6 @@ pub fn run(
         None => {
             clear_last(repo, state_root, base);
             if moved && layouts == Layouts::NEW {
-                // The marker comes last: an older tsk keeps working on the old names until
-                // the move is whole.
                 mark_entry(state_root, base, id);
             }
         }
@@ -371,8 +314,6 @@ pub fn run(
     Ok(layouts)
 }
 
-/// True when the backup ref of a pair holds a commit that the old ref contains: the old ref
-/// advanced after the backup was made. The two refs are fetched into pins of the scratch clone.
 fn backup_is_behind(git: &Git, remote: &str, names: &[String; 3], pin: &str) -> bool {
     let old_pin = format!("{}-fork-old", pin);
     let backup_pin = format!("{}-fork-backup", pin);
@@ -414,8 +355,6 @@ fn fork_error(base: &LedgerLocation, names: &[String; 3], state: &PairState) -> 
     )
 }
 
-/// The minutes since a failed move, when it failed less than an hour ago and nothing asked
-/// for a retry.
 fn recently_failed(repo: &Repo, state_root: &Path, base: &LedgerLocation) -> Option<u64> {
     if RETRY_NOW.load(Ordering::SeqCst) {
         return None;
@@ -427,12 +366,10 @@ fn recently_failed(repo: &Repo, state_root: &Path, base: &LedgerLocation) -> Opt
     (age < RETRY_SECS).then_some(age / 60)
 }
 
-/// True when a move failed before and has not finished: the next command tries it again.
 pub fn pending(repo: &Repo, state_root: &Path, base: &LedgerLocation) -> bool {
     peek_home(repo, state_root, base).is_some_and(|h| h.root().join(LAST_FILE).exists())
 }
 
-/// True when this clone still holds the ledger state of tsk 0.69.0 and earlier.
 fn has_legacy_state(repo: &Repo, state_root: &Path) -> bool {
     repo.read_clone_id().ok().flatten().is_some_and(|id| {
         super::migrate_home::has_legacy_state(&home::clone_state_dir(state_root, &id))
@@ -471,8 +408,6 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// Mark the nexus entry as moved. A failure is a note: the server rule keeps an older tsk
-/// from forking the ledger, and the next publish point tries again.
 fn mark_entry(state_root: &Path, base: &LedgerLocation, id: &str) {
     if let Err(e) = super::register::set_entry_marker(state_root, base.remote(), id, base.refs()) {
         eprintln!(
@@ -483,11 +418,9 @@ fn mark_entry(state_root: &Path, base: &LedgerLocation, id: &str) {
     }
 }
 
-/// What the move of one pair did.
 enum Done {
     Moved,
     Unchanged,
-    /// The move did not happen, and the pair stays on its old names.
     Stayed(String),
 }
 
@@ -542,10 +475,7 @@ impl Mover<'_> {
     fn move_pair(&self, pin: &str, names: &[String; 3], state: &PairState) -> Result<Done, String> {
         let [new, old, backup] = names;
         let tip = self.fetch_pin(pin, old)?;
-        // The backup first: from here on one ref on the remote always holds the tip.
         if state.backup.as_deref() != Some(tip.as_str()) {
-            // No backup yet, or a stale one that the old ref has moved past: the backup goes
-            // forward to the tip, under a lease on what it held.
             let spec = format!("{}:{}", tip, backup);
             let mut args = Vec::new();
             if let Some(held) = &state.backup {
@@ -578,14 +508,11 @@ impl Mover<'_> {
                 .is_some_and(|s| s.rejected() && s.summary.contains("stale info"))
         };
         if lost_lease(&deleted) {
-            // Another machine moved the pair between the read and the push.
             return Ok(Done::Stayed(format!(
                 "{} changed while the move ran; it is tried again at the next push",
                 old
             )));
         }
-        // The server refused the combined push for another reason: the delete and the create,
-        // one after the other.
         let failure = super::git::failure_message(&args, &output);
         self.fallback(pin, names, &tip, &failure)
     }
@@ -598,7 +525,6 @@ impl Mover<'_> {
         first_failure: &str,
     ) -> Result<Done, String> {
         let [new, old, _] = names;
-        // The combined push may have done half of its work: read the pair again.
         let now = pair_state(
             &list_refs(&self.bare, &self.remote, self.base.repo_id().unwrap_or(""))?,
             names,
@@ -615,8 +541,6 @@ impl Mover<'_> {
             let deleted = status.as_ref().is_some_and(|s| !s.rejected()) && output.status.success();
             if !deleted {
                 let why = super::git::failure_message(&args, &output);
-                // The server refused the delete: the old ref and the backup stand, and the
-                // ledger keeps working on the old names. The backup has served its turn.
                 self.try_delete_backup(names, tip);
                 return Ok(Done::Stayed(format!(
                     "the nexus refused to delete {}: {}",
@@ -635,8 +559,6 @@ impl Mover<'_> {
             last = super::git::failure_message(&args, &output);
             std::thread::sleep(super::transport::retry_wait());
         }
-        // The old ref is gone and the new one could not be made: the backup holds the tip, and
-        // the next command resumes from it.
         Err(format!(
             "could not create {} after deleting {}; the backup {} holds the ledger and the next command resumes: {}",
             new,
@@ -646,7 +568,6 @@ impl Mover<'_> {
         ))
     }
 
-    /// The new ref exists: take the backup away once the new ref holds its commit.
     fn finish(&self, pin: &str, names: &[String; 3], tip: &str) -> Result<Done, String> {
         self.drop_backup_if_contained(pin, names, tip)?;
         Ok(Done::Moved)
@@ -680,7 +601,6 @@ impl Mover<'_> {
         let _ = self.push(vec![lease, self.remote.clone(), format!(":{}", names[2])]);
     }
 
-    /// The old ref is gone and the backup is the only copy: put it at the new name.
     fn resume_pair(
         &self,
         pin: &str,
@@ -692,8 +612,6 @@ impl Mover<'_> {
         let spec = format!("{}:{}", tip, new);
         let (args, output) = self.push(vec![self.remote.clone(), spec])?;
         if !output.status.success() {
-            // Another machine created the new ref first: theirs stands when it holds the
-            // backup, else the two differ and nothing is deleted.
             let listing = list_refs(&self.bare, &self.remote, self.base.repo_id().unwrap_or(""))?;
             if listing.contains_key(new) {
                 self.drop_backup_if_contained(pin, names, state.backup.as_deref().unwrap_or(&tip))?;
@@ -704,8 +622,6 @@ impl Mover<'_> {
         self.finish(pin, names, &tip)
     }
 
-    /// An older tsk recreated the old documents name after the move. Its documents are real
-    /// work: the commit is merged into the new documents ref, then the old ref goes.
     fn merge_stray(&self, names: &[String; 3], state: &PairState) -> Result<Done, String> {
         let [new, old, _] = names;
         let old_tip = self.fetch_pin("refs/tsk/migrate/docs-stray", old)?;
@@ -802,7 +718,6 @@ impl Mover<'_> {
     }
 }
 
-/// The last line of a failure, or `fallback` when it has none.
 fn last_line(text: &str, fallback: &str) -> String {
     text.lines()
         .map(str::trim)

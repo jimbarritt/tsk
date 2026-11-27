@@ -1,9 +1,3 @@
-//! Concurrent writers against one ledger. The ledger is in a local bare
-//! nexus. Two clones of one repo each hold a ledger store, and many `tsk` processes write
-//! and push at the same time, in one clone and in both. Every write that exits 0 must be in
-//! both clones afterwards, with its own task number, and no write may fail on a Dolt
-//! serialization failure. Cases print a note and return when `dolt` is not installed.
-
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::thread;
@@ -20,7 +14,6 @@ struct Fixture {
 }
 
 impl Drop for Fixture {
-    /// Stop the Dolt servers that the commands started (ADR 0018) before the files go.
     fn drop(&mut self) {
         common::stop_servers(self.root.path(), false);
     }
@@ -74,8 +67,6 @@ fn assert_success(output: &Output) {
 }
 
 impl Fixture {
-    /// A local bare nexus that holds the ledger of `work-api`, and two clones of the repo,
-    /// `work` and `work2`, each with the ledger fetched and one mission in it.
     fn new() -> Fixture {
         let fixture = Fixture {
             root: tempfile::tempdir().unwrap(),
@@ -188,7 +179,6 @@ impl Fixture {
             .expect("failed to run tsk")
     }
 
-    /// Run every job at once, each in its own thread, and return the outputs in order.
     fn all_at_once(&self, jobs: &[(PathBuf, Vec<String>)]) -> Vec<Output> {
         thread::scope(|scope| {
             let handles: Vec<_> = jobs
@@ -211,8 +201,6 @@ impl Fixture {
         })
     }
 
-    /// The task list of the mission in a clone: `(id, description)` for each task. The
-    /// porcelain columns are id, status, blocked-by, description and external id.
     fn tasks(&self, dir: &Path) -> Vec<(String, String)> {
         let output = self.tsk(dir, &["task", "list", MISSION, "--porcelain"]);
         assert_success(&output);
@@ -238,7 +226,6 @@ fn job(dir: &Path, steps: &[&[&str]]) -> (PathBuf, Vec<String>) {
     (dir.to_path_buf(), args)
 }
 
-/// Check that each output exited 0 and printed no serialization failure.
 fn assert_all_succeeded(outputs: &[Output]) {
     for output in outputs {
         assert_success(output);
@@ -250,7 +237,6 @@ fn assert_all_succeeded(outputs: &[Output]) {
     }
 }
 
-/// Check that `tasks` holds each description exactly once, with distinct task IDs.
 fn assert_holds_each_once(tasks: &[(String, String)], descriptions: &[String]) {
     for description in descriptions {
         let count = tasks.iter().filter(|(_, d)| d == description).count();
@@ -309,7 +295,6 @@ fn concurrent_writers_in_two_clones_against_a_local_bare_nexus_lose_nothing() {
     }
     assert_all_succeeded(&fx.all_at_once(&jobs));
 
-    // Every push exited 0, so the nexus holds every write. A fetch brings each clone to it.
     for dir in [fx.a(), fx.b()] {
         assert_success(&fx.tsk(&dir, &["ledger", "fetch"]));
     }
@@ -327,8 +312,6 @@ fn a_concurrent_fetch_does_not_reset_over_a_write_in_the_same_clone() {
         return;
     }
     let fx = Fixture::new();
-    // Clone B publishes, so clone A is behind and each fetch in A resets its store to the
-    // nexus when it finds no local change.
     assert_success(&fx.tsk(&fx.b(), &["task", "add", MISSION, "from b"]));
     assert_success(&fx.tsk(&fx.b(), &["ledger", "push", "Add from b"]));
 
@@ -341,8 +324,6 @@ fn a_concurrent_fetch_does_not_reset_over_a_write_in_the_same_clone() {
         jobs.push(job(&fx.a(), &[&["ledger", "fetch"]]));
     }
     let outputs = fx.all_at_once(&jobs);
-    // A fetch that finds the local changes leaves the store as it is and says so; only the
-    // task adds must succeed.
     assert_all_succeeded(&outputs[..descriptions.len()]);
 
     assert_success(&fx.tsk(&fx.a(), &["ledger", "push", "Publish the adds"]));

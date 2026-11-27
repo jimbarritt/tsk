@@ -1,19 +1,3 @@
-//! The documents hook point.
-//!
-//! A repo may hold an executable `.tsk/hooks/pre-docs-commit` at the root of its code
-//! worktree, next to `.tsk/config.toml`. A repo the user does not control takes the hook
-//! from `TSK_DOCS_HOOK`, the clone's state directory or the user config instead (see
-//! [`resolve`]). tsk runs it with the documents worktree as the
-//! current directory, `TSK_DOCS_WORKTREE` set to that path, and the changed document
-//! paths (relative to the documents worktree) as arguments, at two points:
-//!
-//! - `tsk ledger doc put`, after the document is written, with that one path;
-//! - `tsk ledger push` (and the background publish), before the documents commit, with
-//!   every document changed since the last push.
-//!
-//! A non-zero exit stops the command. The hook is generic: tsk does not know what it
-//! checks. `TSK_SKIP_DOC_CHECK=1` skips it at both points.
-
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -21,29 +5,20 @@ use std::process::{Command, Stdio};
 use super::location::Repo;
 use super::refs::repo_config_path;
 
-/// The hook, relative to the root of the code worktree.
 pub const HOOK_FILE: &str = ".tsk/hooks/pre-docs-commit";
-/// Set to `1` to skip the hook.
 pub const SKIP_VAR: &str = "TSK_SKIP_DOC_CHECK";
-/// The environment variable that carries the documents worktree to the hook.
 pub const WORKTREE_VAR: &str = "TSK_DOCS_WORKTREE";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookRun {
-    /// The repo has no hook, or no document changed.
     NotRun,
-    /// `TSK_SKIP_DOC_CHECK` is set.
     Skipped,
-    /// The hook exited 0.
     Passed,
 }
 
-/// The environment variable that names the hook script, the first place looked in.
 pub const HOOK_VAR: &str = "TSK_DOCS_HOOK";
-/// The file name of the hook in the per-clone, per-user and in-repo places.
 pub const HOOK_NAME: &str = "pre-docs-commit";
 
-/// The four places the hook is looked up, in order. The first that exists wins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookSource {
     Env,
@@ -79,10 +54,6 @@ fn check_executable(path: &Path) -> Result<(), String> {
     }
 }
 
-/// The hook that applies, and the place it came from. `clone_dir` is the state directory
-/// of the clone (next to `ledger-db`). A candidate that does not exist is skipped. One
-/// that exists and is not executable is an error that names its path. `TSK_DOCS_HOOK`
-/// set to a path that is not a file is an error too.
 pub fn resolve(
     repo: &Repo,
     clone_dir: Option<&Path>,
@@ -120,22 +91,18 @@ pub fn resolve(
     Ok(None)
 }
 
-/// The in-repo hook file, which may not exist. `None` outside a working tree.
 pub fn repo_hook_path(repo: &Repo) -> Option<PathBuf> {
     let config = repo_config_path(repo)?;
-    // `<top>/.tsk/config.toml` -> `<top>/.tsk/hooks/pre-docs-commit`
     let top = config.parent()?.parent()?;
     Some(top.join(HOOK_FILE))
 }
 
-/// The per-clone state directory, `<state>/repos/<clone-id>`, which holds `hooks/`.
 pub(crate) fn clone_state_dir_of(repo: &Repo) -> Option<PathBuf> {
     let root = super::location::state_root_from_env().ok()?;
     let id = repo.read_clone_id().ok().flatten()?;
     Some(super::home::clone_state_dir(&root, &id))
 }
 
-/// `tsk config docs-hook`: print the script that applies and where it came from.
 pub fn show() -> Result<(), String> {
     let cwd = std::env::current_dir()
         .map_err(|e| format!("error: could not read the current directory: {}", e))?;
@@ -158,12 +125,7 @@ fn skip_requested() -> bool {
     })
 }
 
-/// Run the hook of `repo` for `paths` in the documents worktree `docs_root`.
-///
-/// The hook's output passes through unchanged: stdout to stdout and stderr to stderr when
-/// it exits 0, and in the error text when it does not. `paths` empty runs nothing.
 pub fn run(repo: &Repo, docs_root: &Path, paths: &[String]) -> Result<HookRun, String> {
-    // The hook of the clone sits in its state directory, not in the ledger home.
     let Some((hook, _)) = resolve(repo, clone_state_dir_of(repo).as_deref())? else {
         return Ok(HookRun::NotRun);
     };

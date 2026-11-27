@@ -1,18 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-# Installs the dolt binary that tsk's ledger runs. Does nothing
-# when dolt DOLT_VERSION or later is installed, from Homebrew for example.
-# Otherwise it installs DOLT_VERSION from the GitHub release. Prints a
-# WARNING line on stdout when the install or the identity setup fails, and
-# nothing otherwise. Always exits 0, so a caller never stops on it.
 
 DOLT_VERSION="2.5.0"
 
-# Starting dolt costs 60 to 300 ms, and a session start would start it three times (the
-# version, the user name, the user email), in each of two hooks. So a check that passed is
-# recorded in a stamp file, and later runs trust it while the dolt binary is no newer than
-# the stamp. Replacing the binary makes it newer, which checks again.
 STAMP="${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/tsk/dolt-version-ok"
 
 installed_is_current() {
@@ -32,10 +23,6 @@ installed_is_current() {
   return 1
 }
 
-# True when dolt's global configuration file names a non-empty value for the key $1
-# (user.name, user.email). The file is .dolt/config_global.json under DOLT_ROOT_PATH, or
-# under HOME when that is unset. Reading it saves a dolt process. A file that is absent
-# says no, and dolt answers.
 identity_in_file() {
   local file="${DOLT_ROOT_PATH:-${HOME:-/nonexistent}}/.dolt/config_global.json"
   [ -f "$file" ] && grep -Eq "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"[:space:]][^\"]*\"" "$file"
@@ -60,9 +47,6 @@ install_dolt() {
   asset="dolt-$os-$arch"
 
   tmp="$(mktemp -d)"
-  # GitHub's release downloads fail now and then with a 503, a 504 or a dropped
-  # connection. curl's --retry repeats a 5xx and a timeout. The loop repeats the other
-  # errors. --retry-all-errors would do both, but curl before 7.71 has no such option.
   downloaded=no
   for attempt in 1 2 3; do
     if curl -fsSL --retry 3 --retry-delay 5 \

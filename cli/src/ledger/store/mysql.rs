@@ -1,14 +1,3 @@
-//! A small synchronous MySQL client for the local Dolt server (ADR 0018).
-//!
-//! It speaks the text protocol over a Unix socket and nothing else: the handshake with
-//! the empty password of the local `root` user, `COM_QUERY`, and the result sets that
-//! come back. There is no TLS, no prepared statement and no compression. Dolt is the only
-//! server it talks to. A crate would bring TLS and regex trees that this path never uses
-//! (see the ADR for the crates that were tried).
-//!
-//! Every value is converted to the JSON shape that `dolt sql -r json` prints, so the code
-//! that reads rows does not know which path produced them.
-
 use std::io::Read;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -43,23 +32,18 @@ const TYPE_YEAR: u8 = 0x0d;
 const TYPE_JSON: u8 = 0xf5;
 const TYPE_NEWDECIMAL: u8 = 0xf6;
 
-/// Why a call failed. The caller decides what a failure of each kind means.
 #[derive(Debug)]
 pub enum Error {
-    /// The server answered with an error packet: the statement is wrong or cannot apply.
     Server {
         #[allow(dead_code)]
         code: u16,
         message: String,
     },
-    /// The socket failed or the server went silent for longer than the timeout.
     Io(std::io::Error),
-    /// The server sent bytes that this client does not understand.
     Protocol(String),
 }
 
 impl Error {
-    /// True when the connection is unusable and the server may be gone or hung.
     pub fn is_connection(&self) -> bool {
         matches!(self, Error::Io(_) | Error::Protocol(_))
     }
@@ -87,7 +71,6 @@ struct Column {
     unsigned: bool,
 }
 
-/// One result set. A statement that returns no rows gives one with no rows.
 #[derive(Debug, Default)]
 pub struct ResultSet {
     pub rows: Vec<Value>,
@@ -99,8 +82,6 @@ pub struct Conn {
 }
 
 impl Conn {
-    /// Connect to the socket as `root` with no password and select `database`. `timeout`
-    /// bounds the connect, the handshake and every later read and write.
     pub fn connect(
         socket: &Path,
         database: &str,
@@ -147,7 +128,6 @@ impl Conn {
         response.push(UTF8MB4_GENERAL_CI);
         response.extend_from_slice(&[0u8; 23]);
         response.extend_from_slice(b"root\0");
-        // The local root user has no password: an empty authentication response.
         response.push(0);
         response.extend_from_slice(database.as_bytes());
         response.push(0);
@@ -158,8 +138,6 @@ impl Conn {
             match reply.first() {
                 Some(0x00) => return Ok(()),
                 Some(0xff) => return Err(parse_error(&reply)),
-                // A request to switch plugin: an empty password answers every plugin
-                // that takes one.
                 Some(0xfe) => self.write_packet(&[])?,
                 other => {
                     return Err(Error::Protocol(format!(
@@ -171,8 +149,6 @@ impl Conn {
         }
     }
 
-    /// Run `sql`, which may hold several statements, and return the result set of each.
-    /// The first failing statement stops the call and is the error.
     pub fn query(&mut self, sql: &str) -> Result<Vec<ResultSet>, Error> {
         self.seq = 0;
         let mut packet = Vec::with_capacity(sql.len() + 1);
@@ -185,7 +161,6 @@ impl Conn {
             let more;
             match first.first() {
                 Some(0xff) => {
-                    // Drain nothing: the server sends nothing after an error packet.
                     return Err(parse_error(&first));
                 }
                 Some(0x00) => {
@@ -269,8 +244,6 @@ impl Conn {
     }
 }
 
-/// `tsk` restores the default action of SIGPIPE, so a write to a socket whose server is gone
-/// would end the process. These two make the write fail with an error instead.
 #[cfg(target_vendor = "apple")]
 fn no_sigpipe(stream: &UnixStream) -> Result<(), Error> {
     use std::os::unix::io::AsRawFd;
@@ -301,7 +274,6 @@ const SEND_FLAGS: libc::c_int = libc::MSG_NOSIGNAL;
 #[cfg(not(target_os = "linux"))]
 const SEND_FLAGS: libc::c_int = 0;
 
-/// Write all of `buf`, without raising SIGPIPE when the peer has closed the socket.
 fn send_all(stream: &UnixStream, mut buf: &[u8]) -> Result<(), Error> {
     use std::os::unix::io::AsRawFd;
     while !buf.is_empty() {
@@ -327,14 +299,12 @@ fn send_all(stream: &UnixStream, mut buf: &[u8]) -> Result<(), Error> {
 
 impl Drop for Conn {
     fn drop(&mut self) {
-        // COM_QUIT, best effort. The write timeout bounds it.
         self.seq = 0;
         let _ = self.write_packet(&[0x01]);
     }
 }
 
 fn parse_error(packet: &[u8]) -> Error {
-    // 0xff, code (2), '#' and a 5 byte state, then the message.
     let code = packet
         .get(1..3)
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
@@ -366,7 +336,6 @@ fn eof_status(packet: &[u8]) -> u16 {
         .unwrap_or(0)
 }
 
-/// A length-encoded integer at `at`; returns the value and the position after it.
 fn read_lenenc(buf: &[u8], at: usize) -> Result<(u64, usize), Error> {
     let short = || Error::Protocol("a short packet".to_string());
     let first = *buf.get(at).ok_or_else(short)?;
@@ -385,7 +354,6 @@ fn read_lenenc(buf: &[u8], at: usize) -> Result<(u64, usize), Error> {
     Ok((value, at + 1 + width))
 }
 
-/// A length-encoded string at `at`: `None` for NULL.
 fn read_lenenc_str(buf: &[u8], at: usize) -> Result<(Option<&[u8]>, usize), Error> {
     if buf.get(at) == Some(&0xfb) {
         return Ok((None, at + 1));
@@ -401,7 +369,6 @@ fn read_lenenc_str(buf: &[u8], at: usize) -> Result<(Option<&[u8]>, usize), Erro
 fn parse_column(def: &[u8]) -> Result<Column, Error> {
     let mut at = 0;
     let mut name = String::new();
-    // catalog, schema, table, original table, name, original name
     for index in 0..6 {
         let (text, next) = read_lenenc_str(def, at)?;
         if index == 4 {
@@ -409,8 +376,6 @@ fn parse_column(def: &[u8]) -> Result<Column, Error> {
         }
         at = next;
     }
-    // The length of the fixed fields (0x0c), the character set (2), the column length (4),
-    // the type (1), the flags (2) and the decimals (1).
     let (_, at) = read_lenenc(def, at)?;
     let fixed = def
         .get(at..at + 10)
@@ -428,7 +393,6 @@ fn parse_row(row: &[u8], columns: &[Column]) -> Result<Value, Error> {
     for column in columns {
         let (bytes, next) = read_lenenc_str(row, at)?;
         at = next;
-        // `dolt sql -r json` leaves a NULL column out of the row.
         if let Some(bytes) = bytes {
             map.insert(column.name.clone(), to_json(column, bytes));
         }
@@ -436,8 +400,6 @@ fn parse_row(row: &[u8], columns: &[Column]) -> Result<Value, Error> {
     Ok(Value::Object(map))
 }
 
-/// A value as `dolt sql -r json` prints it: integers and floats are numbers, a JSON column
-/// is its parsed value, and every other type, decimals included, is a string.
 fn to_json(column: &Column, bytes: &[u8]) -> Value {
     let text = String::from_utf8_lossy(bytes);
     match column.kind {
@@ -470,7 +432,6 @@ fn to_json(column: &Column, bytes: &[u8]) -> Value {
 mod tests {
     use super::*;
 
-    /// A packet with the sequence number `seq`.
     fn frame(seq: u8, payload: &[u8]) -> Vec<u8> {
         let mut out = (payload.len() as u32).to_le_bytes()[..3].to_vec();
         out.push(seq);
@@ -486,7 +447,6 @@ mod tests {
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            // A greeting, the login, an OK, then silence for the query.
             stream.write_all(&frame(0, &[10, b'x', 0])).unwrap();
             let mut header = [0u8; 4];
             stream.read_exact(&mut header).unwrap();
@@ -507,8 +467,6 @@ mod tests {
 
     #[test]
     fn a_write_to_a_closed_socket_is_an_error() {
-        // The test runtime ignores SIGPIPE. `tsk` restores its default action, and the send
-        // flag is what keeps a write here from ending the process.
         let (ours, theirs) = UnixStream::pair().unwrap();
         drop(theirs);
         assert!(matches!(send_all(&ours, b"hello"), Err(Error::Io(_))));

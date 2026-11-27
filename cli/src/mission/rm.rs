@@ -1,12 +1,7 @@
-//! `tsk task rm`, `decision rm`, `question rm` and `mission rm`. A removal is a row delete in
-//! a local Dolt commit, so the history of the ledger keeps what was there. Each command
-//! refuses a record that another record refers to, and says what the refusal needs.
-
 use super::model::{self, Mission};
 use super::records::{parse_question, parse_task, question_label, task_label, task_ref};
 use crate::ledger::store::LedgerStore;
 
-/// The missions to save and the lines to print.
 pub struct Removed {
     pub missions: Vec<Mission>,
     pub lines: Vec<String>,
@@ -114,20 +109,12 @@ pub fn question_rm(missions: &[Mission], id: &str, question: &str) -> Result<Rem
     })
 }
 
-/// What removing a mission needs and does.
 pub struct MissionRemoval {
-    /// The other missions, with this one no longer in their blockers.
     pub others: Vec<Mission>,
-    /// The threads bound to the mission, to detach from it.
     pub threads: Vec<String>,
     pub lines: Vec<String>,
 }
 
-/// Plan the removal of the mission `id`. `threads` are the threads bound to it. Child
-/// missions always refuse. Everything else the mission holds or is linked to refuses unless
-/// `force` removes it too: the mission's tasks, decisions and questions go with it, blocks
-/// in both directions are dropped, linked documents are unlinked and kept, and bound
-/// threads are detached from the mission and kept.
 pub fn mission_rm(
     missions: &[Mission],
     threads: Vec<String>,
@@ -239,7 +226,6 @@ pub fn save_removed(store: &dyn LedgerStore, removed: Removed) -> Result<(), Str
     Ok(())
 }
 
-/// `tsk mission rm <id>`. The plan is made first; nothing changes when it refuses.
 pub fn mission_rm_run(store: &dyn LedgerStore, id: &str, force: bool) -> Result<(), String> {
     let missions = store.missions_load()?;
     let mission = model::find(&missions, id)?;

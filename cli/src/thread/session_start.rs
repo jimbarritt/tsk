@@ -66,12 +66,6 @@ pub enum Claim {
     Duplicate,
 }
 
-/// Two hooks can run this command for one `SessionStart` event: the plugin's and a
-/// repo's own. The first to create the claim file for the session ID and source does
-/// the work. Any other run inside `CLAIM_WINDOW` of that claim is a duplicate. A claim
-/// older than the window belongs to an earlier event (a second compact, say) and is
-/// replaced. Any I/O error counts as `First`, so a broken state directory never
-/// suppresses session start.
 pub fn claim(dir: &Path, input: &HookInput, now: SystemTime) -> Claim {
     let Some(name) = input.claim_name() else {
         return Claim::First;
@@ -96,8 +90,6 @@ pub fn claim(dir: &Path, input: &HookInput, now: SystemTime) -> Claim {
     }
 }
 
-/// True when `dir` holds a claim of this session ID from another source: an earlier
-/// `SessionStart` of the same session, such as the one before a context reload.
 pub fn has_earlier_claim(dir: &Path, input: &HookInput) -> bool {
     let (Some(own), Some(session_id)) = (input.claim_name(), input.session_id.as_deref()) else {
         return false;
@@ -111,17 +103,12 @@ pub fn has_earlier_claim(dir: &Path, input: &HookInput) -> bool {
     })
 }
 
-/// The environment variable that `tsk harness wake` and `tsk harness new` set on the `claude`
-/// command line, which tells the session start that the person confirmed the thread.
 pub fn unattended_start() -> bool {
     std::env::var_os(crate::harness::UNATTENDED_VAR).is_some_and(|value| !value.is_empty())
 }
 
-/// Set by `run` when this session ID started before, from another source.
 static LATER_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The context of a later start of a session that is bound: the binding only, because the
-/// first start gave the full context.
 pub fn later_start_context(thread_id: &str, mission: Option<&str>) -> String {
     format!(
         "This session is bound to thread {}{}, and its first session start gave the thread's context. Continue the work. Do not run /tsk:resume-thread.",
@@ -224,8 +211,6 @@ pub fn fetched_context(
     context
 }
 
-/// Add a part after a single space, or directly after a line break when the context ends
-/// with one, so that a list of lines never runs into the next sentence.
 fn push_part(context: &mut String, part: &str) {
     if !context.ends_with('\n') {
         context.push(' ');
@@ -233,18 +218,14 @@ fn push_part(context: &mut String, part: &str) {
     context.push_str(part);
 }
 
-/// Said when the session start leaves uncommitted changes of the ledger store in place.
 pub const LOCAL_CHANGES_NOTE: &str = "The ledger store holds local changes that are not pushed (records or documents written since the last push). The refresh left them as they are. The next thread start, pause or stop pushes them with its own change, or run `tsk ledger push`.";
 
-/// Said at every session start, for an agent in any repo.
 pub const AGENT_RULES: &str = "Rules for the ledger: check it with `tsk ledger status`. Do not run `ls`, `find` or `git` against the ledger store. Do not pipe `tsk` output through `head` or `tail`: read its exit code. Put a sensitive or private input document (a transcript, a chat, a web page) in the folder `tsk ledger scratch` prints: it stays out of Dolt, the documents branch and git, and `tsk` never pushes it.";
 
-/// Said when the ledger holds mission records and the thread is not bound to one.
 pub const MISSION_LIST_HINT: &str = "Run `tsk mission list` to see the missions.";
 
 pub struct PendingNote {
     pub remote_ref: String,
-    /// The command that shows what the pending commits change, from the backend.
     pub inspect_hint: String,
     pub lines: Vec<String>,
 }
@@ -268,15 +249,10 @@ fn pending_warning(pending: &PendingNote) -> String {
     )
 }
 
-/// What the session start says about the actor this harness instance registered as
-/// (`tsk actor register`), after the thread sentence. `label` is `<name> (<kind>)`.
-/// Nothing is said when the instance registered none.
 pub fn actor_context(label: &str) -> String {
     format!("Actor: {}.", label)
 }
 
-/// The context line of the robot attribution step, or `None` when the identity is not
-/// `robot` and there was nothing to remove.
 pub fn signing_context(signing: &Result<crate::attribution::Signing, String>) -> Option<String> {
     use crate::attribution::Signing;
     match signing {
@@ -300,10 +276,6 @@ pub fn signing_context(signing: &Result<crate::attribution::Signing, String>) ->
     }
 }
 
-/// What the session start says about the session title in a cloud session: the two values
-/// for one `set_session_title` call. The tool takes the ID with the prefix `session_`; the
-/// environment holds the same ID with the prefix `cse_`. Nothing is said outside a cloud
-/// session or for a title that cannot be named.
 pub fn title_context(cloud_session: Option<&str>, title: Option<&str>) -> Option<String> {
     let id = cloud_session?.strip_prefix("cse_")?;
     let title = title?;
@@ -313,8 +285,6 @@ pub fn title_context(cloud_session: Option<&str>, title: Option<&str>) -> Option
     ))
 }
 
-/// What the session start says about the thread: the binding to resume, or the prompt
-/// that asks which mission to work.
 pub fn thread_message(binding: Option<&str>, unbound_prompt: &str, unattended: bool) -> String {
     match binding {
         Some(binding) => {
@@ -335,9 +305,6 @@ pub fn thread_message(binding: Option<&str>, unbound_prompt: &str, unattended: b
     }
 }
 
-/// What the session start says about a bound thread that has no mission, after the
-/// binding sentence: it has no tasks, what its latest pause entry says is next, and the
-/// command that attaches a mission.
 pub fn no_mission_context(latest_whats_next: Option<&str>) -> String {
     let text = latest_whats_next.map_or("none yet", str::trim);
     let stop = if text.ends_with(['.', '!', '?']) {
@@ -351,12 +318,8 @@ pub fn no_mission_context(latest_whats_next: Option<&str>) -> String {
     )
 }
 
-/// Said instead of the unbound prompt when this session or worktree skipped a thread.
 pub const SKIPPED_MESSAGE: &str = "This session or worktree works without a thread (tsk thread skip). To bind one, run /tsk:start-thread <mission-id>, or /tsk:resume-thread <thread-id> for an existing thread.";
 
-/// The current focus of a bound thread, a mission, and its open tasks, as `tsk task list --porcelain`
-/// prints them. The lines stay tab-separated: they are context for the agent, not for a
-/// terminal, and the tabs keep the columns unambiguous. Do not align them.
 pub fn mission_context(mission: &Mission) -> String {
     let mut text = format!(
         "The current focus of this thread is mission {} ({}): {}.",
@@ -382,9 +345,6 @@ pub fn mission_context(mission: &Mission) -> String {
     text
 }
 
-/// What the session start says about the latest continuation entry of a bound thread that
-/// has a mission: the task and its description, what is next, who wrote it and when, and a
-/// warning when another actor wrote it. The agent writes the resume summary from it.
 pub fn latest_entry_context(
     entry: &Entry,
     facts: &Facts,
@@ -430,7 +390,6 @@ pub fn latest_entry_context(
     text
 }
 
-/// What a version 1 ledger needs, which no other command can do.
 pub fn version_1_context(path: &Path) -> String {
     format!(
         "The ledger at {} (also exported as ${}) is at layout version 1: its documents are still in Dolt. Run `tsk ledger migrate-docs` once to move them to the tsk/docs branch. Until then every tsk command except `tsk ledger fetch` stops with an error that names this command.",
@@ -439,15 +398,11 @@ pub fn version_1_context(path: &Path) -> String {
     )
 }
 
-/// The nexus URL in the user config, if one is attached.
 fn attached_nexus() -> Option<String> {
     let file = crate::config::config_file_from_env()?;
     crate::config::read_nexus_url(&file).ok().flatten()
 }
 
-/// What a cloud session does when the fetch failed and a nexus is attached: a cloud session
-/// reads only the repositories attached to it, so the agent attaches the nexus repository
-/// with `add_repo` and fetches again. `None` outside a cloud session or with no nexus.
 pub fn nexus_attach_hint(nexus: Option<&str>, remote: bool) -> Option<String> {
     let nexus = nexus?;
     if !remote {
@@ -539,9 +494,6 @@ pub(crate) fn default_actor_from_thread(
     Ok(Some(name))
 }
 
-/// The context of a session start, after the refresh. `after_refresh` runs between the
-/// refresh and the reads that build the context: the session record and its actors, so the
-/// context describes this session (ADR 0030).
 fn context_after_fetch(
     session: &Session,
     signing: &Result<crate::attribution::Signing, String>,
@@ -550,7 +502,6 @@ fn context_after_fetch(
     let outcome = match session.store.refresh_keeping_local() {
         Ok(outcome) => outcome,
         Err(e) if e == VERSION_1_REFUSAL => {
-            // The database is refreshed and the documents are not reachable.
             let path = session.store.path()?;
             let mut context = version_1_context(&path);
             if let Err(e) = export_to_env_file(&path) {
@@ -563,8 +514,6 @@ fn context_after_fetch(
         }
         Err(e) => return Err(e),
     };
-    // Whether the store holds changes of the person's own, before this start writes its
-    // session row.
     let local_changes = session.store.has_local_changes().unwrap_or(false);
     after_refresh(session);
     let store = session.store.as_ref();
@@ -574,8 +523,6 @@ fn context_after_fetch(
         .doc_list("missions/")
         .is_ok_and(|documents| documents.is_empty());
 
-    // With mission records the context points to `tsk mission list`, or carries the bound
-    // mission. A ledger with no missions has nothing to point to.
     let hold = binding
         .as_ref()
         .and_then(|binding| super::ops::hold_here(session, binding.thread_id()));
@@ -640,7 +587,6 @@ fn context_after_fetch(
         &prompt,
         unattended_resume,
     );
-    // A thread that another session holds is not resumed: the person decides (ADR 0032).
     let other_holder = binding.as_ref().and_then(|b| match &hold {
         Some(super::ops::HoldHere::Other(holder)) => Some((b, holder.clone())),
         _ => None,
@@ -656,7 +602,6 @@ fn context_after_fetch(
         thread_text.push(' ');
         thread_text.push_str(&no_mission);
     }
-    // A bound session with no robot is asked for one, from every robot, the free ones first.
     if let Some(binding) = &binding {
         if let Some(prompt) = super::binding::bound_robot_prompt(session, binding.thread_id()) {
             push_part(&mut thread_text, &prompt);
@@ -679,8 +624,6 @@ fn context_after_fetch(
             }
         }
     }
-    // The bindings of this session: the session, the instance and the session's actors
-    // (ADR 0030, decision 8).
     if let Ok(lines) = crate::sessions::binding_lines(session) {
         if !lines.is_empty() {
             push_part(
@@ -747,11 +690,8 @@ fn context_after_fetch(
     Ok(context)
 }
 
-/// The plugin version this binary expects, the `version` in `plugin/.claude-plugin/plugin.json`.
-/// A unit test keeps the two equal.
 pub const EXPECTED_PLUGIN_VERSION: &str = "0.3.77";
 
-/// The numbers of a `major.minor.patch` version. A pre-release or build suffix is ignored.
 fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
     let core = text.trim().split(['-', '+']).next()?;
     let mut parts = core.split('.');
@@ -764,9 +704,6 @@ fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
     Some((major, minor, patch))
 }
 
-/// The sentence that says the loaded plugin is older than the one this binary expects.
-/// None when the versions are equal, the loaded one is higher, or either is absent or
-/// not a version.
 pub fn plugin_version_note(given: Option<&str>, expected: &str) -> Option<String> {
     let given = given?.trim();
     if parse_version(given)? >= parse_version(expected)? {
@@ -778,12 +715,9 @@ pub fn plugin_version_note(given: Option<&str>, expected: &str) -> Option<String
     ))
 }
 
-/// The marketplace and the plugin key of the user-scope install.
 pub const PLUGIN_MARKETPLACE: &str = "jimbarritt-claude-plugins";
 pub const PLUGIN_KEY: &str = "tsk@jimbarritt-claude-plugins";
 
-/// Start a detached `claude plugin marketplace update` and `claude plugin update`, with
-/// no output. False when the shell cannot be started.
 fn start_plugin_update() -> bool {
     let script = format!(
         "command -v claude >/dev/null 2>&1 || exit 0; claude plugin marketplace update {} >/dev/null 2>&1; claude plugin update {} --scope user >/dev/null 2>&1",
@@ -818,8 +752,6 @@ pub fn upgrade_warning(error: &str) -> String {
     )
 }
 
-/// Runs the plugin install for a cloud session. Step lines go to stderr. Returns the
-/// warning sentence when a step fails.
 fn install_plugin_warning() -> Option<String> {
     let args = crate::install_plugin::InstallPluginArgs::claude_defaults();
     match crate::install_plugin::install(&args, &mut |line| eprintln!("{}", line)) {
@@ -831,10 +763,6 @@ fn install_plugin_warning() -> Option<String> {
     }
 }
 
-/// Start the Dolt server of this clone's ledger store when the switch is on and there is
-/// a store that uses a file remote (the stores `tsk` serves). A clone with no store yet
-/// starts nothing. Nothing here can fail the hook: a server that does not start is started by
-/// the first command that needs it, or the command falls back to the `dolt` command line.
 fn start_server_in_background() {
     if !crate::ledger::store::server::enabled() {
         return;
@@ -862,26 +790,18 @@ pub fn run(format: HookFormat, install_plugin: bool, plugin_version: Option<&str
             return 0;
         }
         LATER_START.store(earlier, std::sync::atomic::Ordering::SeqCst);
-        // A terminal session on this machine records its claude process (crate::live). The
-        // robot choice does not read it: a robot is busy while it holds a thread.
         if !is_remote() {
             if let Some(id) = input.session_id.as_deref() {
                 crate::live::started(&state_root, id);
             }
         }
     }
-    // With the server switch on, a dead or stale server (a container that woke from
-    // hibernation, say) is replaced now, in the background, so the first command finds a
-    // live one. A live server costs one connection.
     start_server_in_background();
     crate::features::run_session_start();
     let cloud_install = install_plugin && is_remote();
     let mut warnings = Vec::new();
     let mut updated_from = None;
     if cloud_install {
-        // A cloud session reuses a cached setup result, so the installed tsk can be
-        // old. Upgrade it before the plugin install. This run goes on with the old
-        // binary already in memory, and the next command finds the new one.
         match upgrade_for_cloud() {
             CloudUpgrade::Failed(e) => warnings.push(upgrade_warning(&e)),
             CloudUpgrade::Updated(old) => updated_from = Some(old),
@@ -921,23 +841,15 @@ pub fn run(format: HookFormat, install_plugin: bool, plugin_version: Option<&str
             .and_then(|session| {
                 let signing = signing.as_ref().ok_or("error: no session")?;
                 context_after_fetch(session, signing, |session| {
-                    // Record the session beside its harness instance (ADR 0029), after the
-                    // refresh and before the reads, and give it the actors of the session it
-                    // continues (ADR 0030). A failure here never fails the hook: the session
-                    // still works, and has no row.
                     let _ = crate::sessions::ensure_recorded(
                         session,
                         format,
                         hook_session_id.as_deref(),
                     );
-                    // A bound thread from an earlier session names its mission and robot on
-                    // the tmux pane at once, and the new agent waits for input.
                     crate::tmux::sync_if_in_tmux(session);
                 })
             })
             .unwrap_or_else(|e| {
-                // In a cloud session the nexus cannot be read until the agent attaches it, so
-                // the failed fetch is expected: the context is the step, not a warning.
                 let hint = nexus_attach_hint(attached_nexus().as_deref(), is_remote())
                     .filter(|_| e.contains("could not fetch the nexus"));
                 let mut context = match &hint {
@@ -981,15 +893,11 @@ pub fn run(format: HookFormat, install_plugin: bool, plugin_version: Option<&str
             context.push_str(&notice);
         }
     }
-    // A cloud session start installs the newer plugin itself, so there the note names a
-    // version that is out of date by the time a skill loads.
     if let Some(note) =
         plugin_version_note(plugin_version, EXPECTED_PLUGIN_VERSION).filter(|_| !is_remote())
     {
         context.push(' ');
         context.push_str(&note);
-        // A terminal has no set-up script to update the plugin, so session start starts
-        // the update itself, in the background, for the next session to load.
         if std::env::var_os("TSK_NO_PLUGIN_UPDATE").is_none() && start_plugin_update() {
             context.push_str(" Session start started `claude plugin update tsk` in the background: the next session loads the new version.");
         }
@@ -1277,7 +1185,7 @@ mod tests {
         let manifest =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin/.claude-plugin/plugin.json");
         let Ok(text) = std::fs::read_to_string(&manifest) else {
-            return; // not in this repo, for example a crates.io checkout
+            return;
         };
         let json: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(json["version"], EXPECTED_PLUGIN_VERSION);

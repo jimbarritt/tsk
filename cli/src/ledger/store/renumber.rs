@@ -1,17 +1,3 @@
-//! Renumber at push. Rows of the record tables are keyed `(mission_id, seq)`, and two
-//! clones that each add a task, question, outcome, constraint, out-of-scope item or
-//! decision to one mission before they push both mint the same number. Dolt would stop the
-//! second push with a conflict on the table.
-//!
-//! Before the merge of a push, [`prepare`] finds the keys the local unpushed history added
-//! that the remote also added since the merge base, and gives each local row the next free
-//! number. Rows that name a renumbered task follow it. The counters on the mission row are
-//! the one cell both clones change to different values, so [`prepare`] also resets such a
-//! local counter to its value at the merge base, which leaves the remote's value to win
-//! the merge, and returns the statements that raise every counter above the merged rows
-//! once the merge has run. Text that names an old number does not change: the lines the
-//! caller prints are the record.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
@@ -21,8 +7,6 @@ use crate::mission::records::{question_label, task_label};
 
 use super::dolt::plain;
 
-/// A record table, the column of the mission row that counts its numbers (none for
-/// decisions, which take the highest number plus one), and how a number reads in a line.
 struct Kind {
     table: &'static str,
     counter: Option<&'static str>,
@@ -62,12 +46,9 @@ const KINDS: [Kind; 6] = [
     },
 ];
 
-/// The message of the local commit that renumbers.
 const MESSAGE: &str = "Renumber after a collision";
-/// The message when only a counter needed to stay out of the merge.
 const COUNTER_MESSAGE: &str = "Hold counters back for a merge";
 
-/// One row that took a new number.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Renumbered {
     kind: usize,
@@ -77,7 +58,6 @@ pub struct Renumbered {
 }
 
 impl Renumbered {
-    /// `T-03 is now T-05 in M-EXAMPLE-FL`.
     pub fn line(&self) -> String {
         let label = KINDS[self.kind].label;
         format!(
@@ -89,8 +69,6 @@ impl Renumbered {
     }
 }
 
-/// Record a renumbering. A row that was renumbered earlier in this push (a merge, then a
-/// rejected push, then a second merge) keeps one line, from its first number to its last.
 fn record(changes: &mut Vec<Renumbered>, change: Renumbered) {
     match changes
         .iter_mut()
@@ -101,15 +79,11 @@ fn record(changes: &mut Vec<Renumbered>, change: Renumbered) {
     }
 }
 
-/// What [`prepare`] did to the local branch.
 pub struct Prepared {
-    /// The commit `HEAD` was at before the renumbering commit.
     pub before: String,
-    /// Statements to run after the merge and before it is committed.
     pub fixup_sql: String,
 }
 
-/// A counter cell that both clones moved to different values since the merge base.
 struct CounterClash {
     mission: String,
     column: &'static str,
@@ -119,11 +93,6 @@ struct CounterClash {
 type Key = (String, i64);
 type Collisions = Vec<BTreeSet<Key>>;
 
-/// Renumber the local rows that collide with rows the remote added, and reset the
-/// counters that both sides moved. Returns `None` when there is nothing to do, and also
-/// when the histories cannot be compared (no common ancestor, a table missing on one
-/// side), which leaves the merge to behave as it always has. The renumbering is one local
-/// commit.
 pub fn prepare(
     db: &Dolt,
     remote_ref: &str,
@@ -165,8 +134,6 @@ pub fn prepare(
     }))
 }
 
-/// The mission code a person knows for each internal ID a renumbering names. An ID with no
-/// row, or no code, keeps its own text in the line.
 fn codes_of(db: &Dolt, renames: &[Renumbered]) -> BTreeMap<String, String> {
     let ids: BTreeSet<&str> = renames.iter().map(|r| r.mission.as_str()).collect();
     if ids.is_empty() {
@@ -189,14 +156,11 @@ fn codes_of(db: &Dolt, renames: &[Renumbered]) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Put the local branch back where [`prepare`] found it, after a merge that failed.
 pub fn undo(db: &Dolt, prepared: &Prepared) -> Result<(), String> {
     db.run(["reset", "--hard", prepared.before.as_str()])
         .map(|_| ())
 }
 
-/// The rows of each query: one process for all of them, or one process each when the
-/// batched reads are off. `None` when any query fails.
 fn each(db: &Dolt, queries: &[String]) -> Option<Vec<Vec<Value>>> {
     if batching() {
         db.rows_each(queries).ok()
@@ -205,8 +169,6 @@ fn each(db: &Dolt, queries: &[String]) -> Option<Vec<Vec<Value>>> {
     }
 }
 
-/// The keys both sides added, per record table, and the counter cells both sides moved.
-/// `None` when a query fails.
 fn detect(db: &Dolt, remote_ref: &str) -> Option<(Collisions, Vec<CounterClash>)> {
     let base = format!("dolt_merge_base('HEAD', {})", lit(remote_ref));
     let remote = lit(remote_ref);
@@ -234,7 +196,6 @@ fn detect(db: &Dolt, remote_ref: &str) -> Option<(Collisions, Vec<CounterClash>)
     };
     let n = KINDS.len();
     let (local_missions, remote_missions) = (&sets[2 * n], &sets[2 * n + 1]);
-    // A mission both sides created is a conflict of its own. Its rows are left to it.
     let created = |rows: &[Value]| -> BTreeSet<String> {
         rows.iter()
             .filter(|row| text(row, "diff_type").as_deref() == Some("added"))
@@ -289,14 +250,12 @@ fn detect(db: &Dolt, remote_ref: &str) -> Option<(Collisions, Vec<CounterClash>)
     Some((collisions, clashes))
 }
 
-/// What to run: the statements before the merge, the statements after it, and the lines.
 struct Plan {
     sql: String,
     fixup: String,
     renames: Vec<Renumbered>,
 }
 
-/// The highest number per mission in each record table, and each counter, on one side.
 struct Side {
     max: Vec<BTreeMap<String, i64>>,
     counters: BTreeMap<(String, &'static str), i64>,
@@ -372,8 +331,6 @@ fn plan(
 
     let mut sql = String::new();
     let mut renames = Vec::new();
-    // The counters to raise once the merge has run, with the table each one counts and the
-    // higher of the two sides' values.
     let mut raise: BTreeMap<(String, &'static str), (&'static str, i64)> = BTreeMap::new();
     for (k, kind) in KINDS.iter().enumerate() {
         let mut by_mission: BTreeMap<&str, Vec<i64>> = BTreeMap::new();
@@ -381,7 +338,6 @@ fn plan(
             by_mission.entry(mission).or_default().push(*seq);
         }
         for (mission, seqs) in by_mission {
-            // Past every number either side holds, and past one that a removal freed.
             let mut next = local.top(k, mission).max(remote.top(k, mission));
             if let Some(column) = kind.counter {
                 let (ours, theirs) = (
@@ -443,7 +399,6 @@ fn plan(
     })
 }
 
-/// The statements that move one row to a new number, and the rows that name it.
 fn rename_sql(kind: usize, mission: &str, from: i64, to: i64) -> String {
     let m = lit(mission);
     let table = KINDS[kind].table;

@@ -144,7 +144,6 @@ impl InstallPluginArgs {
         self.scope.unwrap_or(Scope::User)
     }
 
-    /// The arguments of `tsk install-plugin claude-cli` with every default.
     pub fn claude_defaults() -> InstallPluginArgs {
         InstallPluginArgs {
             target: Target::ClaudeCli,
@@ -161,9 +160,6 @@ pub const HOOK_COMMAND: &str = "tsk thread session-start --install-plugin claude
 const HOOK_MARKER: &str = "tsk thread session-start";
 pub const SETTINGS_PATH: &str = ".claude/settings.json";
 
-/// Adds the repo's `SessionStart` hook to the text of a settings file. Returns `None`
-/// when a `SessionStart` command already contains `tsk thread session-start`. Keeps
-/// every other key and hook entry, in their order.
 pub fn merge_hook(existing: Option<&str>) -> Result<Option<String>, String> {
     let bad = |what: &str| format!("error: {} is malformed: {}", SETTINGS_PATH, what);
     let mut root = match existing.map(str::trim).filter(|t| !t.is_empty()) {
@@ -204,7 +200,6 @@ pub fn merge_hook(existing: Option<&str>) -> Result<Option<String>, String> {
     Ok(Some(text))
 }
 
-/// The root of the git repository the command runs in, or an error that names the fix.
 fn install_root() -> Result<PathBuf, String> {
     repo_root().map_err(|_| {
         "error: tsk works per repo, and this directory is not in a git repository: run tsk install-plugin inside the repo that will use tsk"
@@ -230,7 +225,6 @@ fn repo_root() -> Result<PathBuf, String> {
     ))
 }
 
-/// Writes the hook under `root`. Returns the line to print.
 pub fn write_hook(root: &Path) -> Result<(String, bool), String> {
     let path = root.join(SETTINGS_PATH);
     let existing = match std::fs::read_to_string(&path) {
@@ -259,7 +253,6 @@ pub fn write_hook(root: &Path) -> Result<(String, bool), String> {
 pub struct Step {
     pub description: String,
     pub args: Vec<String>,
-    /// A failure whose output says "already" counts as success (the step is idempotent).
     pub tolerate_already: bool,
 }
 
@@ -416,7 +409,6 @@ fn says_already(output: &Output) -> bool {
     })
 }
 
-/// Finds the CLI and runs the install steps for `args`, reporting each step line.
 pub fn install(args: &InstallPluginArgs, report: &mut dyn FnMut(String)) -> Result<(), String> {
     validate(args)?;
     let target = args.target;
@@ -443,7 +435,6 @@ pub fn install(args: &InstallPluginArgs, report: &mut dyn FnMut(String)) -> Resu
     )
 }
 
-/// The warning for an install at project or local scope, or None at user scope.
 pub fn scope_warning(args: &InstallPluginArgs) -> Option<String> {
     if args.target != Target::ClaudeCli {
         return None;
@@ -483,8 +474,6 @@ pub fn run(args: InstallPluginArgs) -> Result<(), String> {
     Ok(())
 }
 
-/// The lines that end the output: what is installed, what changed in the repo and what to do
-/// next.
 pub fn summary(args: &InstallPluginArgs, hook: Option<&str>) -> Vec<String> {
     let plugins = args.plugins.join(", ");
     let mut lines = vec![String::new(), "Done.".to_string()];

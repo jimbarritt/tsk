@@ -1,12 +1,3 @@
-//! Robot commit attribution: the `[attribution]` settings, and the git identity that the
-//! session start exports to the session environment. tsk writes no robot setting to a git
-//! config file.
-//!
-//! `identity` is `default` or `robot`, `default` when unset. `default` exports nothing.
-//! `robot` exports the registered actor's name, the `email` setting, and the SSH signing
-//! settings. `email` has no built-in value. The key comes from `TSK_ROBOT_SIGNING_KEY`, or from
-//! an SSH agent when `signing_key` is set, or from the file that `signing_key_file` names.
-
 use std::path::{Path, PathBuf};
 
 use crate::actor::{self, Current};
@@ -15,18 +6,12 @@ use crate::ledger::refs;
 use crate::ledger::store::ActorKind;
 use crate::thread::session::Session;
 
-/// The environment variable that overrides `[attribution] email`.
 pub const EMAIL_ENV: &str = "TSK_ATTRIBUTION_EMAIL";
 
-/// The environment variable that overrides `[attribution] co_author`.
 pub const CO_AUTHOR_ENV: &str = "TSK_ATTRIBUTION_CO_AUTHOR";
 
-/// The environment variable that overrides `[attribution] identity`. A cloud environment
-/// sets it, with `TSK_ATTRIBUTION_EMAIL` and `TSK_ROBOT_SIGNING_KEY`, to turn attribution on
-/// for its own sessions only.
 pub const IDENTITY_ENV: &str = "TSK_ATTRIBUTION_IDENTITY";
 
-/// The environment variable that holds the private SSH signing key.
 pub const KEY_ENV: &str = "TSK_ROBOT_SIGNING_KEY";
 
 pub const SIGNING_KEY_ENV: &str = "TSK_ATTRIBUTION_SIGNING_KEY";
@@ -42,7 +27,6 @@ pub const ONEPASSWORD_AGENT_SOCKET: &str =
 
 const AGENT_PREFIX: &str = "agent:";
 
-/// The name of the file the key is written to, beside the ledger store of the clone.
 const KEY_FILE_NAME: &str = "robot-signing-key";
 const SIGNERS_FILE_NAME: &str = "robot-allowed-signers";
 
@@ -90,7 +74,6 @@ impl Source {
     }
 }
 
-/// The `[attribution]` keys of one config file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Section {
     pub identity: Option<Identity>,
@@ -102,7 +85,6 @@ pub struct Section {
     pub ssh_auth_sock: Option<String>,
 }
 
-/// The settings in force, with where each came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     pub identity: Identity,
@@ -121,7 +103,6 @@ pub struct Settings {
     pub ssh_auth_sock_source: Option<Source>,
 }
 
-/// The `[attribution]` keys of a config file. A missing file or table gives an empty section.
 pub fn read_section(file: &Path) -> Result<Section, String> {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
@@ -369,7 +350,6 @@ pub fn agent_public_key(signing_key: &str) -> &str {
         .unwrap_or(signing_key)
 }
 
-/// The trimmed co-author value, which must have the form `Name <email>`.
 pub fn check_co_author(value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.is_empty() {
@@ -387,9 +367,6 @@ pub fn check_co_author(value: &str) -> Result<String, String> {
     Ok(value.to_string())
 }
 
-/// Resolve the settings. `identity`: the repo config, then the user config, then `default`.
-/// `email`: the environment, then the repo config, then the user config. An empty
-/// environment value counts as unset.
 pub fn resolve(
     env_identity: Option<Identity>,
     env_email: Option<&str>,
@@ -510,7 +487,6 @@ pub fn resolve_signing_program(
     }
 }
 
-/// The settings in force for the repo of `repo_file` and the user config `user_file`.
 pub fn settings(repo_file: Option<&Path>, user_file: Option<&Path>) -> Result<Settings, String> {
     let repo = match repo_file {
         Some(file) => read_section(file)?,
@@ -572,8 +548,6 @@ pub fn settings(repo_file: Option<&Path>, user_file: Option<&Path>) -> Result<Se
     Ok(resolved)
 }
 
-/// Write `[attribution]` in a config file and keep every other key. A value of `None`
-/// leaves that key as it is. Creates the directory.
 #[allow(clippy::too_many_arguments)]
 pub fn write_section(
     file: &Path,
@@ -609,9 +583,6 @@ pub fn write_section(
         .map_err(|e| format!("error: could not write {}: {}", file.display(), e))
 }
 
-/// The text of a config file with `[attribution]` keys set. The other tables, keys and
-/// comments stay as they are: an existing line of the `[attribution]` table is replaced,
-/// else the line follows the table header, else a new table ends the file.
 #[allow(clippy::too_many_arguments)]
 pub fn with_section(
     text: &str,
@@ -728,8 +699,6 @@ pub fn with_section(
     Ok(out)
 }
 
-/// The text of a config file with `[attribution] signing_key_file` set, or removed when
-/// `value` is empty. `None` leaves the key as it is.
 pub fn with_signing_key_file(
     text: &str,
     value: Option<&str>,
@@ -803,8 +772,6 @@ pub fn with_signing_key_file(
     Ok(out)
 }
 
-/// The key text with real line breaks and one trailing line break. A key stored on one
-/// line, with `\n` in place of each line break, is accepted.
 pub fn normalise_key(raw: &str) -> Result<String, String> {
     let raw = raw.trim();
     let text = if raw.contains('\n') {
@@ -821,8 +788,6 @@ pub fn normalise_key(raw: &str) -> Result<String, String> {
     Ok(format!("{}\n", text.trim_end()))
 }
 
-/// The git config keys and values of the robot's signing, without `user.name`: the session
-/// start writes them before an actor is registered.
 pub fn signing_settings(
     email: &str,
     key_file: &Path,
@@ -831,11 +796,8 @@ pub fn signing_settings(
     vec![
         ("user.email", email.to_string()),
         ("gpg.format", "ssh".to_string()),
-        // A cloud image can set `gpg.ssh.program` to a platform signer that ignores
-        // `user.signingkey`. `ssh-keygen` signs with the key file named here.
         ("gpg.ssh.program", "ssh-keygen".to_string()),
         ("user.signingkey", key_file.display().to_string()),
-        // `git log --format=%G?` verifies a signature against this file.
         (
             "gpg.ssh.allowedSignersFile",
             signers_file.display().to_string(),
@@ -881,12 +843,10 @@ pub fn agent_signing_settings(
     ]
 }
 
-/// The line of an allowed signers file: the principal, then the public key.
 pub fn signers_line(email: &str, public_key: &str) -> String {
     format!("{} {}\n", email, public_key.trim())
 }
 
-/// The public key of a private key file, from `ssh-keygen -y`.
 fn public_key(key_file: &Path) -> Result<String, String> {
     let output = std::process::Command::new("ssh-keygen")
         .arg("-y")
@@ -909,7 +869,6 @@ fn public_key(key_file: &Path) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-/// The problem with a name that git cannot hold as a user name, if any.
 pub fn check_git_name(name: &str) -> Result<(), String> {
     if name.contains(['<', '>', '\n', '\r']) {
         return Err(format!(
@@ -920,24 +879,16 @@ pub fn check_git_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// What `apply` did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Applied {
-    /// The identity is `default`: git config is as it was.
     Unchanged,
-    /// The identity is `robot`: git config holds the actor's name and the settings.
     Written { name: String, email: String },
 }
 
-/// What `set_up_signing` did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Signing {
-    /// The identity is not `robot`, and there was no robot set-up to remove.
     Off,
-    /// The identity is not `robot`: the robot set-up of an earlier session was removed.
     Removed,
-    /// The identity is `robot`: the key, the signing config and the commit-msg hook are
-    /// written. `hook` is false when a commit-msg hook that tsk did not write is in place.
     Written { email: String, hook: bool },
 }
 
@@ -947,8 +898,6 @@ pub fn clear_supervised(git: &crate::ledger::git::Git) {
     let _ = git.output(["config", "--worktree", "--unset-all", SUPERVISED_KEY]);
 }
 
-/// The first line of the commit-msg hook that tsk writes. tsk replaces or removes a hook
-/// only when it holds this line.
 const HOOK_MARKER: &str = "# tsk: robot attribution commit-msg hook";
 
 const ROBOT_KEYS: [&str; 9] = [
@@ -1074,11 +1023,7 @@ fn robot_name_path(repo: &Repo) -> PathBuf {
     repo.git_dir.join(ROBOT_NAME_FILE)
 }
 
-/// The path of the commit-msg hook of this worktree, or `None` when git names no hooks
-/// directory.
 fn hook_path(repo: &Repo) -> Result<Option<PathBuf>, String> {
-    // `repo.git` turns hooks off, and git then names its stand-in hooks path. A
-    // code worktree helper reads the repository's own hooks path.
     let git = crate::ledger::git::Git::in_code_worktree(repo.git.dir());
     let dir = git.run_line(["rev-parse", "--git-path", "hooks"])?;
     if dir.is_empty() || Path::new(&dir) == Path::new("/dev/null") {
@@ -1104,8 +1049,6 @@ fn is_tsk_hook(hook: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// The text of the commit-msg hook. It exits 0 when `tsk` is not on the PATH or has no
-/// `actor commit-msg` (older than 0.48.0), so a commit never fails because of the hook.
 pub fn hook_text() -> String {
     format!(
         "#!/bin/sh\n{}\n# Written by tsk thread session-start. It writes the Agent-Session trailer.\ncommand -v tsk >/dev/null 2>&1 || exit 0\ntsk actor commit-msg \"$1\" 2>/dev/null\nexit 0\n",
@@ -1113,8 +1056,6 @@ pub fn hook_text() -> String {
     )
 }
 
-/// Write the commit-msg hook, unless a hook that tsk did not write is in place. Returns
-/// whether the tsk hook is in place.
 fn install_hook(repo: &Repo) -> Result<bool, String> {
     let Some(hook) = hook_path(repo)? else {
         return Ok(false);
@@ -1325,7 +1266,6 @@ pub struct RobotIdentity {
 }
 
 impl RobotIdentity {
-    /// The `-c` options that make a `git` command commit as the robot, signed with its key.
     pub fn git_options(&self) -> Vec<String> {
         let settings = [
             ("user.name", self.name.as_str()),
@@ -1342,8 +1282,6 @@ impl RobotIdentity {
             .collect()
     }
 
-    /// The environment that makes `git` commit as the robot: it beats `GIT_AUTHOR_*` and
-    /// `GIT_COMMITTER_*` that the platform or a person set.
     pub fn git_env(&self) -> Vec<(String, String)> {
         let mut env: Vec<(String, String)> = ["GIT_AUTHOR", "GIT_COMMITTER"]
             .iter()
@@ -1360,8 +1298,6 @@ impl RobotIdentity {
         env
     }
 
-    /// The environment that makes `dolt` commit as the robot. Dolt has no SSH signing, so a
-    /// Dolt commit carries the name and the email only.
     pub fn dolt_env(&self) -> [(&'static str, &str); 4] {
         [
             ("DOLT_AUTHOR_NAME", self.name.as_str()),
@@ -1372,12 +1308,6 @@ impl RobotIdentity {
     }
 }
 
-/// The identity of a ledger commit, from the code worktree of the current directory.
-/// `Ok(None)` for the `default` identity, and outside a repository: commits are as before.
-/// With `robot`, the identity is built from the settings, the key files that the session start
-/// wrote and the robot name that the registration recorded. `Err` while the session has no
-/// robot actor or no signing set-up: a commit stops. Resolved once per
-/// process.
 pub fn ledger_identity() -> Result<Option<RobotIdentity>, String> {
     if LOOKING_UP_ROBOT.load(std::sync::atomic::Ordering::SeqCst) {
         return Ok(None);
@@ -1579,9 +1509,6 @@ fn robot_identity_from(
     })
 }
 
-/// A git handle for a command that creates commits in a ledger worktree, with the `-c`
-/// options that go before the command: the handle and no options for the `default`
-/// identity, the robot's for `robot`, and an error while a robot commit is not possible.
 pub fn ledger_git(
     wt: &crate::ledger::git::Git,
 ) -> Result<(crate::ledger::git::Git, Vec<String>), String> {
@@ -1598,15 +1525,12 @@ fn git_for(
     }
 }
 
-/// Whether the session start wrote the signing files of this clone.
 pub fn signing_is_set_up(session: &Session) -> bool {
     key_file_path(&session.repo)
         .map(|key_file| key_file.with_file_name(SIGNERS_FILE_NAME).exists())
         .unwrap_or(false)
 }
 
-/// The signing set-up, then the robot name for ledger commits. Does nothing for the
-/// `default` identity, and records no name for a human actor.
 pub fn apply(session: &Session) -> Result<Applied, String> {
     if let Signing::Off | Signing::Removed = set_up_signing(&session.repo)? {
         return Ok(Applied::Unchanged);
@@ -1614,9 +1538,6 @@ pub fn apply(session: &Session) -> Result<Applied, String> {
     remember_robot_name(session)
 }
 
-/// The commit message with the harness's session trailers replaced: `Claude-Session`,
-/// `Agent-Session` and `Co-Authored-By: Claude` lines go, so the caller can add one
-/// `Agent-Session` trailer.
 pub fn strip_session_trailers(message: &str) -> String {
     let mut out = String::new();
     for line in message.lines() {
@@ -1675,11 +1596,6 @@ fn a_human_joined(cwd: &Path, session: &str) -> bool {
     receiver.recv_timeout(LOOKUP_TIMEOUT).unwrap_or(false)
 }
 
-/// `tsk actor commit-msg <file>`: the commit-msg hook. With `identity = "robot"` and the
-/// session URN in `TSK_SESSION`, it writes `Agent-Session: <session URN>` (ADR 0029) in place
-/// of the harness's session trailers, and adds `Co-authored-by: <co_author>` when a human
-/// joined the session. With `TSK_SESSION` unset it changes nothing. It exits 0 whatever
-/// happens, so a commit never fails because of it.
 pub fn run_commit_msg(file: &Path) -> Result<i32, String> {
     let Some(urn) = session_from_env() else {
         return Ok(0);
@@ -1747,8 +1663,6 @@ fn key_file_for(repo: &crate::ledger::location::Repo) -> Result<PathBuf, String>
     Ok(state_root.join("repos").join(clone_id).join(KEY_FILE_NAME))
 }
 
-/// Write the key to `file` with mode 0600, replacing the file through a temporary file and
-/// a rename.
 fn write_key_file(file: &Path, key: &str) -> Result<(), String> {
     use std::io::Write;
     let parent = file
@@ -1775,8 +1689,6 @@ fn write_key_file(file: &Path, key: &str) -> Result<(), String> {
         .map_err(|e| format!("error: could not write {}: {}", file.display(), e))
 }
 
-/// `tsk actor git-identity`: print the `export` lines that the session start writes to the
-/// file named by `CLAUDE_ENV_FILE`. It writes nothing.
 pub fn run_git_identity() -> Result<i32, String> {
     let session = Session::discover()?;
     let urn = session.session_urn();
@@ -1791,7 +1703,6 @@ pub fn run_git_identity() -> Result<i32, String> {
     Ok(0)
 }
 
-/// `tsk config attribution`: print the settings, or write them to the repo config.
 #[allow(clippy::too_many_arguments)]
 pub fn run_config(
     identity: Option<String>,
@@ -1803,8 +1714,6 @@ pub fn run_config(
     ssh_auth_sock: Option<String>,
     user: bool,
 ) -> Result<(), String> {
-    // With --user the command needs no repo, so a cloud setup script can run it from any
-    // directory. Outside a repo it reads the user config alone.
     let cwd = std::env::current_dir()
         .map_err(|e| format!("error: could not read the current directory: {}", e))?;
     let session_repo = match crate::ledger::location::Repo::discover(&cwd) {

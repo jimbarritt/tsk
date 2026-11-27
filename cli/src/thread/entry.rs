@@ -2,9 +2,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize)]
 pub struct NewEntry<'a> {
-    /// Null for a thread with no mission.
     pub mission_id: Option<&'a str>,
-    /// The briefing path of a thread whose mission has no record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mission_link: Option<&'a str>,
     pub task_id: &'a str,
@@ -12,7 +10,6 @@ pub struct NewEntry<'a> {
     pub git: GitState<'a>,
     pub timestamp: &'a str,
     pub written_by: &'a str,
-    /// The version of the tsk that wrote the entry.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tsk_version: Option<&'a str>,
 }
@@ -54,14 +51,10 @@ pub struct Entry {
     pub whats_next: Option<String>,
     pub timestamp: Option<String>,
     pub written_by: Option<String>,
-    /// The version of the tsk that wrote the entry; absent before 0.61.0.
     #[serde(default)]
     pub tsk_version: Option<String>,
 }
 
-/// The note for an entry written by an older tsk than this one: a version or an update
-/// step that its what's next names can be out of date. `None` for an entry with no
-/// version, or one written by this version or a newer one.
 pub fn version_note(entry: &Entry, current: &str) -> Option<String> {
     let written = entry.tsk_version.as_deref()?;
     let parse = |v: &str| -> Option<(u64, u64, u64)> {

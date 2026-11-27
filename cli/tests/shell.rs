@@ -1,5 +1,3 @@
-//! `tsk shell-init` and `tsk install zshrc`.
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Output;

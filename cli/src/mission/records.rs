@@ -1,8 +1,3 @@
-//! Task, decision and question records of a mission: the rules, the output and the
-//! `tsk task`, `tsk decision` and `tsk question` commands. Like the mission rules, they
-//! work on plain [`Mission`] values, so both ledger backends share them. A task, a
-//! decision and a question belong to one mission, and the mission record carries them.
-
 use clap::Subcommand;
 use serde::Serialize;
 
@@ -15,14 +10,10 @@ use super::table::print_lines_or;
 
 pub const TASK_FIELDS: &[&str] = &["status", "description", "ext-tracking-id"];
 
-// --- Labels ---
-
-/// `T-01`: two digits, wider past 99.
 pub fn task_label(seq: i64) -> String {
     format!("T-{:02}", seq)
 }
 
-/// `Q-01`: two digits, wider past 99.
 pub fn question_label(seq: i64) -> String {
     format!("Q-{:02}", seq)
 }
@@ -55,9 +46,6 @@ pub(super) fn parse_question(label: &str) -> Result<i64, String> {
     parse_label("Q", "question", label)
 }
 
-// --- Validation ---
-
-/// A one-line, non-empty text with no tab or line break, which the list output needs.
 fn check_line(what: &str, text: &str) -> Result<(), String> {
     if text.trim().is_empty() {
         return Err(format!("error: {} cannot be empty", what));
@@ -71,8 +59,6 @@ fn check_line(what: &str, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// A real calendar date written `YYYY-MM-DD`: four digits, two, two, and a day that the
-/// month has in that year. `2026-02-30` is refused.
 pub fn check_date(date: &str) -> Result<(), String> {
     let bad = || {
         format!(
@@ -131,15 +117,10 @@ fn task_mut(mission: &mut Mission, seq: i64) -> Result<&mut Task, String> {
         .ok_or_else(|| format!("error: {} has no task {}", id, task_label(seq)))
 }
 
-/// The label of a task of `mission` named by `label`, which may leave out the leading
-/// zero: `T-1` is `T-01`. Fails when the label is not a task ID or the mission has no
-/// such task.
 pub fn resolve_task(mission: &Mission, label: &str) -> Result<String, String> {
     let seq = parse_task(label)?;
     task_ref(mission, seq).map(|task| task_label(task.seq))
 }
-
-// --- Operations. Each returns the changed mission to save. ---
 
 pub fn task_add(missions: &[Mission], id: &str, description: &str) -> Result<Mission, String> {
     let mut mission = model::find(missions, id)?.clone();
@@ -212,7 +193,6 @@ pub fn task_block(missions: &[Mission], id: &str, task: &str, by: &str) -> Resul
             task_label(by_seq)
         ));
     }
-    // Adding seq -> by closes a cycle when seq is already reachable from by.
     if let Some(chain) = task_path(&mission, by_seq, seq) {
         let mut shown = vec![task_label(seq)];
         shown.extend(chain.into_iter().map(task_label));
@@ -229,7 +209,6 @@ pub fn task_block(missions: &[Mission], id: &str, task: &str, by: &str) -> Resul
     Ok(mission)
 }
 
-/// The chain of blockers from `from` down to `to`, both included, or `None`.
 fn task_path(mission: &Mission, from: i64, to: i64) -> Option<Vec<i64>> {
     fn walk(
         mission: &Mission,
@@ -280,9 +259,6 @@ pub fn task_unblock(
     Ok(mission)
 }
 
-/// An ADR path with the syntax rules applied and no look at the disk: relative, no `..`,
-/// no control character, at most 1024 characters. A leading `./` and doubled slashes
-/// go, so the stored path is one spelling. This is what `decision list --adr` compares.
 pub fn normalize_adr(path: &str) -> Result<String, String> {
     let bad = |why: &str| {
         format!(
@@ -315,8 +291,6 @@ pub fn normalize_adr(path: &str) -> Result<String, String> {
     Ok(normal)
 }
 
-/// The ADR path to store: [`normalize_adr`], and the file must exist in the working tree
-/// whose top level is `root`.
 pub fn check_adr_path(root: &std::path::Path, path: &str) -> Result<String, String> {
     let normal = normalize_adr(path)?;
     if !root.join(&normal).is_file() {
@@ -468,10 +442,6 @@ pub fn question_answer(
     Ok(mission)
 }
 
-// --- Derived state and output ---
-
-/// The sequence numbers in `blocked_by` whose task is not done. A blocker that is absent
-/// counts as still blocking, so a lost record never frees a task.
 pub fn task_blocking(mission: &Mission, task: &Task) -> Vec<i64> {
     task.blocked_by
         .iter()
@@ -486,7 +456,6 @@ pub fn task_blocking(mission: &Mission, task: &Task) -> Vec<i64> {
         .collect()
 }
 
-/// One `task list` line: id, status, blocked-by, description, tab-separated.
 pub fn task_line(mission: &Mission, task: &Task) -> String {
     let blockers = task_blocking(mission, task);
     format!(
@@ -506,8 +475,6 @@ pub fn task_line(mission: &Mission, task: &Task) -> String {
     )
 }
 
-/// One `task list` line: the columns of [`task_line`], then the ID of the external ticket
-/// (the part after the system, for example `TEAM1-546`) or `-`, tab-separated.
 pub fn task_list_line(mission: &Mission, task: &Task) -> String {
     format!(
         "{}\t{}",
@@ -516,8 +483,6 @@ pub fn task_list_line(mission: &Mission, task: &Task) -> String {
     )
 }
 
-/// One `decision list` line: date, who, task or `-`, text, ADR path or `-`,
-/// tab-separated.
 pub fn decision_line(decision: &Decision) -> String {
     format!(
         "{}\t{}\t{}\t{}\t{}",
@@ -529,11 +494,6 @@ pub fn decision_line(decision: &Decision) -> String {
     )
 }
 
-/// The lines of `decision list`. With a mission, that mission's decisions in the five
-/// columns of [`decision_line`]. With no mission, the decisions of every mission (only
-/// those that name the ADR when there is an ADR path), each line led by the mission ID.
-/// With a mission and an ADR path, the mission's decisions that name the ADR, in the five
-/// columns.
 pub fn decision_rows(
     missions: &[Mission],
     mission: Option<&str>,
@@ -560,7 +520,6 @@ pub fn decision_rows(
     }
 }
 
-/// One `question list` line: mission, id, date asked, text, tab-separated.
 pub fn question_line(mission: &Mission, question: &Question) -> String {
     format!(
         "{}\t{}\t{}\t{}",
@@ -580,12 +539,10 @@ pub struct JsonBlocker {
 #[derive(Serialize)]
 pub struct JsonTask<'a> {
     id: String,
-    /// `urn:tsk:task:<ledger-id>:<uid>`; absent below layout 13.
     #[serde(skip_serializing_if = "Option::is_none")]
     urn: Option<String>,
     description: &'a str,
     status: &'a str,
-    /// The URN of the task's ticket in an external tracker, or null; layout 15.
     ext_tracking_id: Option<&'a str>,
     blocked: bool,
     blocked_by: Vec<JsonBlocker>,
@@ -593,7 +550,6 @@ pub struct JsonTask<'a> {
 
 #[derive(Serialize)]
 pub struct JsonDecision<'a> {
-    /// `urn:tsk:decision:<ledger-id>:<uid>`; absent below layout 13.
     #[serde(skip_serializing_if = "Option::is_none")]
     urn: Option<String>,
     text: &'a str,
@@ -606,7 +562,6 @@ pub struct JsonDecision<'a> {
 #[derive(Serialize)]
 pub struct JsonQuestion<'a> {
     id: String,
-    /// `urn:tsk:question:<ledger-id>:<uid>`; absent below layout 13.
     #[serde(skip_serializing_if = "Option::is_none")]
     urn: Option<String>,
     text: &'a str,
@@ -617,7 +572,6 @@ pub struct JsonQuestion<'a> {
     answered_on: Option<&'a str>,
 }
 
-/// `urn:tsk:<kind>:<ledger-id>:<uid>` for a record that has a uid in a ledger that has an ID.
 fn record_urn(kind: &str, ledger_id: Option<&str>, uid: &str) -> Option<String> {
     crate::urn::record_urn(kind, ledger_id?, uid)
 }
@@ -680,9 +634,6 @@ pub fn json_questions<'a>(mission: &'a Mission, ledger_id: Option<&str>) -> Vec<
         .collect()
 }
 
-// --- Commands ---
-
-/// Today's date, `YYYY-MM-DD`, UTC, from the system clock.
 fn today() -> String {
     clock::utc_now().chars().take(10).collect()
 }
@@ -902,8 +853,6 @@ fn open() -> Result<Box<dyn LedgerStore>, String> {
     store::open(&cwd)
 }
 
-/// The top level of the working tree of the repository the command runs in. An ADR path
-/// is checked against it, whichever repository holds the ledger.
 fn repo_root() -> Result<std::path::PathBuf, String> {
     let cwd = std::env::current_dir()
         .map_err(|e| format!("error: could not read the current directory: {}", e))?;
@@ -1150,7 +1099,6 @@ mod tests {
             task_list_line(&all[0], &all[0].tasks[1]),
             "T-02\ttodo\t-\ttask 2\t-"
         );
-        // The session context line keeps its four columns.
         assert_eq!(task_line(&all[0], task), "T-01\ttodo\t-\ttask 1");
         let json = serde_json::to_value(json_tasks(&all[0], None)).unwrap();
         assert_eq!(
@@ -1190,7 +1138,6 @@ mod tests {
             vec![1, 2, 3]
         );
         assert_eq!(all[0].next_task, 4);
-        // A counter that is ahead of the rows is honoured.
         let mut ahead = all[0].clone();
         ahead.next_task = 10;
         let m = task_add(&[ahead], "M-EXAMPLE-BA", "later").unwrap();

@@ -1,7 +1,3 @@
-//! The mission record and every rule that applies to it. The rules work on plain Rust
-//! values, so both ledger backends share them: a backend only loads and saves
-//! [`Mission`] values. Derived state (blocked) and all output are computed here.
-
 use serde::{Deserialize, Serialize};
 
 pub const FIELDS: &[&str] = &["name", "status", "purpose", "decision-authority"];
@@ -104,15 +100,12 @@ pub struct Outcome {
     pub met: bool,
 }
 
-/// One line of a mission's constraints or out-of-scope list, numbered like an objective
-/// outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub seq: i64,
     pub text: String,
 }
 
-/// Which of the two lists of a mission an operation works on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListKind {
     Constraint,
@@ -120,7 +113,6 @@ pub enum ListKind {
 }
 
 impl ListKind {
-    /// How an error names one item: `a constraint`.
     fn noun(self) -> &'static str {
         match self {
             ListKind::Constraint => "constraint",
@@ -136,8 +128,6 @@ impl ListKind {
     }
 }
 
-/// The items a text value held before the lists existed: one per line, trimmed, empty
-/// lines skipped, numbered from 1 in order.
 pub fn lines_to_items(text: &str) -> Vec<Item> {
     text.lines()
         .map(str::trim)
@@ -150,7 +140,6 @@ pub fn lines_to_items(text: &str) -> Vec<Item> {
         .collect()
 }
 
-/// Read a list that an older file holds as one string, or the list form.
 fn items_or_text<'de, D>(deserializer: D) -> Result<Vec<Item>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -169,11 +158,8 @@ where
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Document {
-    /// The id of the document (layout 14): 8 lowercase hexadecimal characters, also in the
-    /// file name. Empty for a path with no id, which only a ledger below layout 14 holds.
     #[serde(default)]
     pub id: String,
-    /// The path now, which carries the id. It follows a rename of the file.
     pub path: String,
     pub role: Role,
 }
@@ -183,36 +169,21 @@ pub struct Task {
     pub seq: i64,
     pub description: String,
     pub status: Status,
-    /// The sequence numbers of the tasks of this mission this one waits for, sorted.
-    /// Whether one of them still blocks is derived, never stored.
     pub blocked_by: Vec<i64>,
-    /// The uid of the task (layout 13). Empty for a task not yet written: the store gives it
-    /// one at the first write. A renumbering never changes it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub uid: String,
-    /// The ticket of this task in an external tracker (layout 15), as the full URN
-    /// `urn:tsk:ext:ticket:<system>:<id>`. None when the task has no ticket.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ext_tracking_id: Option<String>,
 }
 
-/// The start of every URN of a thing outside tsk: `urn:tsk:ext:<kind>:`. Only the kind
-/// `ticket` is valid for `ext_tracking_id`.
 const EXT_PREFIX: &str = "urn:tsk:ext:";
 
-/// The kind of external thing that `ext_tracking_id` names.
 const TICKET_KIND: &str = "ticket";
 
-/// Split `urn:tsk:ext:<kind>:<rest>` into the kind and the rest. None when the string is
-/// not an `ext` URN.
 fn split_ext(urn: &str) -> Option<(&str, &str)> {
     urn.strip_prefix(EXT_PREFIX)?.split_once(':')
 }
 
-/// Check an external tracking ID and return the full URN. The input is the full form
-/// `urn:tsk:ext:ticket:<system>:<id>` or the bare form `<system>:<id>`. The system starts
-/// with a lower-case letter and holds lower-case letters, digits and hyphens. The ID is not
-/// empty and has no whitespace and no colon.
 pub fn parse_tracking_id(input: &str) -> Result<String, String> {
     let bad = |why: &str| {
         format!(
@@ -254,9 +225,6 @@ pub fn parse_tracking_id(input: &str) -> Result<String, String> {
     Ok(format!("{}{}:{}:{}", EXT_PREFIX, TICKET_KIND, system, id))
 }
 
-/// The system and the ID of an external ticket URN, as `(system, id)`: for
-/// `urn:tsk:ext:ticket:linear:TEAM1-546` that is `("linear", "TEAM1-546")`. None for a
-/// string that is not a ticket URN.
 pub fn tracking_parts(urn: &str) -> Option<(&str, &str)> {
     let (kind, rest) = split_ext(urn)?;
     if kind != TICKET_KIND {
@@ -267,8 +235,6 @@ pub fn tracking_parts(urn: &str) -> Option<(&str, &str)> {
 }
 
 impl Task {
-    /// The system and the ID of the task's external ticket, as `(system, id)`, for example
-    /// `("linear", "TEAM1-546")`. None when the task has no ticket.
     pub fn ext_tracking_parts(&self) -> Option<(&str, &str)> {
         self.ext_tracking_id.as_deref().and_then(tracking_parts)
     }
@@ -279,14 +245,10 @@ pub struct Decision {
     pub seq: i64,
     pub text: String,
     pub decided_by: String,
-    /// `YYYY-MM-DD`, UTC.
     pub decided_on: String,
     pub task: Option<i64>,
-    /// The path of an ADR in the code repository, relative to its root. A file written
-    /// before this field existed reads as none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adr: Option<String>,
-    /// The uid of the decision (layout 13). Empty until the first write.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub uid: String,
 }
@@ -324,7 +286,6 @@ pub struct Question {
     pub answered_by: Option<String>,
     pub answered_on: Option<String>,
     pub asked_on: String,
-    /// The uid of the question (layout 13). Empty until the first write.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub uid: String,
 }
@@ -333,12 +294,9 @@ fn one() -> i64 {
     1
 }
 
-/// One mission. The field order is the key order of the file ledger's JSON file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mission {
     pub id: String,
-    /// The internal ID, from layout 10. A rename changes `id` and never this. Empty for a
-    /// mission read from a ledger below layout 10, which has none yet.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub uid: String,
     pub name: String,
@@ -347,30 +305,20 @@ pub struct Mission {
     pub parent: Option<String>,
     pub purpose: String,
     pub decision_authority: String,
-    /// One line each, numbered per mission. A file written before the lists existed holds
-    /// a string here and reads as one item per non-empty line.
     #[serde(default, deserialize_with = "items_or_text")]
     pub constraints: Vec<Item>,
     #[serde(default, deserialize_with = "items_or_text")]
     pub out_of_scope: Vec<Item>,
-    /// The number the next objective outcome gets. It only grows.
     pub next_objective: i64,
     pub objective: Vec<Outcome>,
-    /// The IDs of the missions this one waits for, sorted. Whether one of them still
-    /// blocks is derived, never stored.
     pub blocked_by: Vec<String>,
     pub documents: Vec<Document>,
-    /// The number the next task gets. It only grows. A file written before tasks existed
-    /// reads as 1.
     #[serde(default = "one")]
     pub next_task: i64,
-    /// The number the next question gets. It only grows.
     #[serde(default = "one")]
     pub next_question: i64,
-    /// The number the next constraint gets. It only grows.
     #[serde(default = "one")]
     pub next_constraint: i64,
-    /// The number the next out-of-scope item gets. It only grows.
     #[serde(default = "one")]
     pub next_out_of_scope: i64,
     #[serde(default)]
@@ -382,8 +330,6 @@ pub struct Mission {
 }
 
 impl Mission {
-    /// Make the constraint and out-of-scope counters follow the rows. A file written
-    /// before the lists existed holds strings, which read as rows with no counter.
     pub fn follow_list_counters(&mut self) {
         let after = |items: &[Item]| items.iter().map(|i| i.seq + 1).max().unwrap_or(1);
         self.next_constraint = self.next_constraint.max(after(&self.constraints));
@@ -391,9 +337,6 @@ impl Mission {
     }
 }
 
-// --- Validation ---
-
-/// `^M-[A-Z0-9]+(-[A-Z0-9]+)*$`
 pub fn valid_id(id: &str) -> bool {
     let Some(rest) = id.strip_prefix("M-") else {
         return false;
@@ -445,13 +388,10 @@ pub fn no_such_mission(id: &str) -> String {
     format!("error: no such mission: {}", id)
 }
 
-/// Strip one trailing line break, which a value read from stdin carries.
 pub fn strip_line_break(value: &str) -> &str {
     let value = value.strip_suffix('\n').unwrap_or(value);
     value.strip_suffix('\r').unwrap_or(value)
 }
-
-// --- Operations. Each takes the whole mission set and returns the missions to save. ---
 
 pub fn create(
     missions: &[Mission],
@@ -475,7 +415,6 @@ pub fn create(
         uid: String::new(),
         name: name.to_string(),
         category,
-        // An administrative mission has no end, so it starts in progress.
         status: match category {
             Category::Operational => Status::Todo,
             Category::Administrative => Status::InProgress,
@@ -550,7 +489,6 @@ pub fn block(missions: &[Mission], id: &str, by: &str) -> Result<Mission, String
     if mission.blocked_by.iter().any(|b| b == by) {
         return Err(format!("error: {} is already blocked by {}", id, by));
     }
-    // Adding id -> by closes a cycle when id is already reachable from by.
     if let Some(chain) = path_between(missions, by, id) {
         let mut shown = vec![id.to_string()];
         shown.extend(chain);
@@ -566,7 +504,6 @@ pub fn block(missions: &[Mission], id: &str, by: &str) -> Result<Mission, String
     Ok(mission)
 }
 
-/// The chain of blockers from `from` down to `to`, both included, or `None`.
 fn path_between(missions: &[Mission], from: &str, to: &str) -> Option<Vec<String>> {
     fn walk(
         missions: &[Mission],
@@ -652,7 +589,6 @@ pub fn objective_remove(missions: &[Mission], id: &str, n: i64) -> Result<Missio
     Ok(mission)
 }
 
-/// The list and the counter of `kind`.
 fn list_of(mission: &mut Mission, kind: ListKind) -> (&mut Vec<Item>, &mut i64) {
     match kind {
         ListKind::Constraint => (&mut mission.constraints, &mut mission.next_constraint),
@@ -682,7 +618,6 @@ pub fn item_add(
         ));
     }
     let (items, next) = list_of(&mut mission, kind);
-    // A counter that is behind the rows, as in a file written by hand, never repeats a number.
     let seq = (*next).max(items.iter().map(|i| i.seq + 1).max().unwrap_or(1));
     items.push(Item {
         seq,
@@ -707,7 +642,6 @@ pub fn item_remove(
     Ok(mission)
 }
 
-/// One `constraint list` or `out-of-scope list` line: n, text, tab-separated.
 pub fn item_line(item: &Item) -> String {
     format!("{}\t{}", item.seq, item.text)
 }
@@ -744,8 +678,6 @@ pub fn link(
     Ok(mission)
 }
 
-/// The link of a document by any reference to it: the path with its id, the path without it,
-/// or the id alone.
 fn names_document(document: &Document, reference: &str) -> bool {
     document.path == reference
         || (!document.id.is_empty() && document.id == reference)
@@ -761,8 +693,6 @@ pub fn unlink(missions: &[Mission], id: &str, path: &str) -> Result<Mission, Str
     Ok(mission)
 }
 
-/// The first linked path that `exists` denies, as an error naming the mission and path.
-/// `state` says what the push did and did not do before it stopped.
 pub fn check_links(
     missions: &[Mission],
     exists: &dyn Fn(&str) -> bool,
@@ -782,10 +712,6 @@ pub fn check_links(
     Ok(())
 }
 
-// --- Derived state and output ---
-
-/// The IDs in `blocked_by` whose mission is not done. A blocker that is absent from the
-/// set counts as still blocking, so a lost record never frees a mission.
 pub fn blocking(missions: &[Mission], mission: &Mission) -> Vec<String> {
     mission
         .blocked_by
@@ -800,7 +726,6 @@ pub fn blocking(missions: &[Mission], mission: &Mission) -> Vec<String> {
         .collect()
 }
 
-/// One `list` line: id, status, blocked-by, parent, name, tab-separated.
 pub fn list_line(missions: &[Mission], mission: &Mission) -> String {
     let blockers = blocking(missions, mission);
     format!(
@@ -817,7 +742,6 @@ pub fn list_line(missions: &[Mission], mission: &Mission) -> String {
     )
 }
 
-/// One `objective list` line: n, met or open, outcome, tab-separated.
 pub fn objective_line(outcome: &Outcome) -> String {
     format!(
         "{}\t{}\t{}",
@@ -859,10 +783,8 @@ pub struct JsonBlocker<'a> {
 #[derive(Serialize)]
 pub struct JsonDocument<'a> {
     path: &'a str,
-    /// The id of the document; absent for a link with no id (a ledger below layout 14).
     #[serde(skip_serializing_if = "str::is_empty")]
     id: &'a str,
-    /// `urn:tsk:document:<ledger-id>:<id>`.
     #[serde(skip_serializing_if = "Option::is_none")]
     urn: Option<String>,
     role: &'a str,
@@ -873,7 +795,6 @@ pub struct JsonMission<'a> {
     id: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     uid: &'a str,
-    /// `urn:tsk:mission:<ledger-id>:<internal-id>`; absent on a ledger below layout 12.
     #[serde(skip_serializing_if = "Option::is_none")]
     urn: Option<String>,
     name: &'a str,
@@ -893,8 +814,6 @@ pub struct JsonMission<'a> {
     questions: Vec<super::records::JsonQuestion<'a>>,
 }
 
-/// The full record for JSON output, with the derived `blocked` flag. The keys print in
-/// the order of the struct.
 pub fn to_json<'a>(
     missions: &[Mission],
     mission: &'a Mission,
@@ -1090,12 +1009,10 @@ mod tests {
         );
         assert!(mission.out_of_scope.is_empty());
         assert_eq!(mission.next_constraint, 1);
-        // The next number still follows the rows.
         let all = [mission];
         let added = item_add(&all, "M-EXAMPLE-BA", ListKind::Constraint, "three").unwrap();
         assert_eq!(added.constraints[2].seq, 3);
         assert_eq!(added.next_constraint, 4);
-        // Written back, the list form reads as itself.
         let text = serde_json::to_string(&added).unwrap();
         assert!(
             text.contains(r#""constraints":[{"seq":1,"text":"one"}"#),

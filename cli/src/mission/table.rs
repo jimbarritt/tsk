@@ -1,12 +1,3 @@
-//! The two forms of a list command's output: the aligned form for a person, and the
-//! tab-separated `--porcelain` form for a script. The line builders in [`super::model`]
-//! and [`super::records`] produce the tab-separated form. [`print_lines`] prints it as it
-//! is, or aligned.
-
-/// Print `lines`, which are tab-separated: as they are with `porcelain`, otherwise
-/// aligned by [`align`].
-/// Print the lines. When there are none and the output is for a person, print `empty` on
-/// stderr, so an empty result is not mistaken for a failure. `--porcelain` prints nothing.
 pub fn print_lines_or(lines: Vec<String>, porcelain: bool, empty: &str) {
     if lines.is_empty() && !porcelain {
         eprintln!("{}", empty);
@@ -22,10 +13,6 @@ pub fn print_lines(lines: Vec<String>, porcelain: bool) {
     }
 }
 
-/// Align tab-separated lines into columns. Each column but the last is padded with
-/// spaces to the widest cell in it, computed over all lines, and a gap of two spaces
-/// follows it. There are no tabs and no trailing whitespace. The last column is the text
-/// and is never padded.
 pub fn align(lines: &[String]) -> Vec<String> {
     let rows: Vec<Vec<&str>> = lines
         .iter()

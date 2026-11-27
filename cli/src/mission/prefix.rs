@@ -1,13 +1,6 @@
-//! The mission prefix of a ledger (ADR 0027): 3 to 4 capital letters, kept as the manifest
-//! key `mission_prefix`, that namespace every mission ID in the ledger. With a prefix a new
-//! ID reads `M-<prefix>-<NAME>`, and a trailing number marks a part of a mission:
-//! `M-<prefix>-<NAME>-nn` is a part of `M-<prefix>-<NAME>`. A ledger with no prefix keeps
-//! the free-form IDs it had, and none of these rules apply to it.
-
 use super::model::Mission;
 use crate::ledger::store::LedgerStore;
 
-/// `^[A-Z]{3,4}$`
 pub fn valid_prefix(prefix: &str) -> bool {
     (3..=4).contains(&prefix.len()) && prefix.chars().all(|c| c.is_ascii_uppercase())
 }
@@ -23,7 +16,6 @@ fn check_prefix(prefix: &str) -> Result<(), String> {
     }
 }
 
-/// The ID with the prefix added after `M-`, unless it has it already.
 pub fn with_prefix(prefix: &str, id: &str) -> String {
     let own = format!("M-{}", prefix);
     match id.strip_prefix("M-") {
@@ -33,28 +25,17 @@ pub fn with_prefix(prefix: &str, id: &str) -> String {
     }
 }
 
-/// The ID without its trailing number, when it has one: `M-XXX-EXAMPLE-CH` for `M-XXX-EXAMPLE-CH-01`.
 pub fn whole_of(id: &str) -> Option<&str> {
     let (whole, last) = id.rsplit_once('-')?;
     (!last.is_empty() && last.chars().all(|c| c.is_ascii_digit())).then_some(whole)
 }
 
-/// Where a mission ID goes: the ID itself, the parent it implies, and whether the prefix was
-/// added.
 pub struct Placed {
     pub id: String,
     pub parent: Option<String>,
     pub added: bool,
 }
 
-/// Place the ID of a new mission, or the new ID of a renamed one. `parent` is the parent the
-/// person gave, or the parent the renamed mission has. `renamed` is the code of the mission
-/// being renamed, which cannot be its own parent.
-///
-/// With no prefix the ID and the parent stay as given. With one, the prefix is added when
-/// the ID lacks it, and a numbered ID has to be a part of a mission that exists. A new
-/// numbered ID with no parent given takes that mission as its parent. A given parent has to
-/// be that mission.
 pub fn place(
     missions: &[Mission],
     prefix: Option<&str>,
@@ -100,10 +81,6 @@ pub fn place(
     })
 }
 
-/// Read or set the prefix: `tsk mission prefix [<PREFIX>]`. Setting changes the IDs of
-/// missions made from then on and renames none. It prints the prefix.
-/// Refuse a prefix that another repo in the attached nexus uses. Nothing is checked when no
-/// nexus is attached. The prefix is also checked when the repo registers.
 pub fn check_nexus(prefix: &str) -> Result<(), String> {
     check_prefix(prefix)?;
     let cwd = std::env::current_dir()
@@ -141,7 +118,6 @@ pub fn run(store: &dyn LedgerStore, prefix: Option<&str>) -> Result<(), String> 
     }
 }
 
-/// The note that a ledger with missions and no prefix prints when a mission is created.
 pub fn missing_note() -> &'static str {
     "note: this ledger has no mission prefix, so the ID is used as typed. Choose 3 or 4 capital letters for the repo and run tsk mission prefix <PREFIX>"
 }
@@ -175,7 +151,6 @@ mod tests {
         assert_eq!(with_prefix("XXX", "M-EXAMPLE-CH-02"), "M-XXX-EXAMPLE-CH-02");
         assert_eq!(with_prefix("XXX", "M-XXX-EXAMPLE-CH"), "M-XXX-EXAMPLE-CH");
         assert_eq!(with_prefix("XXX", "M-XXX"), "M-XXX");
-        // Another letter group is a name, not a prefix.
         assert_eq!(with_prefix("XXX", "M-EXAMPLE-FC-01"), "M-XXX-EXAMPLE-FC-01");
         assert_eq!(with_prefix("XXX", "M-XXXY"), concat!("M-XXX-", "XXXY"));
     }

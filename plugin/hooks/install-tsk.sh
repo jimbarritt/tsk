@@ -1,35 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-# Installs the tsk binary from the latest GitHub release, with no compile. Does nothing
-# when the tsk first on the path is at or above the version in plugin/tsk-version, so a
-# development build is never replaced. Otherwise:
-#
-# - A tsk that is older runs `tsk self-update`. When that cannot run, or leaves the
-#   version too low, the release archive replaces that same file, so a stale copy cannot
-#   shadow the new one. A symbolic link is followed: the file it names is replaced and
-#   the link stays. A tsk under the cargo bin directory skips self-update, which would
-#   compile there, and takes the archive. A Homebrew tsk (a file under a Cellar
-#   directory) is left to self-update (`brew upgrade`) and is not overwritten.
-# - With no tsk, the archive installs to the first of these that applies:
-#   1. TSK_INSTALL_DIR, when set.
-#   2. /opt/homebrew/bin, on macOS on Apple silicon (uname -s Darwin, uname -m arm64),
-#      when the directory exists and is writable. TSK_HOMEBREW_BIN_DIR overrides the
-#      directory.
-#   3. /usr/local/bin, when writable.
-#   4. $HOME/.local/bin.
-#   A directory that is not on the PATH is added to the PATH of the session.
-#
-# The binary is written to a temporary file in the target directory and renamed over
-# the target, so a failed or interrupted install leaves the old file whole, and two
-# copies of the script running at once cannot corrupt it.
-#
-# The archive name, the targets and the tag lookup follow cli/src/self_update.rs
-# (target_for, archive_url and highest_version). A test in cli/tests/hooks.rs fails when
-# the two disagree. TSK_RELEASE_REPO_URL and TSK_RELEASE_DOWNLOAD_URL override the
-# repository and the download base as they do for the binary. Runs under bash 3.2. Prints
-# a WARNING line on stdout when the install fails, and nothing otherwise. Always exits 0,
-# so a caller never stops on it.
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REQUIRED="$(tr -d '[:space:]' <"$PLUGIN_DIR/tsk-version" 2>/dev/null)"
@@ -48,16 +19,11 @@ warn() {
   printf 'WARNING: %s\n' "$1"
 }
 
-# The X.Y.Z of the first tsk on the path: the first three-part number of `tsk --version`,
-# whatever text surrounds it (the binary prints `tsk X.Y.Z`). Prints nothing when there is
-# no tsk or it prints no version.
 installed_version() {
   command -v tsk >/dev/null 2>&1 &&
     tsk --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1
 }
 
-# True when the X.Y.Z version $1 is at or above $2. The parts compare as numbers, so 0.9.0
-# is below 0.15.0 and 0.26.1 is below 0.26.10.
 version_ge() {
   local a1 a2 a3 b1 b2 b3
   IFS=. read -r a1 a2 a3 <<<"$1"
@@ -67,14 +33,12 @@ version_ge() {
   [ "$a3" -ge "$b3" ]
 }
 
-# True when the tsk first on the path is at or above the required version.
 installed_is_current() {
   local installed
   installed="$(installed_version)"
   [ -n "$installed" ] && version_ge "$installed" "$REQUIRED"
 }
 
-# The release target for this platform, as target_for in cli/src/self_update.rs names it.
 target_for() {
   case "$(uname -s)/$(uname -m)" in
     Darwin/arm64 | Darwin/aarch64) echo "aarch64-apple-darwin" ;;
@@ -85,8 +49,6 @@ target_for() {
   esac
 }
 
-# The highest vX.Y.Z tag of the repository, as highest_version in self_update.rs finds it.
-# The numbers compare as numbers. Prints the required version when the lookup fails.
 release_version() {
   local latest
   latest="$(GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
@@ -96,7 +58,6 @@ release_version() {
   echo "${latest:-$REQUIRED}"
 }
 
-# Downloads the release archive and installs its binary as the file $1.
 verify_attestation() {
   local archive="$1" reason="" out
   if [ "$DOWNLOAD_BASE" != "https://github.com/jimbarritt/tsk/releases/download" ]; then
@@ -150,9 +111,6 @@ install_archive_as() {
     warn "unpacking tsk $version failed: $(tr '\n' ' ' <"$WORK/tar.log")"
     return 1
   fi
-  # The binary goes to a private file in the target directory, then a rename replaces the
-  # target. The rename is atomic on one filesystem, so a reader sees the old file or the
-  # new one, never a part, and a running binary keeps its old inode.
   if ! STAGED="$(mktemp "$dest_dir/.tsk-new.XXXXXX" 2>"$WORK/install.log")" ||
     ! { install -m 0755 "$WORK/tsk" "$STAGED" && mv -f "$STAGED" "$dest"; } 2>>"$WORK/install.log"; then
     warn "installing tsk into $dest_dir failed: $(tr '\n' ' ' <"$WORK/install.log")"
@@ -161,8 +119,6 @@ install_archive_as() {
   STAGED=""
 }
 
-# The file a path names after its symbolic links, with an absolute directory. Written
-# without readlink -f, which macOS before 12.3 lacks.
 resolve() {
   local path="$1" link dir hops=0
   while [ -L "$path" ] && [ "$hops" -lt 40 ]; do
@@ -179,7 +135,6 @@ resolve() {
   printf '%s\n' "$path"
 }
 
-# True when the file $1 is under the cargo bin directory, where self-update would compile.
 is_cargo_install() {
   local file="$1" cargo_bin
   for cargo_bin in "${CARGO_HOME:+$CARGO_HOME/bin}" "${HOME:-/nonexistent}/.cargo/bin"; do
@@ -189,8 +144,6 @@ is_cargo_install() {
   return 1
 }
 
-# True when the resolved file $1 lives in a Homebrew Cellar. A plain file in
-# /opt/homebrew/bin, such as one this script installed, is not a Homebrew install.
 is_homebrew_install() {
   case "$1" in */Cellar/*) return 0 ;; esac
   return 1
@@ -213,7 +166,6 @@ update_existing() {
     { warn "tsk $(installed_version) is older than $REQUIRED after the install. Run \`tsk self-update\`."; return 1; }
 }
 
-# The directory for a tsk that is not installed yet.
 new_install_dir() {
   local homebrew_bin="${TSK_HOMEBREW_BIN_DIR:-/opt/homebrew/bin}"
   if [ -n "${TSK_INSTALL_DIR:-}" ]; then

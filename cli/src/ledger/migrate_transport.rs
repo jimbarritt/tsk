@@ -1,15 +1,3 @@
-//! `tsk ledger migrate-transport`: convert a ledger whose ref holds Dolt's own git
-//! blobstore (transport `git-remote`, before 0.21.0) to a Dolt file remote carried by plain
-//! git (transport `file-remote`, ADR 0017).
-//!
-//! The ledger store is the source: its history is pushed into the directory of the file
-//! remote, which is a linked worktree reset to the ledger ref's current tip. The old tree
-//! is removed from that worktree and the new files are added, and the result is one new
-//! commit on top of the old tip. The push is plain: the old content is replaced by a normal
-//! commit, never by a force. Every other clone moves to the file remote on its next fetch
-//! (see `DoltStore::reroot`) and keeps its own commits, because Dolt commits have the same
-//! hashes on both sides.
-
 use std::path::Path;
 
 use crate::ledger::dolt::{self, Dolt, BRANCH, REMOTE};
@@ -23,7 +11,6 @@ use crate::ledger::tips::Tips;
 use crate::ledger::transport::{self, Published, Transport};
 
 const COMMIT_MESSAGE: &str = "Move the ledger to a Dolt file remote (transport file-remote)";
-/// The temporary Dolt remote the history is pushed through.
 const TEMP_REMOTE: &str = "migrate-transport";
 
 pub fn run(cwd: &Path) -> Result<(), String> {
@@ -43,8 +30,6 @@ pub fn run(cwd: &Path) -> Result<(), String> {
         ));
     }
 
-    // Bring the store up to origin. A store whose origin already holds a file remote moves
-    // to it here.
     let (outcome, version) = store.refresh_data(false)?;
     let outcome = report_refresh(outcome);
     let home = home::for_location(&repo, &state_root, &location)?;
@@ -79,13 +64,11 @@ pub fn run(cwd: &Path) -> Result<(), String> {
         )
     })?;
 
-    // The directory starts from the old tip, and the old tree leaves it.
     transport::sync_checkout(&home.git(), &dir, &old_tip)?;
     let wt = Git::new(&dir);
     wt.run(["rm", "-r", "-q", "--ignore-unmatch", "--", "."])?;
     wt.run(["clean", "-fdxq"])?;
 
-    // The history of the store goes into the directory through a temporary remote.
     let _ = db.output(["remote", "remove", TEMP_REMOTE])?;
     db.run([
         "remote",
@@ -121,7 +104,6 @@ pub fn run(cwd: &Path) -> Result<(), String> {
         }
     };
 
-    // The store follows: its origin is the directory now, and it keeps its commits.
     transport::point_store_at_file_remote(&db, &dir, location.ref_name())?;
     db.run(["fetch", REMOTE])?;
     let remote_head = db.hash_of(&format!("{}/{}", REMOTE, BRANCH))?;

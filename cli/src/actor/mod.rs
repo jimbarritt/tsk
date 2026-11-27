@@ -1,9 +1,3 @@
-//! The `tsk actor` commands. An actor is a human or a robot, with a name and a kind, and
-//! its identity persists outside any harness instance: a row of `actors`. A harness
-//! instance is the running harness, a cloud session or a code worktree of a clone, keyed
-//! as `bindings.actor` is. It registers as an actor, which is a row of `instances`, and
-//! that is separate from binding to a thread.
-
 use clap::Subcommand;
 use serde::Serialize;
 
@@ -16,11 +10,8 @@ use crate::thread::binding::no_clone_id;
 use crate::thread::clock::utc_now;
 use crate::thread::session::Session;
 
-/// The longest name `tsk actor register` accepts, in characters: the width of
-/// `actors.name`.
 pub const NAME_MAX_CHARS: usize = 200;
 
-/// Said on stderr after a registration: a local write (ADR 0019).
 const NOT_PUBLISHED_NOTE: &str = "note: the registration is a local write; it goes out with the next push (thread start, pause or stop, or tsk ledger push)";
 
 #[derive(Subcommand)]
@@ -110,19 +101,14 @@ pub enum ActorCommands {
     },
 }
 
-/// The actor a harness instance is registered as.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Current {
     pub name: String,
-    /// The kind from the `actors` row. `None` when the instance names an actor that has
-    /// no row, which no `tsk` command writes.
     pub kind: Option<ActorKind>,
-    /// The uid of the actor (ADR 0030). `None` on a ledger below layout 12.
     pub uid: Option<String>,
 }
 
 impl Current {
-    /// `<name> (<kind>)`, or the name alone with no kind.
     pub fn label(&self) -> String {
         match self.kind {
             Some(kind) => format!("{} ({})", self.name, kind.as_str()),
@@ -131,11 +117,6 @@ impl Current {
     }
 }
 
-/// The primary actor of this session, from the local ledger store as it is: no fetch. Read
-/// from the session's own actors; else from the latest recorded session of the same harness
-/// instance that has a primary; else from the instance's own registration, the link a
-/// ledger below layout 12 holds (ADR 0030). `None` when none of them names an actor, when
-/// there is no ledger store yet, and when the clone has no clone ID.
 pub fn current(session: &Session) -> Result<Option<Current>, String> {
     if !session.store.exists_locally()? {
         return Ok(None);
@@ -167,7 +148,6 @@ pub fn current(session: &Session) -> Result<Option<Current>, String> {
             return Ok(Some(current));
         }
     }
-    // The latest session of this instance that has a primary actor.
     let mut sessions: Vec<_> = store
         .sessions_list()?
         .into_iter()
@@ -196,8 +176,6 @@ pub fn current(session: &Session) -> Result<Option<Current>, String> {
     }))
 }
 
-/// The actors of a session, as `tsk session actor` prints them: the primary first, then the
-/// supporting actors in the order they joined. Empty when the session has none recorded.
 pub fn actors_of_session(
     store: &dyn LedgerStore,
     urn: &str,
@@ -218,21 +196,16 @@ pub fn actors_of_session(
     Ok(rows)
 }
 
-/// The start of every actor URN (ADR 0030).
 pub const URN_PREFIX: &str = "urn:tsk:actor:";
 
-/// `urn:tsk:actor:<uid>`.
 pub fn actor_urn(uid: &str) -> String {
     format!("{}{}", URN_PREFIX, uid)
 }
 
-/// The uid in a `tsk actor join` argument: the uid itself, or the URN.
 pub fn uid_of_argument(text: &str) -> &str {
     text.trim().strip_prefix(URN_PREFIX).unwrap_or(text.trim())
 }
 
-/// Join a session: the actor `uid` becomes its primary or a supporting actor. Refuses an
-/// unknown uid.
 pub fn join(
     store: &dyn LedgerStore,
     session_urn: &str,
@@ -259,8 +232,6 @@ pub fn join(
     Ok(actor)
 }
 
-/// The check a name passes before it is registered: not empty, at most
-/// [`NAME_MAX_CHARS`] characters, and not starting with `/`.
 pub fn check_name(name: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("error: the name is empty".to_string());
@@ -278,19 +249,12 @@ pub fn check_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// What `tsk actor register` did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Registered {
-    /// The name was new: the actor was made, and this session registered as it.
     New,
-    /// The name existed with the same kind: this session registered as it.
     Joined,
 }
 
-/// Register as the actor `name` of kind `kind`: see [`ActorCommands::Register`]. The actor
-/// becomes the primary actor of the session `session_urn` when one is known (ADR 0030). The
-/// instance row is written too, for a reader of the older link. Returns what happened and
-/// the actor's uid, which is `None` only on a ledger that has no uids yet.
 pub fn register(
     store: &dyn LedgerStore,
     instance: &str,
@@ -331,8 +295,6 @@ pub fn register(
         actor_name: name.to_string(),
         registered_at: now.to_string(),
     })?;
-    // An actor that joined an existing name on a ledger upgraded by this write has a uid
-    // now: read it back.
     let uid = match uid {
         Some(uid) => Some(uid),
         None => store
@@ -393,7 +355,6 @@ pub fn render_attached(name: &str, uid: Option<&str>) -> String {
     )
 }
 
-/// The line `tsk actor register` prints.
 pub fn render_registered(
     outcome: &Registered,
     name: &str,
@@ -414,23 +375,16 @@ pub fn render_registered(
     }
 }
 
-/// One actor as `tsk actor list --json` prints it.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct JsonActor {
     pub name: String,
     pub kind: &'static str,
     pub registered_at: String,
-    /// The uid (ADR 0030), and the URN `urn:tsk:actor:<uid>`. Null on a ledger below layout 12.
     pub uid: Option<String>,
     pub urn: Option<String>,
-    /// The names the actor has held, oldest first; the last has no `until`.
     pub names: Vec<JsonName>,
-    /// The harness instances registered as the actor, oldest registration first.
     pub instances: Vec<JsonInstance>,
-    /// For a robot: free, or `busy (holds <thread id> <mission>)`. Null for a human.
     pub state: Option<String>,
-    /// For a robot: the missions of its threads, the held thread's mission first, then the
-    /// others latest first, each once. Empty for a human.
     pub missions: Vec<String>,
 }
 
@@ -448,7 +402,6 @@ pub struct JsonInstance {
     pub registered_at: String,
 }
 
-/// The actors with their name history and instances, in the order of `actors`.
 pub fn listed(
     actors: &[ActorRow],
     instances: &[InstanceRow],
@@ -486,8 +439,6 @@ pub fn listed(
         .collect()
 }
 
-/// The tab-separated line of one actor: name, kind, uid (`-` with none), and its instances
-/// joined by commas, or `-` with none.
 pub fn list_line(actor: &JsonActor) -> String {
     let instances = if actor.instances.is_empty() {
         "-".to_string()
@@ -509,13 +460,8 @@ pub fn list_line(actor: &JsonActor) -> String {
     )
 }
 
-/// The column headings of the aligned `tsk actor list`.
 pub const LIST_HEADER: &str = "NAME\tKIND\tSTATE\tMISSIONS\tUID\tSESSIONS";
 
-/// Shorten one session or instance key for the aligned list. A cloud key
-/// (`cse_...`) loses its prefix and keeps its last 8 characters, since cloud ids share a
-/// long common prefix. Another key of 20 characters or fewer stays whole, a longer one
-/// keeps its last 8.
 pub fn short_key(key: &str) -> String {
     let (body, cloud) = match key.strip_prefix("cse_") {
         Some(rest) => (rest, true),
@@ -529,7 +475,6 @@ pub fn short_key(key: &str) -> String {
     }
 }
 
-/// The missions for the aligned list: the first three, then `+N` for the rest. `-` with none.
 fn short_missions(missions: &[String]) -> String {
     if missions.is_empty() {
         return "-".to_string();
@@ -541,8 +486,6 @@ fn short_missions(missions: &[String]) -> String {
     parts.join(" ")
 }
 
-/// The keys for the aligned list: the last three, latest last, with `+N` ahead of them
-/// when N earlier keys are left out. `-` with none.
 fn short_keys(keys: &[&str]) -> String {
     if keys.is_empty() {
         return "-".to_string();
@@ -556,8 +499,6 @@ fn short_keys(keys: &[&str]) -> String {
     parts.join(" ")
 }
 
-/// The tab-separated line of one actor for the aligned list: the uid cut to 8 characters,
-/// the keys shortened and the missions cut to three. `--porcelain` and `--json` keep the full values.
 pub fn display_line(actor: &JsonActor) -> String {
     let keys: Vec<&str> = actor
         .instances
@@ -580,8 +521,6 @@ pub fn display_line(actor: &JsonActor) -> String {
     )
 }
 
-/// The lines of the aligned list: a header row, then one row per actor. No actors, no
-/// lines.
 pub fn display_lines(actors: &[JsonActor]) -> Vec<String> {
     if actors.is_empty() {
         return Vec::new();
@@ -595,7 +534,6 @@ fn finish_registration(session: &Session, no_urn: bool, instance_kind: BindingKi
     if let Some(line) = crate::thread::title_line(session) {
         println!("{}", line);
     }
-    // The tmux pane shows the robot: update it now, not at the next thread command.
     crate::tmux::sync_if_in_tmux(session);
     if no_urn && instance_kind == BindingKind::Worktree {
         eprintln!("note: this session has no recorded URN (the session start did not run), so the actor is recorded on the harness instance only");

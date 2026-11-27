@@ -1,6 +1,3 @@
-//! The SessionStart hook scripts: what they start, and what they print. The scripts run with
-//! stand-ins for `claude`, `dolt` and `tsk` that log their arguments, one line per run.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -29,8 +26,6 @@ fn write_script(path: &Path, text: &str) {
     }
 }
 
-/// A scratch machine: a home, a state directory, stand-in programs and a repository that
-/// holds the scripts.
 struct Machine {
     root: tempfile::TempDir,
 }
@@ -47,7 +42,6 @@ impl Machine {
         let bin = machine.bin();
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::create_dir_all(machine.home()).unwrap();
-        // `claude` fails for the plugin step named in CLAUDE_FAIL (for example `install`).
         write_script(
             &bin.join("claude"),
             "#!/bin/sh\necho \"$@\" >> \"$CLAUDE_LOG\"\n\
@@ -67,7 +61,6 @@ impl Machine {
                thread) cat > /dev/null; echo '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"tsk context\"}}' ;;\n\
              esac\nexit 0\n",
         );
-        // The repository the repo script runs in: the scripts, and a workspace version.
         let repo = machine.repo();
         std::fs::create_dir_all(repo.join("plugin").join("hooks")).unwrap();
         std::fs::copy(
@@ -94,7 +87,6 @@ impl Machine {
             repo.join("plugin").join("hooks").join("refresh-setup.sh"),
         )
         .unwrap();
-        // The stand-in tsk reports 0.0.0, so the hook tests start with a current tsk.
         std::fs::write(repo.join("plugin").join("tsk-version"), "0.0.0\n").unwrap();
         let init = crate::common::cmd("git")
             .args(["init", "-q"])
@@ -172,7 +164,6 @@ impl Machine {
         String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
-    /// The repo script with the hook input on its standard input. Returns its output.
     fn repo_hook(&self, envs: &[(&str, &str)]) -> String {
         let script = workspace()
             .join("ops")
@@ -227,12 +218,10 @@ fn the_dolt_installer_checks_the_version_once_and_trusts_its_stamp() {
     assert_eq!(machine.lines("dolt"), vec!["version".to_string()]);
     assert!(machine.stamp("dolt-version-ok").is_file());
 
-    // The second run starts no dolt process: the stamp is newer than the binary.
     machine.clear();
     assert_eq!(machine.install_dolt(), "");
     assert_eq!(machine.lines("dolt"), Vec::<String>::new());
 
-    // A binary newer than the stamp is checked again.
     let past = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
     std::fs::File::options()
         .write(true)
@@ -250,7 +239,6 @@ fn the_dolt_installer_reads_the_identity_from_the_file_and_asks_dolt_when_it_is_
     let Some(machine) = Machine::new() else {
         return;
     };
-    // No identity file: dolt is asked for each of the two values, and sets them.
     assert_eq!(machine.install_dolt(), "");
     let lines = machine.lines("dolt");
     assert_eq!(lines[0], "version");
@@ -258,7 +246,6 @@ fn the_dolt_installer_reads_the_identity_from_the_file_and_asks_dolt_when_it_is_
     assert!(lines.contains(&"config --global --get user.email".to_string()));
     assert!(lines.contains(&"config --global --add user.name tsk".to_string()));
 
-    // With the file, neither the name nor the email costs a process.
     machine.write_identity();
     machine.clear();
     assert_eq!(machine.install_dolt(), "");
@@ -272,7 +259,6 @@ fn the_dolt_installer_reads_the_identity_from_the_file_and_asks_dolt_when_it_is_
     );
 }
 
-/// Writes installed_plugins.json with a user-scope install of each plugin in `plugins`.
 fn install_at_user_scope(machine: &Machine, plugins: &[&str]) {
     let dir = machine.home().join(".claude").join("plugins");
     std::fs::create_dir_all(&dir).unwrap();
@@ -328,7 +314,6 @@ fn the_repo_script_warns_for_each_plugin_missing_at_user_scope() {
     assert!(!text.contains("the swe plugin"), "{text}");
     assert!(machine.lines("claude").is_empty());
 
-    // With no installed_plugins.json, both are missing.
     std::fs::remove_file(
         machine
             .home()
@@ -345,16 +330,12 @@ fn the_repo_script_warns_for_each_plugin_missing_at_user_scope() {
     );
 }
 
-/// The SessionEnd script with a stand-in `tsk`. `STATUS` is what `tsk ledger status
-/// --local` prints, `STATUS_FAIL` makes it exit 1, and `PUSH_SLEEP` makes
-/// `tsk ledger push` run that many seconds. Every call is logged, one line each.
 struct EndRun {
     exit_ok: bool,
     calls: Vec<String>,
     seconds: u64,
 }
 
-/// refresh-setup.sh on the machine, with the set-up script at `script` as the one on main.
 fn refresh_setup(machine: &Machine, script: &Path) -> String {
     let path = machine
         .repo()
@@ -371,7 +352,6 @@ fn refresh_setup(machine: &Machine, script: &Path) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// A stand-in set-up script that logs its options and exits with `status`.
 fn setup_script(machine: &Machine, version: &str, status: u32) -> PathBuf {
     let path = machine.root.path().join("setup-environment.sh");
     write_script(
@@ -460,7 +440,6 @@ fn the_plugin_hook_prints_the_setup_line_when_another_hook_claimed_the_session_s
     if !have("curl") {
         return;
     }
-    // A plugin directory with the real hook scripts.
     let plugin = machine.root.path().join("plugin");
     let hooks = plugin.join("hooks");
     std::fs::create_dir_all(&hooks).unwrap();
@@ -484,7 +463,6 @@ fn the_plugin_hook_prints_the_setup_line_when_another_hook_claimed_the_session_s
     )
     .unwrap();
     machine.write_identity();
-    // tsk prints nothing for the session start: another hook claimed it.
     write_script(
         &machine.bin().join("tsk"),
         "#!/bin/sh\ncase \"$1\" in --version) echo \"tsk 0.0.0\" ;; esac\nexit 0\n",
@@ -508,8 +486,6 @@ fn the_plugin_hook_prints_the_setup_line_when_another_hook_claimed_the_session_s
     assert!(context.contains("ran it again"), "{context}");
 }
 
-/// refresh-setup.sh with the set-up script current, `installed` as the user-scope and
-/// project-scope version of each plugin, and `released` as the version on main.
 fn refresh_plugins(machine: &Machine, installed: &str, released: &str) -> String {
     with_last_run(machine);
     let script = setup_script(machine, "v1", 0);
@@ -581,7 +557,6 @@ fn the_setup_refresh_updates_a_plugin_older_than_its_release() {
         "{out}"
     );
     assert!(!out.contains("swe"), "{out}");
-    // The project-scope install is left alone.
     assert_eq!(
         machine.lines("claude"),
         vec![
@@ -715,7 +690,6 @@ fn the_session_end_script_exits_0_whatever_tsk_does() {
     if !(have("bash") && cfg!(unix)) {
         return;
     }
-    // No ledger store: the status fails, nothing is pushed.
     let run = session_end("", true, 0, false);
     assert!(run.exit_ok);
     assert_eq!(
@@ -725,11 +699,9 @@ fn the_session_end_script_exits_0_whatever_tsk_does() {
             "ledger status --local".to_string()
         ]
     );
-    // A push that fails.
     let run = session_end(DIRTY, false, 0, true);
     assert!(run.exit_ok);
     assert_eq!(run.calls.len(), 3);
-    // The push is detached, so a push that would hang does not hold the hook.
     let run = session_end(DIRTY, false, 30, false);
     assert!(run.exit_ok);
     assert_eq!(run.calls.len(), 3);
@@ -754,7 +726,6 @@ fn the_plugin_registers_the_session_end_hook_for_both_harnesses() {
     assert!(bash.contains("hooks/session-end.sh"), "{}", bash);
 }
 
-/// The Stop script with a stand-in `tsk` that logs its arguments and its input.
 fn stop_hook(with_tsk: bool, input: &str) -> (bool, String, String) {
     let root = tempfile::tempdir().unwrap();
     let bin = root.path().join("bin");
@@ -778,7 +749,7 @@ fn stop_hook(with_tsk: bool, input: &str) -> (bool, String, String) {
         .unwrap();
     {
         use std::io::Write;
-        child.stdin.take().unwrap().write_all(input.as_bytes()).ok(); // the script may exit without reading its input
+        child.stdin.take().unwrap().write_all(input.as_bytes()).ok();
     }
     let output = child.wait_with_output().unwrap();
     (
@@ -804,9 +775,6 @@ fn the_stop_script_exits_0_without_tsk() {
     assert_eq!(log, "");
 }
 
-// The tsk installer. A scratch PATH holds only the tools the script needs, so no tsk on the
-// real machine is found. Release archives are built locally and served by a file:// base.
-
 const TARGETS: [&str; 4] = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
@@ -822,9 +790,6 @@ fn which(program: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// A stand-in tsk that reports `version`. `self_update` is `none` (the command does
-/// nothing), `fail` (exits 1), or `upgrade` (replaces the stand-in with one at 0.26.0).
-/// Every `self-update` run is logged to `$SU_LOG`.
 fn stub_tsk(path: &Path, version: &str, self_update: &str) {
     let behaviour = match self_update {
         "fail" => "exit 1".to_string(),
@@ -884,8 +849,6 @@ impl Installer {
         self.machine.root.path().join("releases")
     }
 
-    /// Builds the archives of release `version` for the four targets, holding a tsk that
-    /// reports `version`.
     fn release(&self, version: &str) {
         let work = self.machine.root.path().join(format!("build-{}", version));
         std::fs::create_dir_all(&work).unwrap();
@@ -905,7 +868,6 @@ impl Installer {
         }
     }
 
-    /// Runs the installer with the directories first on the PATH. Returns its output.
     fn run(&self, dirs: &[&Path], envs: &[(&str, String)]) -> String {
         let script = self
             .machine
@@ -938,7 +900,6 @@ impl Installer {
         String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
-    /// Sets the version in plugin/tsk-version.
     fn require(&self, version: &str) {
         std::fs::write(
             self.machine.repo().join("plugin").join("tsk-version"),
@@ -947,7 +908,6 @@ impl Installer {
         .unwrap();
     }
 
-    /// Replaces the stand-in `uname` on the scratch PATH.
     fn uname(&self, os: &str, arch: &str) {
         let uname = self.machine.root.path().join("sys").join("uname");
         let _ = std::fs::remove_file(&uname);
@@ -960,7 +920,6 @@ impl Installer {
         );
     }
 
-    /// The names left in `dir` that start with a dot: staged files of a failed install.
     fn leftovers(&self, dir: &Path) -> Vec<String> {
         std::fs::read_dir(dir)
             .unwrap()
@@ -1027,7 +986,6 @@ fn the_tsk_installer_installs_the_release_when_there_is_no_tsk() {
     );
     assert_eq!(out, "");
     assert_eq!(i.version_of(&target.join("tsk")), "tsk 0.26.0");
-    // The directory was not on the PATH, so later commands of the session get it.
     let env = std::fs::read_to_string(&env_file).unwrap();
     assert!(env.contains(&target.display().to_string()), "{}", env);
 }
@@ -1089,7 +1047,6 @@ fn the_tsk_installer_replaces_a_stale_tsk_through_self_update() {
     assert_eq!(out, "");
     assert_eq!(i.machine.lines("selfupdate"), vec!["run".to_string()]);
     assert_eq!(i.version_of(&first.join("tsk")), "tsk 0.26.0");
-    // The copy later on the path is not the one the session runs.
     assert_eq!(i.version_of(&behind.join("tsk")), "tsk 0.12.1");
 }
 
@@ -1112,7 +1069,6 @@ fn the_tsk_installer_does_not_run_self_update_on_a_cargo_install() {
     let Some(i) = Installer::new() else {
         return;
     };
-    // self-update would compile with cargo there, so the archive replaces the file.
     let cargo_bin = i.machine.home().join(".cargo").join("bin");
     std::fs::create_dir_all(&cargo_bin).unwrap();
     stub_tsk(&cargo_bin.join("tsk"), "0.12.1", "upgrade");
@@ -1131,14 +1087,12 @@ fn the_tsk_installer_never_replaces_a_newer_or_equal_development_build() {
     let behind = i.dir("behind");
     stub_tsk(&dev.join("tsk"), "0.27.0", "upgrade");
     stub_tsk(&behind.join("tsk"), "0.12.1", "upgrade");
-    // A download base that does not exist: any download attempt is a warning.
     let out = i.run(&[&dev, &behind], &[bad_base()]);
     assert_eq!(out, "");
     assert_eq!(i.machine.lines("selfupdate"), Vec::<String>::new());
     assert_eq!(i.version_of(&dev.join("tsk")), "tsk 0.27.0");
     assert_eq!(i.version_of(&behind.join("tsk")), "tsk 0.12.1");
 
-    // A build at exactly the required version is current too.
     stub_tsk(&dev.join("tsk"), "0.26.0", "upgrade");
     let out = i.run(&[&dev], &[bad_base()]);
     assert_eq!(out, "");
@@ -1165,7 +1119,6 @@ fn the_tsk_installer_warns_and_exits_0_when_the_download_fails() {
     );
     assert!(!target.join("tsk").exists());
 
-    // A stale tsk stays in place when the download fails.
     let first = i.dir("first");
     stub_tsk(&first.join("tsk"), "0.12.1", "fail");
     let out = i.run(&[&first], &[bad_base()]);
@@ -1185,7 +1138,6 @@ fn the_tsk_installer_picks_the_archive_target_of_the_platform() {
         ("Linux", "x86_64", "x86_64-unknown-linux-gnu"),
         ("Linux", "aarch64", "aarch64-unknown-linux-gnu"),
     ] {
-        // Only the archive of this target exists, and its tsk reports the target.
         let work = i.dir(&format!("only-{}", target));
         write_script(
             &work.join("tsk"),
@@ -1229,7 +1181,6 @@ fn the_tsk_installer_picks_the_archive_target_of_the_platform() {
             target
         );
     }
-    // A platform with no release binary is a warning.
     let _ = std::fs::remove_file(sys.join("uname"));
     write_script(
         &sys.join("uname"),
@@ -1248,8 +1199,6 @@ fn the_tsk_installer_picks_the_archive_target_of_the_platform() {
 
 #[test]
 fn the_tsk_installer_follows_the_rules_of_self_update() {
-    // The script cannot call the Rust code, so this test reads both files and fails when
-    // the target mapping, the archive URL, the defaults or the tag lookup differ.
     let rust = std::fs::read_to_string(workspace().join("cli/src/self_update.rs")).unwrap();
     let script = std::fs::read_to_string(workspace().join("plugin/hooks/install-tsk.sh")).unwrap();
     let quoted = |line: &str| -> Vec<String> {
@@ -1268,7 +1217,6 @@ fn the_tsk_installer_follows_the_rules_of_self_update() {
             .collect()
     };
 
-    // The targets. Rust: ("macos", "aarch64") => Ok("aarch64-apple-darwin"),
     let mut rust_map = std::collections::BTreeMap::new();
     for line in body(&rust, "pub fn target_for", "_ =>") {
         if line.starts_with("(\"") {
@@ -1278,7 +1226,6 @@ fn the_tsk_installer_follows_the_rules_of_self_update() {
         }
     }
     assert_eq!(rust_map.len(), 4, "{:?}", rust_map);
-    // Script: Darwin/arm64 | Darwin/aarch64) echo "aarch64-apple-darwin" ;;
     let mut covered = std::collections::BTreeSet::new();
     for line in body(&script, "target_for() {", "*) return 1") {
         let Some((patterns, rest)) = line.split_once(')') else {
@@ -1315,7 +1262,6 @@ fn the_tsk_installer_follows_the_rules_of_self_update() {
         "the script must map every platform that self_update.rs maps"
     );
 
-    // The archive URL. Rust: format!("{}/v{}/tsk-{}-{}.tar.gz", base.trim_end_matches('/'), ...)
     let lines = body(&rust, "pub fn archive_url", "\n}");
     let format_at = lines.iter().position(|l| l.contains("\"{}/v")).unwrap();
     let mut template = quoted(&lines[format_at]).remove(0);
@@ -1343,7 +1289,6 @@ fn the_tsk_installer_follows_the_rules_of_self_update() {
         .replace("$target", "TARGET");
     assert_eq!(script_url, template);
 
-    // The defaults and the variables that override them.
     for (constant, variable) in [
         ("DEFAULT_REPO_URL", "TSK_RELEASE_REPO_URL"),
         ("DEFAULT_DOWNLOAD_URL", "TSK_RELEASE_DOWNLOAD_URL"),
@@ -1366,7 +1311,6 @@ fn the_tsk_installer_follows_the_rules_of_self_update() {
         );
     }
 
-    // The tag lookup: the same command and the same tag shape.
     assert!(rust.contains("[\"ls-remote\", \"--tags\", \"--refs\""));
     assert!(script.contains("ls-remote --tags --refs"));
     assert!(rust.contains("strip_prefix(\"refs/tags/v\")"));
@@ -1381,14 +1325,12 @@ fn the_tsk_installer_prefers_the_homebrew_directory_on_apple_silicon() {
     let brew = i.dir("opt-homebrew-bin");
     let brew_env = || ("TSK_HOMEBREW_BIN_DIR", brew.display().to_string());
 
-    // Apple silicon, directory present and writable: it is the target.
     i.uname("Darwin", "arm64");
     let out = i.run(&[], &[brew_env()]);
     assert_eq!(out, "");
     assert_eq!(i.version_of(&brew.join("tsk")), "tsk 0.26.0");
     std::fs::remove_file(brew.join("tsk")).unwrap();
 
-    // TSK_INSTALL_DIR is explicit, so it wins.
     let explicit = i.dir("explicit");
     i.run(
         &[],
@@ -1406,14 +1348,12 @@ fn the_tsk_installer_replaces_a_plain_file_in_the_homebrew_directory_but_not_a_c
     let Some(i) = Installer::new() else {
         return;
     };
-    // A file this script put in /opt/homebrew/bin is replaced like any other.
     let brew = i.dir("homebrew/bin");
     stub_tsk(&brew.join("tsk"), "0.12.1", "none");
     let out = i.run(&[&brew], &[]);
     assert_eq!(out, "");
     assert_eq!(i.version_of(&brew.join("tsk")), "tsk 0.26.0");
 
-    // A link into a Cellar is brew's, so the script warns and leaves it.
     let cellar = i.dir("homebrew/Cellar/tsk/0.12.1/bin");
     stub_tsk(&cellar.join("tsk"), "0.12.1", "none");
     let linked = i.dir("homebrew/linked");
@@ -1438,7 +1378,6 @@ fn the_tsk_installer_compares_versions_as_numbers_and_reads_any_version_output()
             ),
         );
     };
-    // (required, installed output, replaced)
     for (required, output, replaced) in [
         ("0.15.0", "tsk 0.9.0", true),
         ("0.9.0", "tsk 0.15.0", false),
@@ -1469,7 +1408,6 @@ fn the_tsk_installer_compares_versions_as_numbers_and_reads_any_version_output()
             now
         );
     }
-    // No version in the output at all: the file is treated as stale and replaced.
     i.require("0.26.0");
     write("usage: tsk <command>");
     i.run(&[&dir], &[]);
@@ -1528,7 +1466,6 @@ fn a_failed_install_leaves_the_old_tsk_whole_and_no_staged_file() {
     stub_tsk(&dir.join("tsk"), "0.12.1", "none");
     let before = std::fs::read(dir.join("tsk")).unwrap();
 
-    // A truncated archive: curl succeeds, tar fails.
     let base = i.dir("truncated");
     let archive_dir = base.join("v0.26.0");
     std::fs::create_dir_all(&archive_dir).unwrap();
@@ -1560,7 +1497,6 @@ fn a_failed_install_leaves_the_old_tsk_whole_and_no_staged_file() {
     assert_eq!(std::fs::read(dir.join("tsk")).unwrap(), before);
     assert_eq!(i.leftovers(&dir), Vec::<String>::new());
 
-    // A curl that writes part of the file and then fails.
     let sys = i.machine.root.path().join("sys");
     let _ = std::fs::remove_file(sys.join("curl"));
     write_script(
@@ -1615,7 +1551,6 @@ fn the_tsk_installer_handles_paths_with_spaces_and_an_unset_home() {
     assert_eq!(out, "");
     assert_eq!(i.version_of(&spaced.join("tsk")), "tsk 0.26.0");
 
-    // A stale tsk in a directory with spaces is replaced in place.
     let old = i.dir("old dir/bin");
     stub_tsk(&old.join("tsk"), "0.12.1", "none");
     let out = i.run(&[&old], &[("-HOME", String::new())]);
@@ -1667,8 +1602,6 @@ fn the_tsk_installer_warns_when_it_cannot_write_the_directory() {
     let Some(i) = Installer::new() else {
         return;
     };
-    // A file where the directory should be: mkdir and the staged file both fail, whoever
-    // runs the test.
     let blocker = i.machine.root.path().join("blocker");
     std::fs::write(&blocker, "x").unwrap();
     let out = i.run(
@@ -1678,7 +1611,6 @@ fn the_tsk_installer_warns_when_it_cannot_write_the_directory() {
     assert!(out.starts_with("WARNING: installing tsk into"), "{}", out);
 }
 
-/// The code block under "## 3. Add the setup script" in the cloud environment guide.
 fn guide_setup_script() -> String {
     let guide = std::fs::read_to_string(
         workspace()
@@ -1759,7 +1691,6 @@ fn the_plugin_registers_the_pre_tool_use_guard_for_claude() {
     assert!(script.contains("tsk ledger guard"), "{}", script);
 }
 
-/// Runs `tsk ledger guard` with a hook input and returns its stdout and exit status.
 fn run_guard(input: &str, envs: &[(&str, &str)]) -> (bool, String) {
     run_guard_with_envs(&[], input, envs)
 }
@@ -1842,7 +1773,6 @@ fn the_guard_allows_a_malformed_input() {
     assert_eq!(run_guard("not json", &[]), (true, String::new()));
 }
 
-/// The PreToolUse script with a stand-in `tsk`.
 fn pre_tool_use_hook(tsk_script: Option<&str>) -> (Option<i32>, String) {
     pre_tool_use_hook_with(tsk_script, &[])
 }
@@ -1877,7 +1807,6 @@ fn the_pre_tool_use_script_prints_the_decision_and_exits_0() {
 
 #[test]
 fn the_pre_tool_use_script_fails_open() {
-    // No tsk, and a tsk that does not know the command: a non-zero exit would block the call.
     assert_eq!(pre_tool_use_hook(None), (Some(0), String::new()));
     let (code, out) = pre_tool_use_hook(Some(
         "#!/bin/sh\necho 'unrecognized subcommand' >&2\nexit 2\n",

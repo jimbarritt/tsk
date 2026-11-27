@@ -1,9 +1,3 @@
-//! The ledger commands on a Dolt ledger, end to end, with a bare git repo as origin. A
-//! publisher clone writes the first ledger. Clone `work` is the one under test. The
-//! documents of a ledger are files on the `tsk/docs` branch, checked out as a linked
-//! worktree of the clone, and these tests cover the fetch and the compare-and-swap push
-//! of that worktree as well as the commands that find it.
-
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
@@ -13,7 +7,6 @@ use crate::common;
 
 use common::templates::{self, Seed, Step};
 
-/// A ledger the publisher has fetched and pushed. `work` has not fetched it.
 const PUBLISHED: Seed = Seed {
     branch: "main",
     clones: &["work", "publisher"],
@@ -31,14 +24,12 @@ struct Fixture {
 }
 
 impl Drop for Fixture {
-    /// Stop the Dolt servers that the commands started (ADR 0018) before the files go.
     fn drop(&mut self) {
         common::stop_servers(self.root.path(), false);
     }
 }
 
 impl Fixture {
-    /// A bare origin holding `main`, and the clone `work`. No ledger is published.
     fn new() -> Fixture {
         let fixture = Fixture {
             root: tempfile::tempdir().unwrap(),
@@ -78,9 +69,6 @@ impl Fixture {
         fixture
     }
 
-    /// [`Fixture::new`] and a ledger the publisher has pushed: both branches exist on
-    /// origin. The clone `work` has not fetched it. The build runs once per test process
-    /// (see `common::templates`), and each test gets a copy.
     fn with_ledger() -> Fixture {
         Fixture {
             root: templates::instance(&PUBLISHED),
@@ -115,7 +103,6 @@ impl Fixture {
         self.origin_ref_sha(DOCS_REF)
     }
 
-    /// Land a commit on origin's documents branch from outside the clone under test.
     fn add_docs_commit(&self, file: &str, content: &str) -> String {
         let seed = self.seed();
         git(&seed, &["fetch", "--quiet", "origin", DOCS_REF]);
@@ -193,9 +180,6 @@ impl Fixture {
         self.root.path().join("racer")
     }
 
-    /// A `git` shim that, for the first `races` pushes, lands a commit on origin's
-    /// documents branch from the racer clone before the push goes through. (A pre-push
-    /// hook of the code repo would not run: tsk starts its own git with hooks off.)
     fn install_racing_pre_push_hook(&self, races: usize) {
         git(
             self.root.path(),
@@ -238,14 +222,12 @@ impl Fixture {
         }
     }
 
-    /// Fetch the ledger in the clone under test; returns the path of the Dolt database.
     fn fetch_ok(&self) -> PathBuf {
         let output = self.tsk(&["ledger", "fetch"]);
         assert_success(&output);
         PathBuf::from(stdout(&output).trim_end())
     }
 
-    /// Fetch the ledger; returns the documents worktree, which sits beside the database.
     fn fetch_docs(&self) -> PathBuf {
         self.fetch_ok().parent().unwrap().join("docs")
     }
@@ -332,8 +314,6 @@ fn origin_docs_subject(fx: &Fixture) -> String {
     git_line(&fx.origin(), &["log", "-1", "--format=%s", DOCS_REF])
 }
 
-// --- fetch ---
-
 #[test]
 fn fetch_materialises_the_ledger_at_the_fixed_path() {
     let fx = Fixture::with_ledger();
@@ -372,7 +352,6 @@ fn fetch_creates_a_detached_documents_worktree_of_the_ledger_clone() {
         "worktree HEAD should be detached"
     );
 
-    // The worktree belongs to the bare clone in the ledger home, not to the code repo.
     let canonical = std::fs::canonicalize(&docs).unwrap();
     let lists = |dir: &Path| {
         git(dir, &["worktree", "list", "--porcelain", "-z"])
@@ -468,8 +447,6 @@ fn fetch_keeps_an_unpushed_documents_commit_and_still_prints_the_path() {
     assert_eq!(head(&docs), local);
 }
 
-/// An orphan commit pushed to a custom ref of the same name as a branch, as the original
-/// design's refs were. Git resolves an unqualified name against it first.
 fn shadow(fx: &Fixture, custom_ref: &str) -> String {
     let branch = format!("shadow-{}", custom_ref.replace('/', "-"));
     git(&fx.seed(), &["switch", "--quiet", "--orphan", &branch]);
@@ -558,8 +535,6 @@ fn fetch_from_a_linked_worktree_uses_the_same_clone_id() {
     assert_eq!(PathBuf::from(stdout(&output).trim_end()), from_main);
 }
 
-// --- scratch ---
-
 #[test]
 fn scratch_creates_a_directory_beside_the_store_and_prints_it() {
     let fx = Fixture::with_ledger();
@@ -595,8 +570,6 @@ fn scratch_files_are_not_local_changes_and_survive_discard() {
 
     assert!(scratch.join("meeting.txt").is_file());
 }
-
-// --- path ---
 
 #[test]
 fn path_prints_the_fetched_store_path() {
@@ -754,7 +727,6 @@ fn tsk_with_no_arguments_prints_the_help_and_exits_2() {
 
     let output = fx.tsk_in(&outside, &[]);
 
-    // clap's convention for a missing subcommand: the help goes to stderr, status 2.
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(stdout(&output), "");
     let help = stderr(&output);
@@ -785,7 +757,6 @@ fn the_removed_files_backend_is_refused_and_any_other_value_is_ignored() {
     assert_eq!(stdout(&output), "");
     assert!(!fx.clone_id_file().exists());
 
-    // The same value in the user config.
     let config = fx.home().join("config").join("tsk");
     std::fs::create_dir_all(&config).unwrap();
     write(&config.join("config.toml"), "[ledger]\nbackend = \"git\"\n");
@@ -793,7 +764,6 @@ fn the_removed_files_backend_is_refused_and_any_other_value_is_ignored() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(stderr(&output), refusal);
 
-    // The environment wins over the file, and any other value is ignored.
     for value in ["dolt", "sqlite"] {
         let output = crate::common::cmd(env!("CARGO_BIN_EXE_tsk"))
             .args(["ledger", "fetch"])
@@ -815,8 +785,6 @@ fn the_removed_files_backend_is_refused_and_any_other_value_is_ignored() {
     assert_success(&fx.tsk(&["ledger", "path"]));
 }
 
-// --- push ---
-
 #[test]
 fn push_commits_every_document_change_and_pushes_it_to_the_documents_branch() {
     let fx = Fixture::with_ledger();
@@ -834,7 +802,6 @@ fn push_commits_every_document_change_and_pushes_it_to_the_documents_branch() {
     assert_eq!(head(&docs), tip);
     assert_eq!(origin_docs_subject(&fx), "Record the new mission");
     assert_eq!(fx.origin_ref_sha(&format!("{}^", DOCS_REF)), before);
-    // The edited seed file has no id, so the push gave it the id of its path.
     assert_eq!(
         fx.origin_file(DOCS_REF, "index.5a94a939.md").unwrap(),
         "# Ledger index\nedited\n"
@@ -897,8 +864,6 @@ fn push_retries_when_a_concurrent_writer_lands_between_fetch_and_push() {
     let output = fx.push("Local change");
 
     assert_success(&output);
-    // A push goes on the record of the last fetch, so the first rejection only shows the
-    // record was old. It is not said aloud, and the retry merges.
     assert!(
         !stderr(&output).contains("push rejected"),
         "{}",
@@ -1025,8 +990,6 @@ fn push_without_a_store_fails_and_names_fetch() {
     assert_eq!(fx.origin_docs_sha(), before);
 }
 
-// --- doc ---
-
 #[test]
 fn doc_get_prints_the_body_exactly_with_no_added_newline() {
     let fx = Fixture::with_ledger();
@@ -1060,7 +1023,6 @@ fn doc_put_from_stdin_or_a_file_writes_the_worktree_and_does_not_push() {
 
     let output = fx.tsk_stdin(&["ledger", "doc", "put", "missions/new.md"], "from stdin\n");
     assert_success(&output);
-    // The put prints the path it wrote, with a minted id before the extension.
     let written = stdout(&output).trim_end().to_string();
     assert!(
         written.starts_with("missions/new.") && written.ends_with(".md"),
@@ -1072,7 +1034,6 @@ fn doc_put_from_stdin_or_a_file_writes_the_worktree_and_does_not_push() {
         std::fs::read_to_string(docs.join(&written)).unwrap(),
         "from stdin\n"
     );
-    // A second put of the path without the id rewrites the same file.
     let again = fx.tsk_stdin(&["ledger", "doc", "put", "missions/new.md"], "again\n");
     assert_eq!(stdout(&again).trim_end(), written);
     assert_eq!(
@@ -1084,7 +1045,6 @@ fn doc_put_from_stdin_or_a_file_writes_the_worktree_and_does_not_push() {
     write(&source, "from file");
     let output = fx.tsk(&["ledger", "doc", "put", "index.md", source.to_str().unwrap()]);
     assert_success(&output);
-    // The seed file index.md has no id: the write gives it the id of its path.
     assert_eq!(stdout(&output), "index.5a94a939.md\n");
     assert_eq!(
         std::fs::read_to_string(docs.join("index.5a94a939.md")).unwrap(),
@@ -1106,7 +1066,6 @@ fn doc_list_prints_sorted_paths_and_filters_by_prefix() {
     write(&docs.join("missions/b.1c0de041.md"), "b");
     write(&docs.join("missions/operational/a.1c0de042.md"), "a");
 
-    // The path, two spaces and the id, with the path column as wide as the longest path.
     let output = fx.tsk(&["ledger", "doc", "list"]);
     assert_success(&output);
     assert_eq!(
@@ -1123,7 +1082,6 @@ fn doc_list_prints_sorted_paths_and_filters_by_prefix() {
         "missions/b.1c0de041.md              1c0de041\n\
          missions/operational/a.1c0de042.md  1c0de042\n"
     );
-    // The porcelain form separates them with a tab, and leaves the id empty for a seed file.
     let output = fx.tsk(&["ledger", "doc", "list", "--porcelain"]);
     assert_eq!(
         stdout(&output),
@@ -1185,10 +1143,6 @@ fn doc_commands_do_not_fetch_and_need_a_fetched_store() {
     assert!(!fx.clone_id_file().exists());
 }
 
-// --- erase ---
-
-/// The clone `work` pushes a secret document, then a commit that changes it again and adds
-/// a document to keep. Returns the commit that added the secret.
 fn push_secret_history(fx: &Fixture) -> String {
     let docs = fx.fetch_docs();
     write(&docs.join("secret.5ec4e700.md"), "secret\n");
@@ -1407,8 +1361,6 @@ fn erase_file_removes_every_version_of_one_file_and_keeps_the_rest() {
     let marker = fx.origin_file(DOCS_REF, ".tsk-erased").unwrap();
     assert!(marker.contains(&secret), "{}", marker);
 }
-
-// --- emails ---
 
 const LEDGER_REF: &str = "refs/heads/tsk/ledger";
 const NOREPLY: &str = "1+robot@users.noreply.github.com";

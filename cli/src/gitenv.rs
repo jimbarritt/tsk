@@ -1,45 +1,22 @@
-//! The git transport setting for every git process tsk starts, and for the git
-//! processes that `dolt` starts on its behalf.
-//!
-//! Protocol version 2 makes a fetch with nothing new send two HTTP requests, and a
-//! fetch that moves refs send more. Version 0 sends fewer, and tsk's remotes gain
-//! nothing from version 2. The setting goes in through `GIT_CONFIG_COUNT`, so it
-//! reaches the git processes that `dolt` starts, and the user's own git configuration
-//! stays as it is.
-
 use std::process::Command;
 
-/// Set to `default` to leave the protocol version to git, for a server that rejects 0.
 pub const PROTOCOL_VAR: &str = "TSK_GIT_PROTOCOL";
 
 const COUNT: &str = "GIT_CONFIG_COUNT";
 const KEY: &str = "protocol.version";
 const VALUE: &str = "0";
 
-/// The setting that turns git hooks off: a hooks path that holds no hooks.
 const HOOKS_KEY: &str = "core.hooksPath";
 #[cfg(not(windows))]
 const NO_HOOKS: &str = "/dev/null";
 #[cfg(windows)]
 const NO_HOOKS: &str = "NUL";
 
-/// The variables to add to a child's environment, given a lookup of the current one.
-///
-/// - `TSK_GIT_PROTOCOL=default` adds nothing.
-/// - Without `GIT_CONFIG_COUNT`, the result sets one entry.
-/// - With `GIT_CONFIG_COUNT=n`, the result adds the entry at index `n` and raises the
-///   count to `n + 1`, so the user's entries stay.
-/// - When the user's entries already set `protocol.version`, or `GIT_CONFIG_COUNT` is
-///   not a number, the result adds nothing. The user's choice stands.
 #[cfg(test)]
 pub fn config_env(get: &dyn Fn(&str) -> Option<String>) -> Vec<(String, String)> {
     config_env_with(get, false)
 }
 
-/// [`config_env`], and with `hooks_off` an entry that sets `core.hooksPath` to a path that
-/// holds no hooks, so that no git hook runs. The entry goes in the environment and not in
-/// the arguments, so it reaches the git processes that git itself starts. The user's own
-/// `core.hooksPath` entries do not stand: the caller asked for hooks off.
 pub fn config_env_with(
     get: &dyn Fn(&str) -> Option<String>,
     hooks_off: bool,
@@ -80,12 +57,10 @@ pub fn config_env_with(
     vars
 }
 
-/// Sets the protocol version on `command`, which starts `git` or `dolt`.
 pub fn apply(command: &mut Command) -> &mut Command {
     set(command, false)
 }
 
-/// [`apply`], and git hooks are off for the `git` process and the processes it starts.
 pub fn apply_hooks_off(command: &mut Command) -> &mut Command {
     set(command, true)
 }
@@ -204,8 +179,6 @@ mod tests {
                 )
             })
             .collect();
-        // The test process may carry its own GIT_CONFIG_COUNT, so only the value of
-        // the new entry is fixed. The entry sits at the index of the old count.
         let count: usize = envs["GIT_CONFIG_COUNT"].clone().unwrap().parse().unwrap();
         assert_eq!(
             envs[&format!("GIT_CONFIG_KEY_{}", count - 1)].as_deref(),

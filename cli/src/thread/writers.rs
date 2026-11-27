@@ -1,28 +1,16 @@
-//! Who wrote a continuation entry. `written_by` holds a session URN since layout 12 (ADR
-//! 0030), the instance key before it, and two older URN forms before that. A reader maps
-//! each value to the harness instance and the actor behind it, so the takeover warning
-//! compares actors, and only falls back to instances when an actor is unknown.
-
 use std::collections::BTreeSet;
 
 use crate::ledger::store::{ActorRole, LedgerStore};
 
 use super::entry::StoredEntry;
 
-/// What a `written_by` value names, as far as the ledger knows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Writer {
-    /// The instance key, or `None` for an old-format value that names no known instance.
     pub instance: Option<String>,
-    /// The uid of the primary actor of the session, or of the instance's latest session,
-    /// or of the instance's own registration.
     pub actor_uid: Option<String>,
-    /// How the writer is named to a person: the actor's name, else the instance key, else
-    /// the value as stored.
     pub label: String,
 }
 
-/// The rows a resolver needs, read once.
 pub struct Writers {
     sessions: Vec<crate::ledger::store::SessionRow>,
     session_actors: Vec<crate::ledger::store::SessionActorRow>,
@@ -64,8 +52,6 @@ impl Writers {
             .map(|actor| actor.name.clone())
     }
 
-    /// The primary actor of the latest session of an instance, else the actor the instance
-    /// registered as.
     fn actor_of_instance(&self, instance: &str) -> Option<String> {
         let mut sessions: Vec<_> = self
             .sessions
@@ -99,17 +85,12 @@ impl Writers {
                     .iter()
                     .find(|row| row.session == value)
                     .map(|row| row.instance.clone())
-                    .or_else(|| {
-                        // A cloud session is named by its instance key.
-                        rest.strip_prefix("claude-cloud:").map(str::to_string)
-                    });
+                    .or_else(|| rest.strip_prefix("claude-cloud:").map(str::to_string));
                 let actor = self
                     .primary_of(value)
                     .or_else(|| instance.as_deref().and_then(|i| self.actor_of_instance(i)));
                 (instance, actor)
             } else if value.starts_with("urn:") {
-                // `urn:tsk:instance:...`, `urn:tsk:cloudsession:...`, `urn:tsk:worktree:...`:
-                // none tells two clones' main worktrees apart, so each names an unknown writer.
                 (None, None)
             } else {
                 (Some(value.to_string()), self.actor_of_instance(value))
@@ -126,13 +107,6 @@ impl Writers {
         }
     }
 
-    /// The warning for a thread that other actors wrote to, or an empty string. A prior
-    /// writer is the current actor when its actor and the current one are both known and
-    /// equal, or when either is unknown and the instances are both known and equal; a
-    /// thread the current actor has written to needs no warning. Otherwise every prior
-    /// writer is named. A writer with no known instance is left out: it names an unknown
-    /// writer, and a warning against it would fire for every thread paused before the
-    /// instance key was written.
     pub fn takeover_warning(&self, id: &str, entries: &[StoredEntry], current: &str) -> String {
         let current = self.resolve(current);
         if current.instance.is_none() {
@@ -167,8 +141,6 @@ impl Writers {
         )
     }
 
-    /// The session URN that wrote the latest entry of `entries` from the instance `instance`,
-    /// newest first: the pause a new session of that instance continues from (ADR 0030).
     pub fn latest_session_of_instance(
         &self,
         entries: &[StoredEntry],

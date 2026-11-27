@@ -4,28 +4,6 @@ set -euo pipefail
 BIN="${BIN:-/usr/local/bin}"
 SETUP_DIR="${SETUP_DIR:-/usr/local/share/tsk-setup}"
 
-# Options, passed by the environment's setup script as
-#   curl -sSfL <this file's URL> | bash -s -- [--use-robot-attribution <email>] [--co-author "<Name <email>>"] [--nexus <url>] [--features <names>]
-# --use-robot-attribution <email>: turn on robot commit attribution for the
-# sessions of this environment, with <email> as the robot's git email. The environment also
-# needs the secret TSK_ROBOT_SIGNING_KEY. Without the option, attribution stays off.
-# --co-author "<Name <email>>": write [attribution] co_author to the user config, with the
-# value in the form Name <email>. A robot commit in a supervised session, one with a human
-# supporting actor, then carries the trailer Co-authored-by: <value> after its
-# Agent-Session trailer. An autonomous session gets none. It acts with
-# --use-robot-attribution only. Without the option, a robot commit has no such trailer.
-# --nexus <url>: attach the nexus at <url> with tsk nexus add, so a repo whose nexus entry
-# says "ledger": "nexus" reads and writes its ledger there. It also pre-approves the add_repo
-# tool, so the agent attaches the nexus repo to a new session on its first turn. The
-# account's GitHub connection needs access to the nexus repo. Without the option, no nexus
-# is attached.
-# --features <names>: write the comma separated names to [features] enabled in the user
-# config, so tsk thread session-start runs those optional features. The known feature is
-# software-english, which installs the swe pre-commit check in each repo at session start.
-# Without the option, no feature is enabled, except where an earlier version of this script
-# installed the swe check: software-english stays enabled there.
-# The options go to a file in home, so plugin/hooks/refresh-setup.sh can run this script
-# again with them at session start, when this file on main changes.
 SETUP_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/tsk/setup"
 mkdir -p "$SETUP_STATE_DIR"
 if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; fi > "$SETUP_STATE_DIR/args"
@@ -68,14 +46,11 @@ case "$(uname -m)" in
   *) echo "unsupported machine: $(uname -m)" >&2; exit 1 ;;
 esac
 
-# ssh-keygen: git signs a robot commit with it. A fresh container has no
-# package lists, so apt-get install alone fails: update them first.
 command -v ssh-keygen >/dev/null || { apt-get update -qq && apt-get install -y openssh-client; }
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# check FILE EXPECTED NAME: stop when the SHA-256 of FILE is not EXPECTED.
 check() {
   local actual
   actual="$(sha256sum "$1" | cut -d ' ' -f 1)"
@@ -85,18 +60,11 @@ check() {
   fi
 }
 
-# install_bin FILE NAME: write NAME into $BIN through a temporary file and a rename, so
-# a running copy is not overwritten in place.
 install_bin() {
   install -m 0755 "$1" "$BIN/$2.new"
   mv -f "$BIN/$2.new" "$BIN/$2"
 }
 
-# tsk: the prebuilt binary of the version in the Homebrew formula. The release publishes no
-# checksum file. The Homebrew formula in jimbarritt/homebrew-tap holds the version and the
-# SHA-256 of each archive, written by the release workflow a few minutes after it publishes
-# a release, so the formula names the newest release that has a checksum. A session start
-# installs a newer tsk when the plugin needs one.
 formula="$(curl -sSfL --retry 3 --retry-delay 2 https://raw.githubusercontent.com/jimbarritt/homebrew-tap/main/Formula/tsk.rb)"
 TSK_VERSION="$(printf '%s\n' "$formula" | sed -n 's/^ *version "\(.*\)"$/\1/p' | head -n 1)"
 [ -n "$TSK_VERSION" ] || { echo "no version in the Homebrew formula" >&2; exit 1; }
@@ -107,9 +75,6 @@ check "$tmp/tsk.tar.gz" "$TSK_SHA256" "tsk $TSK_VERSION"
 tar -xz --no-same-owner -C "$tmp" -f "$tmp/tsk.tar.gz" tsk
 install_bin "$tmp/tsk" tsk
 
-# dolt: the ledger store. 2.5.0 is the version plugin/hooks/install-dolt.sh requires.
-# dolt publishes no checksum file, so the SHA-256 of each archive is pinned here, taken from
-# the download on 2026-10-25. Work out new values when DOLT_VERSION changes.
 DOLT_VERSION=2.5.0
 curl -sSfL --retry 3 --retry-delay 2 "https://github.com/dolthub/dolt/releases/download/v$DOLT_VERSION/dolt-linux-$DOLT_ARCH.tar.gz" -o "$tmp/dolt.tar.gz"
 check "$tmp/dolt.tar.gz" "$DOLT_SHA256" "dolt $DOLT_VERSION"
@@ -118,11 +83,6 @@ install_bin "$tmp/dolt-linux-$DOLT_ARCH/bin/dolt" dolt
 "$BIN/dolt" config --global --get user.name >/dev/null 2>&1 || "$BIN/dolt" config --global --add user.name tsk
 "$BIN/dolt" config --global --get user.email >/dev/null 2>&1 || "$BIN/dolt" config --global --add user.email tsk@localhost
 
-# just: the command runner that the repo's justfile needs. The PyPI package rust-just is a
-# prebuilt wheel that holds the just binary. pip checks the wheel against the SHA-256
-# pinned here, for x86_64 and aarch64, taken from PyPI on 2026-10-25. Work out new values
-# when JUST_VERSION changes: pip download rust-just==VERSION --no-deps --only-binary=:all:
-# with the platform for each architecture, then sha256sum the wheel.
 JUST_VERSION=1.59.0
 JUST_SHA256_X86_64=3ee47f26e3aff917107602d57a08ede20df447f78dc4f9ceb08e57a883c56eb9
 JUST_SHA256_AARCH64=a305aa91fc425c44e3bcc7d5faae7b8c1503091d8e79aae1f6801dbdca478e20
@@ -138,19 +98,10 @@ open(sys.argv[2], "wb").write(archive.read(name))
 PY
 install_bin "$tmp/just" just
 
-# The tsk and swe plugins at user scope, so every session of the environment loads them
-# from its first process and a repo needs no committed hook. The plugin's own SessionStart
-# hook installs dolt and tsk when they are missing, fetches the ledger and prints the
-# context. A failure here prints a warning and does not stop the script: the repo's own
-# hook or `/tsk:regenerate-cloud-instance` installs the plugins at the next session.
 MARKETPLACE_SOURCE=jimbarritt/claude-plugins
 MARKETPLACE=jimbarritt-claude-plugins
 if command -v claude >/dev/null 2>&1; then
   if claude plugin marketplace add "$MARKETPLACE_SOURCE" >"$tmp/plugin.log" 2>&1; then
-    # install does not upgrade an installed plugin, so a run of this script on a saved disk
-    # (plugin/hooks/refresh-setup.sh) refreshes the marketplace and updates each plugin too.
-    # From plugin 0.3.48 the session start check also updates a plugin older than its
-    # release when this script has not changed.
     claude plugin marketplace update "$MARKETPLACE" >"$tmp/plugin.log" 2>&1 ||
       echo "WARNING: refreshing the $MARKETPLACE marketplace failed: $(tr '\n' ' ' <"$tmp/plugin.log")" >&2
     for plugin in tsk swe; do
@@ -166,12 +117,6 @@ else
   echo "WARNING: claude is not on PATH, so the plugins are not installed" >&2
 fi
 
-# Optional features, with --features only. The names go to [features]
-# enabled in the user config, and tsk thread session-start runs each enabled feature.
-# software-english installs the swe pre-commit check in the session's repo and in each git
-# checkout beside it, because .git/ is never cloned. An earlier version of this script
-# installed that check from a SessionStart hook in the user settings. When that hook file is
-# there and the option is absent, software-english stays enabled, and the hook is removed.
 INTERIM_HOOK="$HOME/.claude/hooks/swe-install-commit-hook.sh"
 REMOVE_INTERIM_HOOK=0
 if [ -f "$INTERIM_HOOK" ]; then
@@ -215,12 +160,6 @@ PY
   fi
 fi
 
-# Robot attribution, with --use-robot-attribution only. The user config turns it on, and
-# tsk thread session-start then writes the signing set-up from TSK_ROBOT_SIGNING_KEY.
-# The user-level AGENTS.md tells every session in the environment, in any repo, how to
-# treat the platform's Stop hook, which accepts only noreply@anthropic.com as a committer.
-# Each option below appends its section to the user-level AGENTS.md, which this script
-# writes from empty on every run.
 if [ -n "$ROBOT_EMAIL" ] || [ -n "$NEXUS_URL" ]; then
   mkdir -p "$HOME/.claude"
   : > "$HOME/.claude/AGENTS.md"
@@ -254,14 +193,6 @@ Unverified, and prints commands that reset the author to Claude.
 MD
 fi
 
-# The nexus, with --nexus only. tsk nexus add writes the URL to the user config.
-# A new cloud session has one repository attached, so its git proxy refuses the nexus and
-# session start cannot fetch the ledger. The agent attaches the nexus with the add_repo
-# tool on its first turn. Three settings pre-approve that call, so auto mode does not
-# refuse it in a session whose first message does not name the nexus:
-# - a section of the user-level AGENTS.md, which states the authorisation;
-# - a permissions.allow rule for the add_repo tool in the user settings;
-# - autoMode entries in the user settings, which name the nexus as a trusted repository.
 if [ -n "$NEXUS_URL" ]; then
   "$BIN/tsk" nexus add "$NEXUS_URL"
   cat >> "$HOME/.claude/AGENTS.md" <<MD

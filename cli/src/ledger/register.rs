@@ -18,7 +18,6 @@ pub struct NewEntry {
     pub local: Option<String>,
     pub ledger: String,
     pub ledger_refs: Option<String>,
-    /// The mission prefix of the repo's ledger. Written to the entry when given.
     pub prefix: Option<String>,
     pub workflow: Option<String>,
 }
@@ -108,7 +107,6 @@ fn describe(entry: &Value) -> String {
     }
 }
 
-/// The entry of another repo that already has the mission prefix `prefix`, as its id.
 pub fn prefix_holder(doc: &Value, prefix: &str, own_id: &str) -> Option<String> {
     doc.get("territories")?
         .as_array()?
@@ -132,8 +130,6 @@ pub(super) fn prefix_taken(prefix: &str, holder: &str) -> String {
     )
 }
 
-/// When the entry for this repo is already listed, record its prefix: set it when the entry
-/// has none, and refuse a different one. Returns the territory when it changed the entry.
 fn record_prefix(doc: &mut Value, entry: &NewEntry) -> Result<Option<String>, String> {
     let Some(prefix) = entry.prefix.as_deref() else {
         return Ok(None);
@@ -339,8 +335,6 @@ fn default_branch(git: &Git, nexus_url: &str) -> Result<String, String> {
     if is_empty_remote(git, nexus_url) {
         return Ok(EMPTY_NEXUS_BRANCH.to_string());
     }
-    // HEAD names a branch with no commit, as in a bare repo made with `git init --bare`
-    // whose default branch is not main: use main when the nexus has it.
     let main = git.run(["ls-remote", nexus_url, EMPTY_NEXUS_BRANCH])?;
     if !main.trim().is_empty() {
         return Ok(EMPTY_NEXUS_BRANCH.to_string());
@@ -489,9 +483,6 @@ pub fn register(
     )
 }
 
-/// Mark the entry `id` as moved to the new ref names: `ledger_refs` becomes the marker of
-/// [`super::refs::EntryRefs`] in `refs` mode. Returns whether a commit was pushed. An entry that
-/// the nexus lacks, or that does not hold its ledger there, is left alone.
 pub fn set_entry_marker(
     state_root: &Path,
     nexus_url: &str,
@@ -546,8 +537,6 @@ pub fn set_entry_marker(
     Ok(matches!(outcome, Outcome::Registered { .. }))
 }
 
-/// Set the entry of `entry.id` to hold its ledger in the nexus on `entry.ledger_refs`,
-/// adding the entry when the nexus has none. Used by `tsk nexus move-ledger`.
 pub fn point_at_nexus(
     state_root: &Path,
     nexus_url: &str,
@@ -571,10 +560,6 @@ pub fn point_at_nexus(
     )
 }
 
-/// Point the matching entry at the nexus ledger: `ledger` becomes `"nexus"`, and
-/// `ledger_refs` and a missing `prefix` are set from `entry`. An entry that already says so
-/// is left alone. With no matching entry, the entry is added as `tsk nexus register-repo`
-/// adds one.
 pub fn mark_nexus(
     doc: &mut Value,
     entry: &NewEntry,
@@ -691,8 +676,6 @@ pub fn entry_holds_nexus_ledger(
     Ok(held)
 }
 
-/// Fetch `nexus.json` from the nexus's default branch, apply `edit`, and push the result,
-/// fetching again and retrying when the branch moved.
 pub(super) fn update_nexus(
     state_root: &Path,
     nexus_url: &str,

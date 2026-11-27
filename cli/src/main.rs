@@ -1,11 +1,5 @@
 use clap::{Parser, Subcommand};
 
-// ---------------------------------------------------------------------------
-// CLI argument schema
-// ---------------------------------------------------------------------------
-
-/// The text of `tsk --help`. It names every command, grouped by what a person does, and
-/// does not use clap's flat list. A test checks that every command is named.
 const HELP_TEMPLATE: &str = "\
 tsk: work with a clear context
 
@@ -213,17 +207,8 @@ enum Commands {
     },
 }
 
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
-
-/// Restore the default SIGPIPE action. Rust sets it to "ignore", so a write to a closed
-/// pipe (`tsk thread list | head -1`) fails with EPIPE and `println!` panics. With the
-/// default action the process ends quietly, as other command-line tools do.
 #[cfg(unix)]
 fn restore_sigpipe() {
-    // SAFETY: `signal` with SIG_DFL installs no handler. It runs once at the start of
-    // `main`, before any thread exists.
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);
     }
@@ -254,7 +239,6 @@ fn main() {
     }
 }
 
-/// The hook commands have timeouts, so they never run an update.
 fn is_hook_command(cli: &Cli) -> bool {
     matches!(
         cli.command,
@@ -276,10 +260,6 @@ fn is_hook_command(cli: &Cli) -> bool {
     )
 }
 
-/// The commands that only read the ledger store, and the commands that run for a long
-/// time (a tmux sidebar, a harness attached to tmux). Every other command holds the clone
-/// lock from its first access to the store (see `ledger::clone_lock`). A write, a refresh
-/// or a push from one of these commands takes the lock for its own duration.
 fn is_read_only_command(cli: &Cli) -> bool {
     use harness::HarnessCommands as H;
     use ledger::{DocCommands as D, LedgerCommands as L};
@@ -401,10 +381,6 @@ mod tmux;
 mod harness;
 mod shell;
 mod signing;
-
-// ---------------------------------------------------------------------------
-// Unit tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -1030,8 +1006,6 @@ mod tests {
                 .is_err()
         );
     }
-
-    // --- TUI scroll helpers ---
 
     #[test]
     fn the_top_level_help_names_every_command() {

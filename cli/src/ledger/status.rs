@@ -1,28 +1,16 @@
-//! What a ledger store holds that origin does not, for `tsk ledger status` and
-//! `tsk ledger discard`. The git helpers serve the documents of a Dolt ledger, which are
-//! files in a worktree.
-
 use super::git::{split_nul, Git};
 
-/// How the local committed state stands against origin, counted in commits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoteState {
     UpToDate,
     Ahead(usize),
     Behind(usize),
-    Diverged {
-        ahead: usize,
-        behind: usize,
-    },
-    /// Origin could not be reached, so nothing can be said.
+    Diverged { ahead: usize, behind: usize },
     Unknown,
-    /// Origin holds no such branch yet: nothing of this side is pushed.
     Unpublished,
 }
 
 impl RemoteState {
-    /// The state for `ahead` local commits that origin lacks and `behind` origin commits
-    /// the local state lacks.
     pub fn from_counts(ahead: usize, behind: usize) -> RemoteState {
         match (ahead, behind) {
             (0, 0) => RemoteState::UpToDate,
@@ -32,7 +20,6 @@ impl RemoteState {
         }
     }
 
-    /// Local commits origin lacks.
     pub fn ahead(&self) -> usize {
         match self {
             RemoteState::Ahead(n) => *n,
@@ -41,7 +28,6 @@ impl RemoteState {
         }
     }
 
-    /// Origin commits the local state lacks.
     pub fn behind(&self) -> usize {
         match self {
             RemoteState::Behind(n) => *n,
@@ -64,32 +50,28 @@ impl RemoteState {
     }
 }
 
-/// One change not pushed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
-    /// A table name, or a file path.
     pub name: String,
     pub kind: ChangeKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChangeKind {
-    /// A Dolt table: rows added, modified and deleted, and whether the schema changed.
     Table {
         added: i64,
         modified: i64,
         deleted: i64,
         schema: bool,
     },
-    /// A file: `A`, `M` or `D`.
     File(char),
-    /// The local manifest version differs from origin's: the schema was upgraded by a
-    /// write. The manifest line and the schema-only table lines it caused are not shown.
-    Upgrade { version: i64, origin: i64 },
+    Upgrade {
+        version: i64,
+        origin: i64,
+    },
 }
 
 impl Change {
-    /// The label for a schema upgrade, to version `version` while origin has `origin`.
     pub fn upgrade(version: i64, origin: i64) -> Change {
         Change {
             name: "upgrade".to_string(),
@@ -104,7 +86,6 @@ impl Change {
         }
     }
 
-    /// The tab-separated columns of the `--porcelain` line after the side's name.
     pub fn porcelain(&self) -> String {
         match &self.kind {
             ChangeKind::File(letter) => format!("{}\t{}", letter, self.name),
@@ -132,7 +113,6 @@ impl Change {
         }
     }
 
-    /// What changed, in words: `1 added, 2 modified`, `schema changed`, `added`.
     pub fn describe(&self) -> String {
         match &self.kind {
             ChangeKind::File('A') => "added".to_string(),
@@ -172,13 +152,6 @@ impl Change {
     }
 }
 
-/// Label a schema upgrade among the changes of a Dolt ledger. `version` is the local
-/// manifest version and `origin` the version origin holds, and they differ. The manifest
-/// line goes, and so does every table line whose only change is its schema. A table whose
-/// schema changed and whose rows changed keeps its line with the rows the person changed:
-/// `real_modified` counts the rows of a table whose own columns differ, which tells a row
-/// the upgrade touched from a row that was edited. The label comes first and counts as
-/// one change.
 pub fn label_upgrade(
     changes: Vec<Change>,
     version: i64,
@@ -222,10 +195,6 @@ pub fn label_upgrade(
     Ok(labelled)
 }
 
-/// Hide the rows a schema upgrade copied from table `from` into table `to` before it
-/// dropped `from`. `copied` is the number of rows `from` held at the base: that many
-/// deleted rows leave `from`'s line and that many added rows leave `to`'s line. A line
-/// with nothing left to say goes. Rows a person changed on top of the copy stay.
 pub fn hide_copied_rows(changes: Vec<Change>, from: &str, to: &str, copied: i64) -> Vec<Change> {
     changes
         .into_iter()
@@ -253,7 +222,6 @@ pub fn hide_copied_rows(changes: Vec<Change>, from: &str, to: &str, copied: i64)
         .collect()
 }
 
-/// One side of a ledger: its data, or its documents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SideStatus {
     pub changes: Vec<Change>,
@@ -270,14 +238,10 @@ impl SideStatus {
 pub struct LedgerStatus {
     pub data: SideStatus,
     pub docs: SideStatus,
-    /// Set when origin could not be fetched: one line, ready for stderr.
     pub fetch_note: Option<String>,
-    /// False for `tsk ledger status --local`, which asks origin nothing. The commit counts
-    /// then come from what was last fetched, and the Origin line says it was not checked.
     pub origin_checked: bool,
 }
 
-/// What the `--porcelain` remote lines say when origin was not asked.
 const NOT_CHECKED: &str = "not checked";
 
 const LABEL_WIDTH: usize = 8;
@@ -295,7 +259,6 @@ fn labelled(label: &str, text: &str) -> String {
     format!("{:<width$}{}", label, text, width = LABEL_WIDTH)
 }
 
-/// `1 data commit and 2 document commits`: the non-zero parts, joined.
 fn commit_parts(parts: &[(&str, usize)]) -> String {
     parts
         .iter()
@@ -310,21 +273,16 @@ impl LedgerStatus {
         self.data.is_clean() && self.docs.is_clean()
     }
 
-    /// True when the ledger store holds anything origin lacks: changes not committed, or
-    /// commits not pushed. Asks nothing of origin.
     pub fn has_unpushed(&self) -> bool {
         let (data, docs) = self.ahead();
         !self.is_clean() || data + docs > 0
     }
 
-    /// The number of changes not committed plus the commits not pushed, both sides.
     pub fn unpushed_count(&self) -> usize {
         let (data, docs) = self.ahead();
         self.data.changes.len() + self.docs.changes.len() + data + docs
     }
 
-    /// The `--porcelain` change lines: `data` or `docs`, then `clean` or `local changes`,
-    /// then one line per change.
     pub fn changes_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         for (name, side) in [("data", &self.data), ("docs", &self.docs)] {
@@ -340,7 +298,6 @@ impl LedgerStatus {
         lines
     }
 
-    /// The whole `tsk ledger status --porcelain` output.
     pub fn lines(&self) -> Vec<String> {
         let mut lines = self.changes_lines();
         if !self.origin_checked {
@@ -361,7 +318,6 @@ impl LedgerStatus {
         (self.data.remote.behind(), self.docs.remote.behind())
     }
 
-    /// The `Local` block of the human output: the headline, then the detail lines.
     pub fn human_local(&self) -> Vec<String> {
         let changes: Vec<(&str, &Change)> = self
             .data
@@ -410,7 +366,6 @@ impl LedgerStatus {
         lines
     }
 
-    /// The `Origin` line of the human output.
     pub fn human_origin(&self) -> String {
         if !self.origin_checked {
             return labelled("Origin", "not checked (--local)");
@@ -455,7 +410,6 @@ impl LedgerStatus {
         labelled("Origin", &text)
     }
 
-    /// The whole human `tsk ledger status` output.
     pub fn human_lines(&self) -> Vec<String> {
         let mut lines = self.human_local();
         lines.push(self.human_origin());
@@ -463,9 +417,6 @@ impl LedgerStatus {
     }
 }
 
-/// The note for a fetch that failed: one line. The line is the first one that holds
-/// `fatal:`, from that word on, which is where git and Dolt state the cause. A message
-/// without one gives its last line that has a letter or a digit in it.
 pub fn fetch_failed_note(remote: &str, error: &str) -> String {
     let lines: Vec<&str> = error
         .split(['\n', '\r'])
@@ -484,18 +435,11 @@ pub fn fetch_failed_note(remote: &str, error: &str) -> String {
     )
 }
 
-/// What a worktree holds that origin does not.
 pub struct WorktreeSide {
-    /// `(letter, path)` for each changed file, sorted by path. The letter is A, M or D.
     pub files: Vec<(char, String)>,
     pub remote: RemoteState,
 }
 
-/// Compare a worktree with the tip just fetched for its branch. `fetched` is that tip, or
-/// `Ok(None)` when origin has no such branch, or the fetch error. Compares the working
-/// files with the merge base of `HEAD` and the tip, so a file only origin changed is not
-/// reported, and a file only the worktree changed is, whether committed or not. Changes
-/// nothing.
 pub fn worktree_side(
     wt: &Git,
     fetched: &Result<Option<String>, String>,
@@ -505,8 +449,6 @@ pub fn worktree_side(
             let range = format!("HEAD...{}", tip);
             let counts = wt.run_line(["rev-list", "--left-right", "--count", range.as_str()])?;
             let (ahead, behind) = parse_counts(&counts)?;
-            // The merge base is `HEAD` when the tip holds everything `HEAD` does, and the tip
-            // when `HEAD` holds everything the tip does. Only a divergence needs the question.
             let base = if ahead == 0 {
                 "HEAD".to_string()
             } else if behind == 0 {
@@ -531,15 +473,12 @@ pub fn worktree_side(
     Ok(WorktreeSide { files, remote })
 }
 
-/// Reset a worktree to the fetched tip, or to `HEAD` when origin holds no branch, and
-/// remove the files git does not track.
 pub fn discard_worktree(wt: &Git, tip: Option<&str>) -> Result<(), String> {
     wt.run(["reset", "--hard", "--quiet", tip.unwrap_or("HEAD")])?;
     wt.run(["clean", "-fdq"])?;
     Ok(())
 }
 
-/// The two numbers `git rev-list --left-right --count` prints, separated by a tab.
 pub fn parse_counts(text: &str) -> Result<(usize, usize), String> {
     let mut parts = text.split_whitespace().map(str::parse::<usize>);
     match (parts.next(), parts.next(), parts.next()) {
@@ -551,8 +490,6 @@ pub fn parse_counts(text: &str) -> Result<(usize, usize), String> {
     }
 }
 
-/// `git diff --name-status -z` output: a status, then a path, each ended by NUL. Any
-/// status that is not an add or a delete counts as a modification.
 pub fn parse_name_status(text: &str) -> Vec<(char, String)> {
     let fields = split_nul(text);
     let mut files = Vec::new();
@@ -711,8 +648,6 @@ mod tests {
             table("threads", 0, 2, 0, true),
             table("decisions", 0, 1, 0, false),
         ];
-        // The upgrade touched the modified rows of `missions` and `threads`: none of
-        // them was edited.
         let mut real = |_: &str| -> Result<i64, String> { Ok(0) };
         let labelled = label_upgrade(changes, 6, 5, &mut real).unwrap();
         assert_eq!(

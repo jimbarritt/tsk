@@ -1,8 +1,3 @@
-//! Which refs hold a ledger: branches under `refs/heads/*` or a custom ref (`refs/tsk/*`).
-//! Each case drives the `tsk` binary against local bare repos as origin and as nexus.
-//! Cases print a note and return when the `dolt` binary is not installed. The harness does
-//! not set `TSK_LEDGER_REFS`, so the order of the sources is the one a user meets.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -14,8 +9,6 @@ use common::dolt_installed;
 
 use common::templates::{self, Seed, Step};
 
-/// `work` has fetched and pushed a new ledger. The harness leaves `TSK_LEDGER_REFS` out, so
-/// the refs are the default ones.
 const CUSTOM_PUBLISHED: Seed = Seed {
     branch: "main",
     clones: &["work", "work2"],
@@ -53,7 +46,6 @@ struct Fx {
 }
 
 impl Drop for Fx {
-    /// Stop the Dolt servers that the commands started (ADR 0018) before the files go.
     fn drop(&mut self) {
         common::stop_servers(self.root.path(), false);
     }
@@ -79,14 +71,10 @@ impl Fx {
         fx
     }
 
-    /// A copy of a template: `work` has fetched a new ledger on the default refs, which
-    /// are custom, and pushed it. `work2` has fetched nothing. The build runs once per test
-    /// process (see `common::templates`).
     fn published() -> Fx {
         Fx::from_template(&CUSTOM_PUBLISHED)
     }
 
-    /// [`Fx::published`] on branches: `work` set the repo config to `branches` first.
     fn published_on_branches() -> Fx {
         Fx::from_template(&BRANCHES_PUBLISHED)
     }
@@ -172,7 +160,6 @@ impl Fx {
         assert_success(&child.wait_with_output().unwrap());
     }
 
-    /// Every ref of a bare repo, sorted.
     fn refs_of(&self, bare: &Path) -> Vec<String> {
         let out = git(bare, &["for-each-ref", "--format=%(refname)"]);
         let mut refs: Vec<String> = out.lines().map(str::to_string).collect();
@@ -184,8 +171,6 @@ impl Fx {
         self.refs_of(&self.origin())
     }
 
-    /// A nexus holding one entry for the repo `work-api`, kept on this machine only so the
-    /// local clone paths need no URL. `extra` is more JSON for the entry.
     fn with_nexus(&self, extra: &str) {
         let root = self.root.path();
         bare_with_main(root, "nexus");
@@ -205,7 +190,6 @@ impl Fx {
             "{{\"version\":1,\"territories\":[{{\"id\":\"t\",\"name\":\"T\",\"repos\":[{{\"id\":\"work-api\",\"local\":\"laptop\",\"ledger\":\"nexus\"{}}}]}}]}}\n",
             extra
         );
-        // The nexus may have moved: tsk marks an entry at a publish.
         if crate::common::cmd("git")
             .args(["fetch", "--quiet", "origin", "main"])
             .current_dir(&seed)
@@ -225,12 +209,10 @@ impl Fx {
         );
     }
 
-    /// The directory of a clone's ledger store, which exists once the store was made.
     fn store_dir(&self, work: &Path) -> PathBuf {
         common::ledger_home(&self.root.path().join("state"), work).join("ledger-db")
     }
 
-    /// A pre-receive hook on a bare repo that refuses each ref matching one of `patterns`.
     fn refuse(&self, bare: &Path, patterns: &[&str]) {
         let cases = patterns.join("|");
         let script = format!(
@@ -323,10 +305,6 @@ fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
 
-// --- Round trips ----------------------------------------------------------------------
-
-/// Fetch a new ledger, write a record and a document, push, then read both from a second
-/// clone and push a change back.
 fn round_trip(fx: &Fx, published: &[&str], bare: &Path) {
     let (a, b) = (fx.work(), fx.work2());
     assert_success(&fx.tsk(&a, &["ledger", "fetch"]));
@@ -409,12 +387,10 @@ fn a_new_ledger_takes_custom_refs_and_round_trips_between_clones() {
         &["refs/heads/main", "refs/tsk/docs", "refs/tsk/ledger"],
         &fx.origin(),
     );
-    // No branch other than main shows on the host.
     assert!(fx
         .origin_refs()
         .iter()
         .all(|r| !r.starts_with("refs/heads/") || r == "refs/heads/main"));
-    // The second clone found the ledger on origin, and the first holds a store.
     let shown = fx.ok(&fx.work2(), &["config", "ledger-refs"]);
     assert!(shown.contains("source: ledger store"), "{}", shown);
 }
@@ -426,7 +402,6 @@ fn branches_chosen_in_the_repo_config_round_trip() {
     let set = fx.ok(&fx.work(), &["config", "ledger-refs", "branches"]);
     assert!(set.contains("ledger refs: branches"), "{}", set);
     assert!(set.contains(".tsk/config.toml"), "{}", set);
-    // The second clone reads the same file from the repo tree.
     let file = fx.work().join(".tsk/config.toml");
     std::fs::create_dir_all(fx.work2().join(".tsk")).unwrap();
     std::fs::copy(&file, fx.work2().join(".tsk/config.toml")).unwrap();
@@ -457,7 +432,6 @@ fn nexus_round_trip(extra: &str, published: &[&str]) {
     let fx = Fx::new();
     fx.with_nexus(extra);
     round_trip(&fx, published, &fx.nexus());
-    // The code repo's origin holds no ledger ref.
     assert_eq!(fx.origin_refs(), strings(&["refs/heads/main"]));
 }
 
@@ -500,14 +474,11 @@ fn a_nexus_entry_sets_branches() {
     );
 }
 
-// --- The order of the sources ---------------------------------------------------------
-
 #[test]
 fn the_nexus_entry_beats_the_repo_config_and_the_environment_beats_both() {
     need_dolt!();
     let fx = Fx::new();
     fx.with_nexus(",\"ledger_refs\":\"branches\"");
-    // The repo config says custom, and the nexus says branches.
     let set = fx.tsk(&fx.work(), &["config", "ledger-refs", "custom"]);
     assert_success(&set);
     assert!(
@@ -528,7 +499,6 @@ fn the_nexus_entry_beats_the_repo_config_and_the_environment_beats_both() {
         "{}",
         shown
     );
-    // The environment beats the nexus.
     let output = fx.tsk_env(
         &fx.work(),
         &["config", "ledger-refs"],
@@ -541,7 +511,6 @@ fn the_nexus_entry_beats_the_repo_config_and_the_environment_beats_both() {
         stdout(&output)
     );
     assert!(stdout(&output).contains("ledger ref: refs/tsk/ledgers/work-api/ledger\n"));
-    // A value that is neither mode is an error that names it.
     let bad = fx.tsk_env(
         &fx.work(),
         &["config", "ledger-refs"],
@@ -558,7 +527,6 @@ fn the_nexus_entry_beats_the_repo_config_and_the_environment_beats_both() {
 #[test]
 fn the_repo_config_is_read_when_no_nexus_is_attached() {
     need_dolt!();
-    // Origin holds a custom ledger. A clone whose repo config says custom follows it.
     let fx = Fx::published();
     assert_success(&fx.tsk(&fx.work2(), &["config", "ledger-refs", "custom"]));
     let shown = fx.ok(&fx.work2(), &["config", "ledger-refs"]);
@@ -574,7 +542,6 @@ fn the_repo_config_is_read_when_no_nexus_is_attached() {
 fn discovery_asks_origin_once_and_caches_the_answer() {
     need_dolt!();
     let fx = Fx::published();
-    // work2 has no store yet: the first command asks, the cache answers the next.
     let first = fx.ok(&fx.work2(), &["config", "ledger-refs"]);
     assert!(first.contains("source: discovered on origin"), "{}", first);
     let cache = common::ledger_home(&fx.root.path().join("state"), &fx.work2()).join("ledger-refs");
@@ -582,7 +549,6 @@ fn discovery_asks_origin_once_and_caches_the_answer() {
         std::fs::read_to_string(&cache).unwrap(),
         "origin\t-\tcustom\n"
     );
-    // Origin goes away; the cached answer still serves.
     std::fs::rename(fx.origin(), fx.root.path().join("origin-moved.git")).unwrap();
     let second = fx.ok(&fx.work2(), &["config", "ledger-refs"]);
     assert!(
@@ -591,12 +557,9 @@ fn discovery_asks_origin_once_and_caches_the_answer() {
         second
     );
     std::fs::rename(fx.root.path().join("origin-moved.git"), fx.origin()).unwrap();
-    // Setting the mode forgets the cache.
     assert_success(&fx.tsk(&fx.work2(), &["config", "ledger-refs", "custom"]));
     assert!(!cache.exists());
 }
-
-// --- A Claude Code cloud session ------------------------------------------------------
 
 #[test]
 fn a_new_ledger_in_a_cloud_session_takes_branches_and_says_so() {
@@ -626,7 +589,6 @@ fn a_new_ledger_in_a_cloud_session_takes_branches_and_says_so() {
             "refs/heads/tsk/ledger"
         ])
     );
-    // Once the ledger exists the sentence is gone.
     let again = fx.tsk_env(&fx.work(), &["ledger", "fetch"], &cloud);
     assert_success(&again);
     assert!(!stderr(&again).contains(CLOUD_NOTE));
@@ -643,7 +605,6 @@ fn the_session_start_context_of_a_new_cloud_ledger_carries_the_sentence() {
     );
     assert_success(&output);
     assert!(stdout(&output).contains(CLOUD_NOTE), "{}", stdout(&output));
-    // Outside a cloud session the context has no such sentence.
     let local = fx.tsk(&fx.work2(), &["thread", "session-start"]);
     assert_success(&local);
     assert!(!stdout(&local).contains("cloud session, which cannot"));
@@ -703,8 +664,6 @@ fn status_has_no_cloud_warning_for_the_cloud_default() {
     );
 }
 
-// --- Mismatch -------------------------------------------------------------------------
-
 #[test]
 fn custom_refs_set_against_a_branch_ledger_stop_before_a_second_ledger() {
     need_dolt!();
@@ -721,7 +680,6 @@ fn custom_refs_set_against_a_branch_ledger_stop_before_a_second_ledger() {
     assert!(!fx.store_dir(&fx.work2()).exists());
     assert_eq!(fx.origin_refs(), before);
 
-    // The fix the error names works.
     assert_success(&fx.tsk(&fx.work2(), &["config", "ledger-refs", "branches"]));
     assert_success(&fx.tsk(&fx.work2(), &["ledger", "fetch"]));
 }
@@ -774,7 +732,6 @@ fn a_published_ledger_store_cannot_switch_and_says_which_refs_it_is_on() {
     );
     assert!(!fx.work().join(".tsk/config.toml").exists());
 
-    // A mode that comes from the environment disagrees with the store the same way.
     let status = fx.tsk_env(
         &fx.work(),
         &["ledger", "status"],
@@ -789,8 +746,6 @@ fn a_published_ledger_store_cannot_switch_and_says_which_refs_it_is_on() {
     );
     assert!(stderr(&status).contains("set TSK_LEDGER_REFS to custom, or unset it"));
 }
-
-// --- A host that refuses a custom ref -------------------------------------------------
 
 #[test]
 fn a_refused_custom_push_names_the_ref_and_the_fix_and_keeps_the_local_commits() {
@@ -825,11 +780,9 @@ fn a_refused_custom_push_names_the_ref_and_the_fix_and_keeps_the_local_commits()
     );
     assert!(text.ends_with("The local commits stay. To use branches for this ledger, run: tsk config ledger-refs branches\n"), "{}", text);
     assert!(!text.contains("rejected the push 5 times"), "{}", text);
-    // No ref reached origin, and the record is still in the store.
     assert_eq!(fx.origin_refs(), strings(&["refs/heads/main"]));
     assert!(fx.ok(&work, &["mission", "list"]).contains("M-EXAMPLE-CW"));
 
-    // The fix works with nothing lost.
     assert_success(&fx.tsk(&work, &["config", "ledger-refs", "branches"]));
     assert_success(&fx.tsk(&work, &["ledger", "push", "try branches"]));
     assert_eq!(
@@ -874,8 +827,6 @@ fn a_refused_custom_data_push_names_the_data_ref() {
     assert!(fx.ok(&work, &["mission", "list"]).contains("M-EXAMPLE-CW"));
 }
 
-// --- The config command ---------------------------------------------------------------
-
 #[test]
 fn ledger_refs_writes_the_repo_config_and_keeps_other_keys() {
     let fx = Fx::new();
@@ -910,7 +861,6 @@ fn ledger_refs_writes_the_repo_config_and_keeps_other_keys() {
         "{}",
         shown
     );
-    // Another word is refused before anything is written.
     let bad = fx.tsk(&fx.work(), &["config", "ledger-refs", "tags"]);
     assert_eq!(bad.status.code(), Some(2));
     assert!(std::fs::read_to_string(&file).unwrap().contains("branches"));
@@ -935,7 +885,6 @@ fn a_second_writer_merges_onto_a_custom_ref_it_did_not_fetch() {
     let fx = Fx::published();
     let (a, b) = (fx.work(), fx.work2());
     assert_success(&fx.tsk(&b, &["ledger", "fetch"]));
-    // A publishes a record and a document while B holds its own, unpushed.
     assert_success(&fx.tsk(
         &a,
         &[
@@ -979,10 +928,6 @@ fn a_second_writer_merges_onto_a_custom_ref_it_did_not_fetch() {
     );
 }
 
-// --- Refs are spelled in full ---------------------------------------------------------
-
-/// A `git` on the path that logs its arguments, then runs the real one. Dolt runs `git`
-/// for its remote, so the log holds those calls too.
 fn install_logging_git(fx: &Fx) -> (PathBuf, PathBuf) {
     let real = String::from_utf8(
         crate::common::cmd("sh")
@@ -1008,8 +953,6 @@ fn install_logging_git(fx: &Fx) -> (PathBuf, PathBuf) {
     (fx.root.path().join("shim"), log)
 }
 
-/// Every word in `log` that names a ledger or documents ref must be the full ref, which
-/// starts with `refs/`, or a path.
 fn short_refs(log: &str) -> Vec<String> {
     let mut bad = Vec::new();
     for line in log.lines() {

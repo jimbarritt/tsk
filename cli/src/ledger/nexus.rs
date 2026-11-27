@@ -19,12 +19,8 @@ pub struct Entry {
     pub url: Option<String>,
     pub local: Option<String>,
     pub ledger: Option<String>,
-    /// `branches` or `custom`: which refs hold this repo's ledger. Absent means the repo
-    /// config and discovery decide.
     #[serde(default)]
     pub ledger_refs: Option<String>,
-    /// The mission prefix of the repo's ledger, written at registration. Absent for an entry
-    /// registered before prefixes were recorded.
     #[serde(default)]
     pub prefix: Option<String>,
     #[serde(default)]
@@ -241,9 +237,6 @@ pub fn load_index(state_root: &Path, nexus_url: &str) -> Result<NexusIndex, Stri
     if std::io::stderr().is_terminal() {
         eprintln!("fetching the latest nexus index from {}...", nexus_url);
     }
-    // A bare nexus made with `git init --bare` can have HEAD on a default branch, such as
-    // master, that holds no commit, while tsk writes nexus.json to main. HEAD then names
-    // no ref, so fetch main by name when the fetch of HEAD fails.
     let fallback = format!("+{}:{}", super::register::EMPTY_NEXUS_BRANCH, TRACKING_REF);
     let fetched = git
         .run(["fetch", "--quiet", nexus_url, refspec.as_str()])
@@ -283,8 +276,6 @@ pub fn is_empty_remote(git: &Git, nexus_url: &str) -> bool {
         .is_ok_and(|listing| listing.trim().is_empty())
 }
 
-/// The error for a repo the attached nexus does not list, with no ledger in this clone or
-/// on origin.
 pub fn no_entry_error(nexus_url: &str) -> String {
     format!(
         "error: the nexus {} has no entry for this repo, and neither this clone nor origin holds a ledger. Run tsk ledger status, then tsk ledger init --nexus or --repo to create one",
@@ -292,7 +283,6 @@ pub fn no_entry_error(nexus_url: &str) -> String {
     )
 }
 
-/// True when this clone has a ledger store on disk.
 pub fn has_local_store(repo: &Repo, state_root: &Path) -> Result<bool, String> {
     Ok(match super::home::open(repo, state_root)? {
         super::home::Opened::Home(found) => found.db().exists(),
@@ -301,19 +291,14 @@ pub fn has_local_store(repo: &Repo, state_root: &Path) -> Result<bool, String> {
     })
 }
 
-/// Whether origin holds a ledger data ref, on branches or as a custom ref: `None` when
-/// origin cannot be asked.
 pub fn origin_holds_ledger(repo: &Repo) -> Option<bool> {
     let base = LedgerLocation::in_repo();
     super::refs::remote_ledger_refs(repo, &base).map(|found| found.is_some())
 }
 
-/// Where a repo's ledger lives, before the refs mode is decided: the remote and the repo
-/// id (the location on branches), and the `ledger_refs` setting of the nexus entry.
 pub struct Placement {
     pub base: LedgerLocation,
     pub entry_refs: Option<refs::EntrySetting>,
-    /// The nexus entry carries the marker of the new ref layout (ADR 0035).
     pub entry_marked: bool,
 }
 
@@ -360,8 +345,6 @@ pub fn place_or_unlisted(
         origin.as_deref(),
         machine.as_deref(),
     ) else {
-        // A repo the nexus does not list keeps a ledger it already has, in this clone or
-        // on origin. With neither, nothing is created: tsk ledger init asks where.
         if has_local_store(repo, state_root)? || origin_holds_ledger(repo) == Some(true) {
             return Ok(Placed::Found(in_repo()));
         }
@@ -385,9 +368,6 @@ pub fn place_or_unlisted(
     }))
 }
 
-/// The id of another repo in the attached nexus that uses the mission prefix `prefix`, or
-/// `None` when the prefix is free or no nexus is attached. The repo's own entry does not
-/// count.
 pub fn prefix_holder(
     repo: &Repo,
     state_root: &Path,
@@ -421,8 +401,6 @@ pub fn prefix_holder(
     Ok(holder)
 }
 
-/// The refs mode in force for a repo, and where it came from, with no check against an
-/// existing ledger.
 pub fn choose(
     repo: &Repo,
     state_root: &Path,
@@ -478,9 +456,6 @@ pub fn resolve(
     Ok(location)
 }
 
-/// The ref names a nexus ledger uses in this process (ADR 0035). A marked entry is at the new
-/// names, and so is a store that was made for them. Else the move runs: it reads the remote,
-/// and moves what it finds.
 fn layouts_for(
     repo: &Repo,
     state_root: &Path,
@@ -500,8 +475,6 @@ fn layouts_for(
     remote_move::run(repo, state_root, location, recorded)
 }
 
-/// The location for a command that shows it and moves nothing: the refs of the mode in force,
-/// at the layout the entry or the local store says.
 pub fn display_location(
     repo: &Repo,
     state_root: &Path,

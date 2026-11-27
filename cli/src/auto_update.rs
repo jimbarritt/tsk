@@ -1,11 +1,3 @@
-//! Updates tsk and re-runs the command when the ledger is at a layout this tsk does not
-//! support. See `docs/domain/ledger-layout.md` (Manifest version).
-//!
-//! Only the unsupported-layout error (`manifest::unsupported_layout`) starts an update.
-//! The hook commands never update. `TSK_AUTO_UPDATE=never` and `TSK_NO_UPDATE_CHECK`
-//! switch it off. A tsk that is newer than the ledger reads the old layout and upgrades
-//! it on its first write, so nothing here runs for that direction.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -13,16 +5,11 @@ use std::process::Command;
 use crate::ledger::manifest::{self, DOLT_SUPPORTED_VERSIONS};
 use crate::self_update::{self, Version};
 
-/// `never` switches the automatic update off. Any other value, or none, leaves it on.
 pub const AUTO_UPDATE_VAR: &str = "TSK_AUTO_UPDATE";
-/// Set to `1` on the re-run, so a tsk that still fails does not update again.
 pub const UPDATED_VAR: &str = "TSK_AUTO_UPDATED";
-/// A script that the update step runs instead of the real update. Honoured only when
-/// `TSK_TEST_MODE=1` is also set. It gets the path of the installed tsk as `$1`.
 pub const TEST_UPDATE_CMD_VAR: &str = "TSK_SELF_UPDATE_CMD";
 pub const TEST_MODE_VAR: &str = "TSK_TEST_MODE";
 
-/// True when the environment allows an automatic update.
 pub fn enabled(auto_update: Option<&str>, no_update_check: Option<&str>) -> bool {
     if no_update_check.is_some_and(|v| !v.is_empty() && v != "0") {
         return false;
@@ -30,12 +17,10 @@ pub fn enabled(auto_update: Option<&str>, no_update_check: Option<&str>) -> bool
     !auto_update.is_some_and(|v| v.trim().eq_ignore_ascii_case("never"))
 }
 
-/// True when the loop guard is set: an update already ran for this command.
 pub fn already_updated(updated: Option<&str>) -> bool {
     updated.is_some_and(|v| !v.is_empty() && v != "0")
 }
 
-/// The highest layout this tsk supports.
 fn supported_max() -> i64 {
     DOLT_SUPPORTED_VERSIONS.iter().copied().max().unwrap_or(0)
 }
@@ -54,18 +39,13 @@ pub fn still_unsupported_line(layout: i64) -> String {
     )
 }
 
-/// What `handle` decides for a failed command.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Decision {
-    /// Print the error as before.
     Keep,
-    /// Print the error, then the extra line (the guard stopped a second update).
     KeepWithLine(String),
-    /// Warn, update and re-run. Holds the layout.
     Update(i64),
 }
 
-/// Whether a failed command starts an update. `hook` is true for the hook commands.
 pub fn decide(
     error: &str,
     hook: bool,
@@ -85,9 +65,6 @@ pub fn decide(
     Decision::Update(layout)
 }
 
-/// Handles the error of a failed command. Returns when the caller prints the error and
-/// exits 1: `Some(line)` is an extra line to print after the error. On a successful
-/// update it does not return: it replaces the process with the re-run command.
 pub fn handle(error: &str, hook: bool) -> Option<String> {
     let var = |name: &str| std::env::var(name).ok();
     let layout = match decide(
@@ -114,10 +91,6 @@ pub fn handle(error: &str, hook: bool) -> Option<String> {
     }
 }
 
-/// Where the installed tsk can be found again after an update. Homebrew removes the
-/// versioned Cellar path of the old binary, so the path the command was invoked by (a
-/// symlink that the update repoints) comes first. The canonical path of the running
-/// binary comes second, and is the one a Cargo or release binary update replaces.
 fn installed_candidates() -> Vec<PathBuf> {
     let mut found = Vec::new();
     if let Some(argv0) = std::env::args_os().next() {
@@ -133,8 +106,6 @@ fn installed_candidates() -> Vec<PathBuf> {
     found
 }
 
-/// `argv[0]` as an absolute path: itself when it holds a slash, otherwise the first
-/// match on `PATH`.
 fn resolve_invoked(argv0: &OsString) -> Option<PathBuf> {
     let path = Path::new(argv0);
     if path.components().count() > 1 {
@@ -154,8 +125,6 @@ fn version_of(binary: &Path) -> Option<Version> {
     Version::parse(text.split_whitespace().last()?)
 }
 
-/// Runs the update step: the test script when the test hook is honoured, otherwise the
-/// code of `tsk self-update`. Output goes to stderr.
 fn run_update(candidates: &[PathBuf]) -> Result<(), String> {
     let script = std::env::var_os(TEST_UPDATE_CMD_VAR).filter(|v| !v.is_empty());
     if let (Some(script), Some("1")) = (script, std::env::var(TEST_MODE_VAR).ok().as_deref()) {
@@ -186,8 +155,6 @@ fn run_update(candidates: &[PathBuf]) -> Result<(), String> {
     }
 }
 
-/// Updates tsk, checks that the installed version rose, and replaces this process with
-/// the original command line run by the updated binary. Returns only an error.
 fn update_and_rerun() -> Result<std::convert::Infallible, String> {
     let before = self_update::running_version()?;
     let candidates = installed_candidates();
@@ -278,8 +245,6 @@ mod tests {
 
     #[test]
     fn the_marker_line_of_a_nexus_entry_is_matched_by_decide() {
-        // The error an older tsk prints for a marked entry (ADR 0035): its own text around the
-        // value of `ledger_refs`, which holds the marker line on its second line.
         let value = format!(
             "custom-v2\n{}",
             crate::ledger::manifest::entry_marker_line()
@@ -292,7 +257,6 @@ mod tests {
             decide(&error, false, None, None, None),
             Decision::Update(crate::ledger::manifest::ENTRY_LAYOUT_NUMBER)
         );
-        // Where updates are off, and in a hook, it stops with the error.
         assert_eq!(decide(&error, true, None, None, None), Decision::Keep);
         assert_eq!(
             decide(&error, false, Some("never"), None, None),

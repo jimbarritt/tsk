@@ -37,7 +37,6 @@ const TRUNK: Seed = seeded("trunk");
 
 const LEDGER_REF: &str = "refs/heads/tsk/ledger";
 const BRIEFING: &str = "missions/operational/M-EXAMPLE-FA-01-example.1c0de060.md";
-/// What resume, detach and set mission print on stderr after a write that does not push.
 const NOT_PUBLISHED: &str = "goes out with the next push";
 const SESSION_VAR: &str = "CLAUDE_CODE_REMOTE_SESSION_ID";
 
@@ -46,7 +45,6 @@ struct Fixture {
 }
 
 impl Drop for Fixture {
-    /// Stop the Dolt servers that the commands started (ADR 0018) before the files go.
     fn drop(&mut self) {
         common::stop_servers(self.root.path(), false);
     }
@@ -57,11 +55,6 @@ impl Fixture {
         Fixture::with_default_branch("main")
     }
 
-    /// A published Dolt ledger that holds the briefing of mission M-EXAMPLE-FA-01. Clone `work`
-    /// runs the commands. Clone `work2` stands for another writer. The ledger for each
-    /// default branch is built once per test process (see `common::templates`), then
-    /// copied for each test. The copy is a real filesystem copy, so no test writes into the
-    /// template and no test sees the change of another.
     fn without_ledger() -> Fixture {
         Fixture {
             root: templates::instance(&EMPTY),
@@ -103,7 +96,6 @@ impl Fixture {
         self.work().join(".git").join("tsk-thread-id")
     }
 
-    /// The actor key the main worktree of the work clone has in the ledger.
     fn worktree_actor(&self) -> String {
         let id = std::fs::read_to_string(self.work().join(".git").join("tsk-clone-id")).unwrap();
         format!("{}/main", id.trim())
@@ -113,7 +105,6 @@ impl Fixture {
         stdout(&self.tsk(&["thread", "binding"]))
     }
 
-    /// Run SQL against the Dolt database of the clone at `dir`; `json` rows come back.
     fn rows_in(&self, dir: &Path, sql: &str) -> Vec<serde_json::Value> {
         let path = stdout(
             &self
@@ -143,7 +134,6 @@ impl Fixture {
                 .output()
                 .unwrap(),
         );
-        // A Dolt server that an earlier command started holds the store for writing.
         common::stop_servers(self.root.path(), true);
         let out = crate::common::cmd("dolt")
             .args(["sql", "-q", sql])
@@ -155,12 +145,10 @@ impl Fixture {
         assert!(out.status.success(), "{}", stderr(&out));
     }
 
-    /// Rows of the work clone's database.
     fn rows(&self, sql: &str) -> Vec<serde_json::Value> {
         self.rows_in(&self.work(), sql)
     }
 
-    /// Rows of what origin holds: the other clone fetches first.
     fn origin_rows(&self, sql: &str) -> Vec<serde_json::Value> {
         let other = self.other();
         assert_success(
@@ -172,7 +160,6 @@ impl Fixture {
         self.rows_in(&other, sql)
     }
 
-    /// The stored continuation lines of a thread as origin holds them, oldest first.
     fn origin_entries(&self, id: &str) -> Vec<String> {
         self.origin_rows(&format!(
             "select entry from continuation_entries where thread_id = '{}' order by seq",
@@ -195,7 +182,6 @@ impl Fixture {
             .collect()
     }
 
-    /// The bindings the work clone's ledger store holds, as it is, with no fetch.
     fn local_binding_threads(&self) -> std::collections::BTreeMap<String, String> {
         self.rows("select instance as actor, thread_id from thread_bindings")
             .iter()
@@ -215,7 +201,6 @@ impl Fixture {
             .collect()
     }
 
-    /// The message of the newest Dolt commit origin holds.
     fn origin_subject(&self) -> String {
         self.origin_rows("select message from dolt_log order by date desc, commit_hash limit 1")[0]
             ["message"]
@@ -224,9 +209,6 @@ impl Fixture {
             .to_string()
     }
 
-    /// The other clone writes a thread whose stored lines are `store` and pushes. The
-    /// thread links the briefing and names no mission, as a thread made before layout
-    /// version 5 does.
     fn seed_thread(&self, id: &str, store: &str) {
         let other = self.other();
         assert_success(
@@ -283,7 +265,6 @@ impl Fixture {
         );
     }
 
-    /// The other clone writes cloud bindings, `(session, thread, registered_at)`, and pushes.
     fn seed_cloud_bindings(&self, rows: &[(&str, &str, &str)]) {
         let other = self.other();
         assert_success(
@@ -490,7 +471,6 @@ fn start_mints_scaffolds_binds_the_worktree_and_pushes() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["mission_id"], "M-EXAMPLE-FA-01");
     assert!(fx.origin_entries(&id).is_empty());
-    // The binding is a row in the ledger, keyed on the worktree actor. No marker file.
     assert!(!fx.marker().exists());
     assert_eq!(fx.binding(), format!("worktree:{}\n", id));
     let actor = fx.worktree_actor();
@@ -528,7 +508,6 @@ fn start_refuses_a_mission_with_no_record_and_no_briefing() {
     assert_exit(&output, 1);
     assert_eq!(stdout(&output), "");
     assert!(stderr(&output).contains("no such mission: M-EXAMPLE-DR"));
-    // The old form with a briefing path gives the same refusal.
     let old = fx.tsk(&["thread", "start", "M-EXAMPLE-DR", "missions/M-EXAMPLE-DR.md"]);
     assert_exit(&old, 1);
     assert!(stderr(&old).contains("no such mission: M-EXAMPLE-DR"));
@@ -682,7 +661,6 @@ fn pause_bound_pauses_the_thread_this_worktree_is_bound_to() {
     assert_eq!(json(&stored[0])["task_id"], "T-05");
     assert_eq!(json(&stored[0])["whats_next"], "Go on");
 
-    // Three arguments with --bound are refused.
     let three = fx.tsk(&["thread", "pause", "--bound", &id, "T-05", "Go on"]);
     assert_exit(&three, 1);
 }
@@ -800,8 +778,6 @@ fn pause_does_not_count_a_deleted_origin_branch() {
         &["push", "--quiet", "origin", "HEAD:refs/heads/gone"],
     );
     git(&fx.origin(), &["update-ref", "-d", "refs/heads/gone"]);
-    // A fetch that prunes has run since the branch went, so no tracking ref holds the
-    // commit. A pause that finds no tracking ref asks origin again.
     git(&fx.work(), &["fetch", "--quiet", "--prune", "origin"]);
     let before = fx.origin_ledger_sha();
 
@@ -812,8 +788,6 @@ fn pause_does_not_count_a_deleted_origin_branch() {
     assert_pause_not_recorded(&fx, &id, &before);
 }
 
-/// A directory with a `git` stand-in that logs its arguments, one line per run, to the
-/// file named by `TSK_GIT_LOG`, then runs the real `git`.
 fn git_log_shim(root: &Path) -> PathBuf {
     let real = std::env::var_os("PATH")
         .and_then(|path| {
@@ -842,8 +816,6 @@ fn git_log_shim(root: &Path) -> PathBuf {
 }
 
 impl Fixture {
-    /// A pause, and whether it fetched the code repository: ran `git fetch` with the refspec
-    /// that mirrors the branches of origin.
     fn pause_fetching_code(&self, id: &str) -> (Output, bool) {
         let log = self.root.path().join("git-log.txt");
         let _ = std::fs::remove_file(&log);
@@ -869,7 +841,6 @@ impl Fixture {
 fn pause_does_not_fetch_the_code_repository_when_a_tracking_ref_holds_the_commit() {
     let fx = Fixture::new();
     let id = fx.start();
-    // The commit was pushed from this clone, which updates its tracking ref.
     write(&fx.work().join("pushed.md"), "pushed\n");
     commit_all(&fx.work(), "Pushed from here");
     git(
@@ -922,8 +893,6 @@ fn pause_that_finds_the_commit_nowhere_fetches_once_and_refuses() {
 
 #[test]
 fn pause_accepts_a_tracking_ref_until_the_next_fetch() {
-    // A branch deleted on origin still has its tracking ref here until a fetch prunes it.
-    // The pause goes by the refs it has and does not ask origin.
     let fx = Fixture::new();
     let id = fx.start();
     git(&fx.work(), &["switch", "--quiet", "-c", "gone"]);
@@ -1037,12 +1006,8 @@ fn resume_prints_the_latest_entry_and_binds_the_worktree() {
     assert_eq!(result["warning"], "");
     assert!(!fx.marker().exists());
     assert_eq!(fx.binding(), format!("worktree:{}\n", id));
-    // The binding is a local write (ADR 0019): origin is unchanged, the store holds the
-    // row, and the next push publishes it.
     assert_eq!(fx.origin_ledger_sha(), before);
     assert!(stderr(&output).contains(NOT_PUBLISHED));
-    // (The status is not asserted here: a detach and a resume within one second leave the
-    // row as origin holds it. The detach and cloud cases below check it.)
     assert_eq!(
         fx.local_binding_threads().get(&fx.worktree_actor()),
         Some(&id)
@@ -1226,8 +1191,6 @@ fn resume_in_a_cloud_session_binds_locally_and_the_next_push_publishes_it() {
     assert_eq!(fx.origin_subject(), "Publish the binding");
     let after_push = fx.origin_ledger_sha();
 
-    // A second resume of the same thread refreshes the binding locally, and changes
-    // nothing on origin until the next push.
     let second = fx.tsk_cloud("cse_two", &["thread", "resume", "5555eeee"]);
     assert_success(&second);
     assert!(stderr(&second).contains(NOT_PUBLISHED));
@@ -1247,7 +1210,6 @@ fn detach_removes_the_worktree_binding_locally_and_the_next_push_publishes_it() 
     assert!(stderr(&output).contains(NOT_PUBLISHED));
     assert!(!fx.marker().exists());
     assert_exit(&fx.tsk(&["thread", "binding"]), 1);
-    // Origin still holds the binding that start published.
     assert_eq!(fx.origin_ledger_sha(), before);
     assert!(fx
         .origin_binding_threads()
@@ -1264,8 +1226,6 @@ fn detach_removes_the_worktree_binding_locally_and_the_next_push_publishes_it() 
 const LONG_AGO: &str = "2020-01-01T00:00:00Z";
 const FAR_FUTURE: &str = "2999-01-01T00:00:00Z";
 
-/// A fixture whose work clone holds four cloud bindings (two old, one in the future, and
-/// the old one of `cse_mine`) and an old worktree binding.
 fn fixture_with_old_and_new_bindings() -> Fixture {
     let fx = Fixture::new();
     fx.seed_thread("7777aaaa", "");
@@ -1313,7 +1273,6 @@ fn prune_bindings_removes_old_cloud_rows_and_keeps_the_rest() {
     ];
     expected.sort();
     assert_eq!(local_actors(&fx), expected);
-    // A local write: origin is unchanged until the push.
     assert_eq!(fx.origin_ledger_sha(), before);
     assert!(fx.origin_binding_threads().contains_key("cse_old1"));
     assert_success(&fx.tsk(&["ledger", "push", "Prune bindings"]));
@@ -1324,7 +1283,6 @@ fn prune_bindings_removes_old_cloud_rows_and_keeps_the_rest() {
     assert!(published.contains_key("cse_mine"));
     assert!(published.contains_key(&worktree));
 
-    // Nothing is left to remove.
     let again = fx.tsk_cloud("cse_mine", &["thread", "prune-bindings"]);
     assert_success(&again);
     assert_eq!(stdout(&again), "0 bindings removed\n");
@@ -1359,8 +1317,6 @@ fn prune_bindings_never_removes_a_worktree_row_however_old() {
     let fx = fixture_with_old_and_new_bindings();
     let rows_before = local_actors(&fx);
 
-    // From the worktree, every old cloud row goes, `cse_mine` included: it is not this
-    // actor's binding. The old worktree row stays.
     let output = fx.tsk(&["thread", "prune-bindings", "--older-than", "0"]);
 
     assert_success(&output);
@@ -1378,7 +1334,6 @@ fn prune_bindings_never_removes_a_worktree_row_however_old() {
 fn prune_bindings_honours_older_than_and_refuses_a_bad_number() {
     let fx = fixture_with_old_and_new_bindings();
 
-    // No seeded row is 100000 days old, and the future row is never old.
     let output = fx.tsk(&["thread", "prune-bindings", "--older-than", "100000"]);
     assert_success(&output);
     assert_eq!(stdout(&output), "0 bindings removed\n");
@@ -1498,7 +1453,6 @@ fn list_prints_one_compact_object_per_thread_newest_first() {
     let output = fx.tsk(&["thread", "list"]);
 
     assert_success(&output);
-    // The thread URN carries the ledger ID: cut it out, so the lines compare as fixed text.
     let lines: Vec<String> = stdout(&output)
         .lines()
         .map(|line| {
@@ -1548,7 +1502,6 @@ fn binding_prints_the_worktree_binding_or_exits_1() {
 #[test]
 fn binding_without_fetch_needs_an_existing_ledger_worktree() {
     let fx = Fixture::new();
-    // Start from a clone that has not fetched the ledger.
     std::fs::remove_dir_all(fx.state().join("tsk")).unwrap();
     std::fs::remove_file(fx.work().join(".git").join("tsk-clone-id")).unwrap();
     write(&fx.marker(), "1234abcd\n");
@@ -1652,13 +1605,11 @@ fn guard_for_claude_blocks_whatever_stop_hook_active_says() {
 
 #[test]
 fn guard_does_not_ask_the_agent_to_push_unpublished_work() {
-    // The Stop hook publishes in the background (ADR 0020); this fixture switches that off.
     let fx = Fixture::new();
     fx.start();
     let hook = "{\"session_id\":\"x\"}";
     assert_eq!(stdout(&fx.tsk_stdin(&["thread", "guard"], hook)), "");
 
-    // A local write that no push has carried out: no block, whatever the hook input says.
     assert_success(&fx.tsk_stdin(&["ledger", "doc", "put", "notes/a.md"], "# a\n"));
     for input in [hook, "{\"stop_hook_active\":true}", "{}"] {
         let out = fx.tsk_stdin(&["thread", "guard"], input);
@@ -1735,7 +1686,6 @@ fn start_publishes_the_claim_at_once_for_another_clone() {
 
     let id = fx.start();
 
-    // Origin moved, and the other clone sees the thread and its binding after its fetch.
     assert_ne!(fx.origin_ledger_sha(), before);
     let threads = fx.origin_rows(&format!(
         "select mission_id from threads where thread_id = '{}'",
@@ -1756,7 +1706,6 @@ fn start_publishes_the_claim_at_once_for_another_clone() {
 fn pause_and_stop_publish_with_the_records_written_before_them() {
     let fx = Fixture::new();
     let id = fx.start();
-    // A local write made earlier goes out with the pause.
     assert_success(&fx.tsk_stdin(&["ledger", "doc", "put", "notes/a.md"], "# a\n"));
     assert_success(&fx.tsk(&["thread", "detach"]));
     assert_success(&fx.tsk(&["thread", "resume", &id]));
@@ -1909,7 +1858,6 @@ fn session_start_warns_about_an_older_plugin_in_both_formats() {
     );
     assert!(context.contains("/plugin update tsk"));
 
-    // A cloud session start installs the newer plugin itself: no note.
     let mut cloud = fx.command(
         &["thread", "session-start", "--plugin-version", "0.0.1"],
         None,
@@ -2146,7 +2094,6 @@ fn session_start_names_a_cloud_binding() {
     assert!(context.contains(
         "An existing thread binding was found: cloud:5555eeee. Run /tsk:resume-thread 5555eeee next."
     ));
-    // The cloud ID `cse_two` becomes the `session_two` that `set_session_title` takes.
     assert!(
         context.ends_with(
             "Session title: call set_session_title once, with session_id session_two and title \"M-EXAMPLE-FA-01\"."
@@ -2518,7 +2465,6 @@ fn ledger_commits_are_the_robots_and_stop_until_a_robot_actor_is_registered() {
     };
     assert_success(&robot(&["thread", "session-start"]));
 
-    // No robot actor: the commit of the thread start stops.
     let stopped = robot(&["thread", "start", "M-EXAMPLE-FA-01"]);
     assert!(!stopped.status.success());
     assert!(
@@ -2536,7 +2482,6 @@ fn ledger_commits_are_the_robots_and_stop_until_a_robot_actor_is_registered() {
     ]));
     assert_success(&robot(&["ledger", "push", "Publish as the robot"]));
 
-    // The commit on the data ref: robot name and email, and a valid signature.
     let mut signer_files = Vec::new();
     files_named(&fx.state(), "robot-allowed-signers", &mut signer_files);
     let signers = signer_files[0].display().to_string();
@@ -2605,7 +2550,6 @@ fn ledger_commits_are_the_robots_and_stop_until_a_robot_actor_is_registered() {
     assert!(after.starts_with("export OTHER_HOOK='kept'\n"), "{}", after);
     assert!(!after.contains("GIT_"), "{}", after);
     assert!(!after.contains("TSK_SESSION"), "{}", after);
-    // The Dolt commit: robot name and email.
     let rows = fx.rows_in(
         &fx.work(),
         "select committer, email from dolt_log order by date desc limit 1",
@@ -2911,9 +2855,6 @@ fn version_prints_the_workspace_version() {
     assert!(!env!("CARGO_PKG_VERSION").is_empty());
 }
 
-// --- Actors and harness instances (tsk actor) ---
-
-/// The `actors` of the first `thread list` row, sorted by actor.
 fn listed_actors(fx: &Fixture) -> Vec<serde_json::Value> {
     let output = fx.tsk(&["thread", "list"]);
     assert_success(&output);
@@ -2943,7 +2884,6 @@ fn thread_title_is_the_actor_name_and_the_mission_of_the_thread() {
         let output = fx.tsk(&["thread", "title"]);
         (output.status.code(), stdout(&output))
     };
-    // No actor and no binding: nothing to print.
     assert_eq!(title(&fx), (Some(1), String::new()));
 
     fx.start();
@@ -2952,7 +2892,6 @@ fn thread_title_is_the_actor_name_and_the_mission_of_the_thread() {
     assert_success(&fx.register("alice", "robot"));
     assert_eq!(title(&fx), (Some(0), "M-EXAMPLE-FA-01: alice\n".to_string()));
 
-    // A mission switch is a local write, and the title follows it at once.
     assert_success(&fx.tsk(&["thread", "set", "mission", "--none"]));
     assert_eq!(title(&fx), (Some(0), "NO-MISSION: alice\n".to_string()));
     assert_success(&fx.tsk(&["thread", "set", "mission", "M-EXAMPLE-FA-01"]));
@@ -2975,7 +2914,6 @@ fn actor_register_makes_the_actor_and_registers_this_worktree_as_it() {
     assert!(lines[1].starts_with("urn:tsk:actor:"), "{:?}", lines);
     assert_eq!(lines.len(), 2);
     assert!(stderr(&registered).contains(NOT_PUBLISHED));
-    // A local write: origin is unchanged until the next push.
     assert_eq!(fx.origin_ledger_sha(), before);
     assert_eq!(fx.actor_name(), "alice\n");
     assert_eq!(
@@ -2986,7 +2924,6 @@ fn actor_register_makes_the_actor_and_registers_this_worktree_as_it() {
         fx.rows("select instance, kind, actor_name from instances")[0],
         serde_json::json!({"instance": fx.worktree_actor(), "kind": "worktree", "actor_name": "alice"})
     );
-    // The binding prints the actor on its own line, after the binding.
     assert_eq!(
         fx.binding(),
         format!("worktree:{}\nactor: alice (robot)\n", id)
@@ -3018,7 +2955,6 @@ fn actor_register_needs_no_thread_binding() {
     assert_eq!(fx.actor_name(), "alice\n");
     assert!(fx.rows("select instance from thread_bindings").is_empty());
 
-    // A cloud session with no binding registers too.
     let cloud = fx.tsk_cloud("cse_free", &["actor", "register", "bot", "--kind", "robot"]);
     assert_success(&cloud);
     assert!(stdout(&cloud).starts_with("registered bot (robot)\nurn:tsk:actor:"));
@@ -3034,7 +2970,6 @@ fn actor_register_joins_an_existing_name_of_the_same_kind_and_refuses_the_other_
     let fx = Fixture::new();
     assert_success(&fx.register("alice", "robot"));
 
-    // The same name and kind from another instance joins the actor.
     let joined = fx.tsk_cloud(
         "cse_two",
         &["actor", "register", "alice", "--kind", "robot"],
@@ -3052,7 +2987,6 @@ fn actor_register_joins_an_existing_name_of_the_same_kind_and_refuses_the_other_
     assert_eq!(fx.rows("select name from actors").len(), 1);
     assert_eq!(fx.rows("select instance from instances").len(), 2);
 
-    // Registering again from the same instance is a join too, and keeps one row.
     let again = fx.register("alice", "robot");
     assert_success(&again);
     assert!(
@@ -3062,7 +2996,6 @@ fn actor_register_joins_an_existing_name_of_the_same_kind_and_refuses_the_other_
     );
     assert_eq!(fx.rows("select instance from instances").len(), 2);
 
-    // The other kind is refused, and nothing changes.
     let refused = fx.tsk_cloud(
         "cse_three",
         &["actor", "register", "alice", "--kind", "human"],
@@ -3080,7 +3013,6 @@ fn actor_register_joins_an_existing_name_of_the_same_kind_and_refuses_the_other_
         "no actor registered\n"
     );
 
-    // An instance moves to another actor by registering as it.
     assert!(
         stdout(&fx.register("bob", "robot")).starts_with("registered bob (robot)\nurn:tsk:actor:")
     );
@@ -3117,7 +3049,6 @@ fn actor_list_prints_each_actor_with_its_instances() {
     assert_eq!(fx.ok_list(&["actor", "list"]), "");
     assert_eq!(fx.ok_list(&["actor", "list", "--json"]), "[]\n");
     assert_success(&fx.register("alice", "robot"));
-    // Two registrations in one second sort by key: these keys sort in that order too.
     assert_success(&fx.tsk_cloud("cse_2", &["actor", "register", "bob", "--kind", "human"]));
     assert_success(&fx.tsk_cloud("cse_3", &["actor", "register", "bob", "--kind", "human"]));
     let main = fx.worktree_actor();
@@ -3198,7 +3129,6 @@ fn a_robot_is_busy_while_it_holds_a_thread_and_free_after_a_pause() {
 
     assert_success(&fx.tsk(&["thread", "pause", &id, "", "x"]));
     assert_eq!(state(&fx), "free");
-    // The old flag is accepted and ignored.
     assert_success(&fx.tsk(&["actor", "list", "--open", "session_01X"]));
 }
 
@@ -3294,7 +3224,6 @@ fn actor_remove_deletes_the_actor_and_keeps_the_thread() {
     assert!(stderr(&missing).contains("no actor is named Spare Robot"));
 }
 
-/// The row of `tsk thread list` for a thread.
 fn list_row(fx: &Fixture, id: &str) -> serde_json::Value {
     let output = fx.tsk(&["thread", "list"]);
     assert_success(&output);
@@ -3321,7 +3250,6 @@ fn list_shows_a_started_thread_as_held_and_a_paused_thread_as_paused() {
     assert_eq!(paused["state"], "paused");
     assert!(paused["holder"].is_null());
 
-    // A thread nobody bound is paused.
     fx.seed_thread("6666ffff", "");
     assert_eq!(list_row(&fx, "6666ffff")["state"], "paused");
 }
@@ -3347,7 +3275,6 @@ fn resume_by_a_second_instance_of_a_held_thread_is_refused_unless_it_takes_over(
         "{}",
         message
     );
-    // The refusal writes nothing.
     assert_eq!(fx.local_binding_threads(), before);
     assert_eq!(
         list_row(&fx, &id)["holder"]["instance"],
@@ -3389,7 +3316,6 @@ fn resume_after_a_pause_by_another_instance_needs_no_take_over_and_holds_the_thr
     let id = fx.start();
     assert_success(&fx.tsk(&["thread", "pause", "--bound", "T-01", "hand over"]));
 
-    // The resume lands in the second of the pause, and still holds the thread.
     let resumed = fx.tsk_cloud("cse_01SECONDINSTANCE", &["thread", "resume", &id]);
 
     assert_success(&resumed);
@@ -3398,7 +3324,6 @@ fn resume_after_a_pause_by_another_instance_needs_no_take_over_and_holds_the_thr
     assert_eq!(row["state"], "held");
     assert_eq!(row["holder"]["instance"], "cse_01SECONDINSTANCE");
 
-    // The first instance now meets a held thread.
     let refused = fx.tsk(&["thread", "resume", &id]);
     assert_exit(&refused, 1);
     assert!(
@@ -3414,8 +3339,6 @@ fn a_pause_right_after_a_resume_releases_the_thread() {
     let id = fx.start();
     assert_success(&fx.tsk(&["thread", "pause", "--bound", "T-01", "hand over"]));
 
-    // The resume registers its binding up to a second after the clock. The pause that
-    // follows in the same second must not be earlier than that binding.
     assert_success(&fx.tsk_cloud("cse_01SECONDINSTANCE", &["thread", "resume", &id]));
     let held = list_row(&fx, &id);
     assert_eq!(held["state"], "held");
@@ -3427,7 +3350,6 @@ fn a_pause_right_after_a_resume_releases_the_thread() {
     let paused = list_row(&fx, &id);
     assert_eq!(paused["state"], "paused", "{}", paused);
     assert!(paused["holder"].is_null());
-    // The next session resumes it with no take-over.
     assert_success(&fx.tsk(&["thread", "resume", &id]));
 }
 
@@ -3485,7 +3407,6 @@ fn a_thread_with_untimestamped_entries_and_an_old_binding_is_paused() {
     let row = list_row(&fx, "7777cccc");
     assert_eq!(row["state"], "paused", "{}", row);
 
-    // A plain resume of it needs no take-over, and then holds it.
     assert_success(
         &fx.tsk(
             "thread resume 7777cccc"

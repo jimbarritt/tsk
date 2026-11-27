@@ -1,32 +1,16 @@
-//! The lightweight up-to-date check. One `git ls-remote` names the commits origin holds for
-//! the ledger ref and the documents ref, in one connection. The commits this clone last
-//! fetched sit in a small file in the clone's state directory. When the two agree for a ref,
-//! the fetch of that ref has nothing to bring and is skipped.
-//!
-//! The file records a commit only after the fetch that brought it succeeded, and the commit
-//! is never newer than what that fetch brought: for the Dolt data it is the head the
-//! `ls-remote` named before the fetch ran. A record that is older than the fetched state
-//! costs one needless fetch. A record that is newer would skip a fetch that is due, so the
-//! code never writes one. A push to a ref the clone did not fetch afterwards clears its
-//! record, except for the documents, where the pushed commit is known exactly.
-
 use std::path::{Path, PathBuf};
 
 use super::git::Git;
 use super::location::LedgerLocation;
 
-/// The file in the ledger home, beside the ledger database and the documents worktree.
 pub const TIPS_FILE: &str = "remote-tips";
 
-/// What origin holds for the two refs of a ledger. `None` means the ref is absent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteHeads {
     pub ledger: Option<String>,
     pub docs: Option<String>,
 }
 
-/// Ask origin for both refs in one `git ls-remote`. A failure to reach origin is an error
-/// the caller may answer by fetching as before.
 pub fn remote_heads(git: &Git, location: &LedgerLocation) -> Result<RemoteHeads, String> {
     let docs = location.docs();
     let (args, output) = git.output([
@@ -45,26 +29,17 @@ pub fn remote_heads(git: &Git, location: &LedgerLocation) -> Result<RemoteHeads,
     ))
 }
 
-/// The local refs a combined fetch writes. They keep the fetched commits reachable, and
-/// the next combined fetch overwrites them.
 pub const FETCHED_LEDGER_REF: &str = "refs/tsk-fetch/ledger";
 pub const FETCHED_DOCS_REF: &str = "refs/tsk-fetch/docs";
 
-/// What the refusal of a fetch says when origin lacks one of the refs asked for.
 const MISSING_REF_TEXT: &str = "couldn't find remote ref";
 
-/// Why a combined fetch did not bring the commits.
 #[derive(Debug, PartialEq, Eq)]
 pub enum FetchFailure {
-    /// Origin lacks the ledger ref or the documents ref. Asking with `ls-remote` tells which.
     RefMissing,
-    /// Origin could not be reached, or the fetch failed for another reason.
     Failed(String),
 }
 
-/// Fetch the ledger ref and the documents ref in one `git fetch`, and name the commits
-/// they are at. For a caller that would have to fetch both anyway: the commits are then in
-/// the repository, and one connection did the work of the `ls-remote` and two fetches.
 pub fn fetch_heads(git: &Git, location: &LedgerLocation) -> Result<RemoteHeads, FetchFailure> {
     let docs = location.docs();
     let ledger_spec = format!("+{}:{}", location.ref_name(), FETCHED_LEDGER_REF);
@@ -104,8 +79,6 @@ pub fn fetch_heads(git: &Git, location: &LedgerLocation) -> Result<RemoteHeads, 
     }
 }
 
-/// Read the `ls-remote` listing. A line counts only when its ref name is exactly the one
-/// asked for: `ls-remote` also lists refs that end in the pattern.
 pub fn parse_heads(listing: &str, ledger_ref: &str, docs_ref: &str) -> RemoteHeads {
     let mut heads = RemoteHeads {
         ledger: None,
@@ -125,14 +98,11 @@ pub fn parse_heads(listing: &str, ledger_ref: &str, docs_ref: &str) -> RemoteHea
     heads
 }
 
-/// The commits this clone last fetched, one per remote and ref.
 pub struct Tips {
     file: PathBuf,
 }
 
 impl Tips {
-    /// The record of the ledger home whose directory is `home_dir`
-    /// (`<state>/ledgers/<key>`).
     pub fn new(clone_dir: &Path) -> Tips {
         Tips {
             file: clone_dir.join(TIPS_FILE),
@@ -155,7 +125,6 @@ impl Tips {
             .collect()
     }
 
-    /// The commit recorded for `ref_name` on `remote`, if any.
     pub fn get(&self, remote: &str, ref_name: &str) -> Option<String> {
         self.read()
             .into_iter()
@@ -163,8 +132,6 @@ impl Tips {
             .map(|(_, _, commit)| commit)
     }
 
-    /// Record the commit a fetch brought, or forget the ref with `None`. A failure to write
-    /// is ignored: the next command then fetches.
     pub fn set(&self, remote: &str, ref_name: &str, commit: Option<&str>) {
         let mut entries: Vec<(String, String, String)> = self
             .read()
@@ -192,7 +159,6 @@ impl Tips {
     }
 }
 
-/// True when `commit` is in `git`'s object database.
 pub fn commit_is_local(git: &Git, commit: &str) -> bool {
     let spec = format!("{}^{{commit}}", commit);
     git.output(["cat-file", "-e", spec.as_str()])
@@ -276,7 +242,6 @@ mod tests {
         let docs = run_git(&work, &["rev-parse", "HEAD"]);
         run_git(&work, &["push", "-q", "origin", "HEAD:refs/heads/tsk/docs"]);
 
-        // A clone that has neither commit gets both, and they are in its repository.
         let clone = root.path().join("clone");
         std::fs::create_dir_all(&clone).unwrap();
         run_git(&clone, &["init", "-q", "-b", "main"]);
@@ -291,21 +256,17 @@ mod tests {
         assert_eq!(heads.docs.as_deref(), Some(docs.as_str()));
         assert!(commit_is_local(&git, &ledger));
         assert!(commit_is_local(&git, &docs));
-        // The refs hold the commits, and no tag came with them.
         assert_eq!(run_git(&clone, &["rev-parse", FETCHED_DOCS_REF]), docs);
         assert_eq!(run_git(&clone, &["tag", "--list"]), "");
 
-        // A second fetch with nothing new names the same commits.
         assert_eq!(fetch_heads(&git, &location).unwrap(), heads);
 
-        // Origin without the documents ref: the failure says a ref is missing.
         run_git(&work, &["push", "-q", "origin", ":refs/heads/tsk/docs"]);
         assert_eq!(
             fetch_heads(&git, &location).unwrap_err(),
             FetchFailure::RefMissing
         );
 
-        // An origin that cannot be reached is another failure.
         run_git(
             &clone,
             &["remote", "set-url", "origin", "/no/such/origin.git"],

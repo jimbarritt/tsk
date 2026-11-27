@@ -1,9 +1,6 @@
-//! `tsk doctor`: check the environment and print what is wrong, with the fix for each.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The version of the tsk that runs.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MIN_DOLT: (u64, u64, u64) = (2, 5, 0);
 
@@ -34,13 +31,11 @@ impl Check {
     }
 }
 
-/// A `tsk` file found on PATH, in PATH order, with the version it prints.
 pub struct Found {
     pub path: PathBuf,
     pub version: Option<String>,
 }
 
-/// Every distinct `tsk` on PATH, first the one a shell runs.
 pub fn tsk_on_path(path_var: Option<std::ffi::OsString>) -> Vec<Found> {
     let mut seen: Vec<PathBuf> = Vec::new();
     let mut found = Vec::new();
@@ -76,7 +71,6 @@ fn version_of(bin: &Path) -> Option<String> {
     parse_tsk_version(&String::from_utf8_lossy(&output.stdout))
 }
 
-/// `tsk 0.32.0` gives `0.32.0`.
 pub fn parse_tsk_version(text: &str) -> Option<String> {
     let word = text.split_whitespace().nth(1)?;
     word.chars()
@@ -85,7 +79,6 @@ pub fn parse_tsk_version(text: &str) -> Option<String> {
         .map(|_| word.to_string())
 }
 
-/// `dolt version 2.5.1` gives `(2, 5, 1)`.
 pub fn parse_dolt_version(text: &str) -> Option<(u64, u64, u64)> {
     let word = text.split_whitespace().nth(2)?;
     let mut parts = word.split(|c: char| !c.is_ascii_digit());
@@ -96,7 +89,6 @@ pub fn parse_dolt_version(text: &str) -> Option<(u64, u64, u64)> {
     ))
 }
 
-/// The check of the `tsk` files on PATH.
 pub fn path_check(found: &[Found]) -> Check {
     let describe = |f: &Found| {
         format!(
@@ -125,7 +117,6 @@ pub fn path_check(found: &[Found]) -> Check {
     }
 }
 
-/// A sentence for `tsk self-update` when more than one `tsk` is on PATH, else `None`.
 pub fn shadow_note(found: &[Found]) -> Option<String> {
     if found.len() < 2 {
         return None;
@@ -233,7 +224,6 @@ fn git_checks() -> Vec<Check> {
     checks
 }
 
-/// The plugin versions in the Claude Code plugin file, for plugins named `tsk@...`.
 pub fn plugin_versions(file_text: &str) -> Vec<String> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(file_text) else {
         return Vec::new();

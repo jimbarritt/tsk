@@ -1,7 +1,3 @@
-//! `tsk harness`: new, list, path, cd, sleep, wake and delete. tmux is a fake script that
-//! records its arguments and answers `has-session` from a list of session names. The tests
-//! pass `--no-attach`, and most pass `--no-claude`.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -14,7 +10,6 @@ use common::templates::{self, Seed, Step};
 const BRIEFING: &str = "missions/operational/M-EXAMPLE-FA-01-example.1c0de060.md";
 const SESSION_VAR: &str = "CLAUDE_CODE_REMOTE_SESSION_ID";
 
-/// The ledger that the thread tests use: one mission, M-EXAMPLE-FA-01. The template is shared.
 const SEED: Seed = Seed {
     branch: "main",
     clones: &["work", "work2"],
@@ -81,7 +76,6 @@ impl Fixture {
         self.root.path().join("home")
     }
 
-    /// The worktrees root the tests use, under the home directory.
     fn trees(&self) -> PathBuf {
         self.home().join("trees")
     }
@@ -179,7 +173,6 @@ impl Fixture {
         json(&std::fs::read_to_string(self.state_file(name)).unwrap())
     }
 
-    /// A tsk command in `dir`. `root` is the value of GIT_WORKTREES_ROOT, when there is one.
     fn command_in(&self, dir: &Path, args: &[&str], root: Option<&Path>) -> Command {
         let mut command = crate::common::cmd(env!("CARGO_BIN_EXE_tsk"));
         command
@@ -231,8 +224,6 @@ impl Fixture {
             .expect("failed to run tsk")
     }
 
-    /// `tsk harness new --robot Marvin --mission <mission> --name <name> --no-claude
-    /// --no-attach`, which must succeed.
     fn new_harness(&self, name: &str, mission: &str) -> PathBuf {
         let output = self.tsk(&[
             "harness",
@@ -331,14 +322,12 @@ fn the_worktrees_root_is_the_environment_then_the_config_and_new_fails_with_neit
         "--no-attach",
     ];
 
-    // Neither: the command fails and names both.
     let err = assert_failure(&fx.tsk_no_root(&new));
     assert!(err.contains("GIT_WORKTREES_ROOT"), "{}", err);
     assert!(err.contains("tsk config worktrees-root"), "{}", err);
     let shown = stdout(&fx.tsk_no_root(&["config", "worktrees-root"]));
     assert!(shown.contains("not set"), "{}", shown);
 
-    // The config alone.
     let from_config = fx.root.path().join("config-trees");
     let written = fx.tsk_no_root(&["config", "worktrees-root", from_config.to_str().unwrap()]);
     assert_success(&written);
@@ -352,7 +341,6 @@ fn the_worktrees_root_is_the_environment_then_the_config_and_new_fails_with_neit
     assert_success(&fx.tsk_no_root(&new));
     assert!(from_config.join("work").join("fox").is_dir());
 
-    // The environment wins over the config.
     let from_env = fx.root.path().join("env-trees");
     let shown = stdout(
         &fx.command_in(&fx.work(), &["config", "worktrees-root"], Some(&from_env))
@@ -373,7 +361,6 @@ fn the_worktrees_root_is_the_environment_then_the_config_and_new_fails_with_neit
     assert_success(&output);
     assert!(from_env.join("work").join("owl").is_dir());
 
-    // An empty environment value counts as unset, so the config applies again.
     let mut third = new.to_vec();
     third[7] = "elk";
     let output = fx
@@ -387,7 +374,6 @@ fn the_worktrees_root_is_the_environment_then_the_config_and_new_fails_with_neit
 #[test]
 fn new_with_detach_makes_a_detached_worktree_the_state_and_the_tmux_session() {
     let fx = Fixture::new();
-    // An ignored env file is copied. A file that is not ignored is not.
     std::fs::write(fx.work().join(".gitignore"), ".env\n").unwrap();
     std::fs::write(fx.work().join(".env"), "KEY=1\n").unwrap();
     std::fs::write(fx.work().join(".env.local"), "KEY=2\n").unwrap();
@@ -417,7 +403,6 @@ fn new_with_detach_makes_a_detached_worktree_the_state_and_the_tmux_session() {
     );
     assert!(out.contains("tmux session: M-EXAMPLE-FA-01"), "{}", out);
 
-    // The worktree has a detached HEAD at origin's default branch.
     assert!(path.join("README.md").is_file());
     assert_eq!(git(&path, &["rev-parse", "--abbrev-ref", "HEAD"]), "HEAD");
     assert_eq!(
@@ -429,11 +414,9 @@ fn new_with_detach_makes_a_detached_worktree_the_state_and_the_tmux_session() {
         "KEY=1\n"
     );
     assert!(!path.join(".env.local").exists());
-    // The worktree has the terminal instance key <clone-id>/<name>.
     let git_dir = git(&path, &["rev-parse", "--git-dir"]);
     assert!(git_dir.ends_with("/worktrees/otter"), "{}", git_dir);
 
-    // The state file and the used names.
     let state = fx.state("otter");
     assert_eq!(state["name"], "otter");
     assert_eq!(state["worktree"], path.to_str().unwrap());
@@ -449,7 +432,6 @@ fn new_with_detach_makes_a_detached_worktree_the_state_and_the_tmux_session() {
     assert!(state["created_at"].as_str().unwrap().ends_with('Z'));
     assert_eq!(std::fs::read_to_string(fx.names_file()).unwrap(), "otter\n");
 
-    // tmux: a detached session in the worktree, the harness option, and no claude.
     let log = fx.tmux_lines();
     assert!(
         log.contains(&format!(
@@ -494,7 +476,6 @@ fn new_starts_claude_with_a_first_prompt_and_names_the_session_after_the_harness
     assert!(keys[0].contains(" 'Run tsk actor attach \"Marvin\". Then run /tsk:start-thread M-EXAMPLE-FA-01. This worktree is on branch m-example-fa-01/fox. Ask me whether to push to main or to open a pull request before you push."), "{}", keys[0]);
     assert!(keys[1].ends_with("Enter"), "{}", keys[1]);
 
-    // A new mission gives no code, so the session has the harness name.
     let output = fx.tsk(&[
         "harness",
         "new",
@@ -527,7 +508,6 @@ fn new_starts_claude_with_a_first_prompt_and_names_the_session_after_the_harness
         log
     );
 
-    // A mission code that a tmux session has already gives way to the harness name.
     let output = fx.tsk(&[
         "harness",
         "new",
@@ -636,7 +616,6 @@ fn new_with_a_new_branch_name_creates_it_from_the_default_branch_of_origin() {
     );
     assert_eq!(fx.state("otter")["branch"], "TEAM1-546");
 
-    // A branch that exists and is free is checked out as it is.
     git(&fx.work(), &["branch", "old-work"]);
     assert_success(&fx.tsk(&[
         "harness",
@@ -678,20 +657,17 @@ fn new_refuses_a_branch_that_is_checked_out_elsewhere_or_is_not_a_branch_name() 
             "--no-attach",
         ]
     };
-    // main is checked out in the main worktree.
     let err = assert_failure(&fx.tsk(&args("main")));
     assert!(err.contains("the branch main is checked out in"), "{}", err);
     assert!(err.contains(fx.work().to_str().unwrap()), "{}", err);
     let err = assert_failure(&fx.tsk(&args("bad..name")));
     assert!(err.contains("is not a branch name"), "{}", err);
-    // Another harness has a branch checked out.
     assert_success(&fx.tsk(&args("one")));
     let mut again = args("one");
     again[7] = "owl";
     let err = assert_failure(&fx.tsk(&again));
     assert!(err.contains("the branch one is checked out in"), "{}", err);
     assert!(err.contains("otter"), "{}", err);
-    // The flags exclude each other.
     let mut both = args("x");
     both.push("--detach");
     let output = fx.tsk(&both);
@@ -706,7 +682,6 @@ fn new_refuses_a_branch_that_is_checked_out_elsewhere_or_is_not_a_branch_name() 
 #[test]
 fn new_with_no_terminal_and_no_flag_uses_the_first_suggestion() {
     let fx = Fixture::new();
-    // A mission and no thread: the mission and the harness name.
     let output = fx.tsk(&[
         "harness",
         "new",
@@ -736,7 +711,6 @@ fn new_with_no_terminal_and_no_flag_uses_the_first_suggestion() {
         "m-example-fa-01/kudu"
     );
 
-    // A new mission has no code, so the first suggestion is the harness name.
     let output = fx.tsk(&[
         "harness",
         "new",
@@ -765,7 +739,6 @@ fn new_without_a_terminal_names_the_flag_that_is_missing() {
     assert!(err.contains("--mission <id> or --new-mission"), "{}", err);
     let err = assert_failure(&fx.tsk(&["harness", "new", "--mission", "M-EXAMPLE-FL", "--no-attach"]));
     assert!(err.contains("--robot <name> or --new-robot"), "{}", err);
-    // Nothing was made.
     assert!(!fx.trees().join("work").exists());
 }
 
@@ -775,7 +748,6 @@ fn list_shows_awake_and_asleep_from_tmux_in_a_table_a_porcelain_and_json() {
     fx.new_harness("fox", "M-EXAMPLE-FA-01");
     fx.new_harness("owl", "M-EXAMPLE-EC");
     assert_eq!(fx.sessions(), vec!["M-EXAMPLE-FA-01", "M-EXAMPLE-EC"]);
-    // The owl session goes away.
     std::fs::write(fx.sessions_file(), "M-EXAMPLE-FA-01\n").unwrap();
 
     let output = fx.tsk(&["harness", "list"]);
@@ -832,7 +804,6 @@ fn list_shows_awake_and_asleep_from_tmux_in_a_table_a_porcelain_and_json() {
     assert_eq!(listed[1]["state"], "asleep");
     assert_eq!(listed[1]["mission"], "M-EXAMPLE-EC");
 
-    // Another clone's harnesses are not listed, and an empty list says so.
     let other = fx.tsk_at(
         &fx.root.path().join("work2"),
         &["harness", "list", "--porcelain"],
@@ -850,9 +821,7 @@ fn path_takes_a_unique_prefix_and_cd_explains_the_shell_function() {
 
     let path = |name: &str| fx.tsk(&["harness", "path", name]);
     assert_eq!(stdout(&path("ow")).trim(), owl.to_str().unwrap());
-    // An exact name wins over a longer name that it starts.
     assert_eq!(stdout(&path("fox")).trim(), fox.to_str().unwrap());
-    // It works from inside a worktree too.
     let inside = fx.tsk_at(&owl, &["harness", "path", "fox"]);
     assert_eq!(stdout(&inside).trim(), fox.to_str().unwrap());
 
@@ -924,7 +893,6 @@ fn sleep_pauses_a_held_thread_and_stops_the_session_and_wake_resumes_it() {
         .tmux_lines()
         .contains(&"kill-session -t =M-EXAMPLE-FA-01".to_string()));
     assert!(fx.sessions().is_empty());
-    // The worktree and the state stay, and the state knows the thread now.
     assert!(fox.is_dir());
     assert_eq!(fx.state("fox")["thread_id"], thread.as_str());
     let listed = stdout(&fx.tsk(&["harness", "list", "--porcelain"]));
@@ -934,7 +902,6 @@ fn sleep_pauses_a_held_thread_and_stops_the_session_and_wake_resumes_it() {
         listed
     );
 
-    // A harness that holds no thread sleeps with no pause entry.
     let again = fx.tsk(&["harness", "sleep", "fox"]);
     assert_success(&again);
     assert!(
@@ -943,7 +910,6 @@ fn sleep_pauses_a_held_thread_and_stops_the_session_and_wake_resumes_it() {
         stdout(&again)
     );
 
-    // Wake: the tmux session starts again in the worktree and claude resumes the thread.
     let output = fx.tsk(&["harness", "wake", "fox", "--no-attach"]);
     assert_success(&output);
     assert_eq!(fx.sessions(), vec!["M-EXAMPLE-FA-01"]);
@@ -960,7 +926,6 @@ fn sleep_pauses_a_held_thread_and_stops_the_session_and_wake_resumes_it() {
         "{}",
         wake_keys
     );
-    // A second wake finds it awake.
     let output = fx.tsk(&["harness", "wake", "fox", "--no-attach"]);
     assert!(
         stdout(&output).contains("awake already"),
@@ -968,7 +933,6 @@ fn sleep_pauses_a_held_thread_and_stops_the_session_and_wake_resumes_it() {
         stdout(&output)
     );
 
-    // A new harness can pick up the paused thread by its ID.
     fx.tsk(&["harness", "sleep", "fox"]);
     let _ = std::fs::write(fx.sessions_file(), "");
     let output = fx.tsk(&[
@@ -1399,21 +1363,18 @@ fn delete_refuses_changes_and_unpushed_commits_and_force_removes_and_retires_the
     let fx = Fixture::new();
     let fox = fx.new_harness("fox", "M-EXAMPLE-FA-01");
 
-    // A dirty worktree.
     std::fs::write(fox.join("notes.txt"), "work in progress\n").unwrap();
     let err = assert_failure(&fx.tsk(&["harness", "delete", "fox"]));
     assert!(err.contains("uncommitted changes"), "{}", err);
     assert!(fox.is_dir());
     assert!(fx.state_file("fox").is_file());
 
-    // A commit on no remote branch.
     git(&fox, &["add", "-A"]);
     git(&fox, &["commit", "--quiet", "-m", "Work"]);
     let err = assert_failure(&fx.tsk(&["harness", "delete", "fox"]));
     assert!(err.contains("on no remote branch"), "{}", err);
     assert!(fox.is_dir());
 
-    // --force removes the worktree, keeps the branch that holds unpushed commits, says so.
     let output = fx.tsk(&["harness", "delete", "fox", "--force"]);
     assert_success(&output);
     let out = stdout(&output);
@@ -1430,7 +1391,6 @@ fn delete_refuses_changes_and_unpushed_commits_and_force_removes_and_retires_the
     );
     assert!(!stdout(&fx.tsk(&["harness", "list", "--porcelain"])).contains("fox"));
 
-    // The name stays retired.
     assert_eq!(std::fs::read_to_string(fx.names_file()).unwrap(), "fox\n");
     let err = assert_failure(&fx.tsk(&[
         "harness",
@@ -1446,7 +1406,6 @@ fn delete_refuses_changes_and_unpushed_commits_and_force_removes_and_retires_the
     ]));
     assert!(err.contains("is used"), "{}", err);
 
-    // A clean harness with nothing unpushed is deleted without --force, branch and all.
     let owl = fx.new_harness("owl", "M-EXAMPLE-FA-01");
     let output = fx.tsk(&["harness", "delete", "owl"]);
     assert_success(&output);

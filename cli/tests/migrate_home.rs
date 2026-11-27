@@ -1,10 +1,3 @@
-//! ADR 0035: the ledger home of a repo, outside the code repo, and the automatic move of the
-//! state and the nexus refs of tsk 0.69.0 and earlier.
-//!
-//! Each case builds a ledger with the current `tsk`, turns it into the legacy layout
-//! (`common::legacy`), and runs the current `tsk` against it. A built fixture is a template,
-//! copied for each test (see `common::templates`).
-
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
@@ -43,8 +36,6 @@ fn prefix(refs: &str) -> &'static str {
 }
 
 impl Fx {
-    /// The directories, a bare origin with a clone `work` (and `work2`), and, for a ledger in a
-    /// nexus, a bare nexus with an entry for this repo, attached.
     fn new(refs: &'static str, nexus: bool) -> Fx {
         let fx = Fx {
             root: tempfile::tempdir().unwrap(),
@@ -199,7 +190,6 @@ impl Fx {
         stdout(&output)
     }
 
-    /// The ledger of `work`, built by the current tsk: a document, a mission, a push.
     fn build_ledger(&self) {
         let work = self.work();
         self.ok(&work, &["ledger", "fetch"]);
@@ -224,8 +214,6 @@ impl Fx {
         );
     }
 
-    /// A template: the fixture, a built ledger in the current layout (`knobs` None) or in the
-    /// layout of 0.69.0 and earlier.
     fn template(
         key: &str,
         refs: &'static str,
@@ -259,7 +247,6 @@ impl Fx {
                     fx.make_legacy(&fx.work(), knobs);
                 }
                 if nexus {
-                    // An entry written by 0.69.0 has no marker.
                     fx.set_nexus_json(ENTRY);
                 }
             }
@@ -386,8 +373,6 @@ const FULL: Knobs = Knobs {
 
 const BOTH_MODES: [&str; 2] = ["custom", "branches"];
 
-// --- A. The local move ----------------------------------------------------------------
-
 #[test]
 fn upgrade_moves_a_legacy_store_and_unpushed_dolt_commits_survive() {
     if !common::dolt_installed() {
@@ -411,14 +396,12 @@ fn upgrade_moves_a_legacy_store_and_unpushed_dolt_commits_survive() {
         assert!(home.join("ledger-db/.dolt").is_dir());
         assert!(!layout.clone_dir().join("ledger-db").exists());
         assert!(stdout(&output).contains(&format!("store {}", home.join("ledger-db").display())));
-        // What the status of the home shows.
         assert!(
             stdout(&output).contains(&format!("refs {} (", refs)),
             "{}",
             stdout(&output)
         );
 
-        // The commit that was not pushed and the row that was not committed are both there.
         let log = legacy::dolt(
             &fx.state(),
             &fx.user_home(),
@@ -433,7 +416,6 @@ fn upgrade_moves_a_legacy_store_and_unpushed_dolt_commits_survive() {
             rows
         );
 
-        // The store still publishes: its remote is the directory in the home.
         let pushed = fx.tsk(&work, &["ledger", "push", "After the move"]);
         assert_success(&pushed);
 
@@ -461,11 +443,9 @@ fn upgrade_keeps_uncommitted_and_unpushed_documents() {
     );
     assert!(git(&docs, &["log", "--format=%s", "-3"]).contains("An unpushed documents commit"));
     assert!(git(&docs, &["status", "--porcelain"]).contains("uncommitted.md"));
-    // The push sends both.
     assert_success(&fx.tsk(&work, &["ledger", "push", "Documents"]));
     let docs_ref = "refs/tsk/ledgers/work-api/docs";
     let listing = git(&fx.nexus(), &["ls-tree", "-r", "--name-only", docs_ref]);
-    // The push gave each document the id of its path (layout 14).
     assert!(
         listing.contains("uncommitted.") && listing.contains("unpushed-commit."),
         "{}",
@@ -670,11 +650,9 @@ fn the_verify_gate_stops_the_move_on_a_short_copy_and_deletes_nothing() {
         &[("TSK_TEST_MIGRATE_CORRUPT_COPY", "docs")],
     );
     assert_failure_mentioning(&failed, "stopped at verify");
-    // Nothing of the old state is gone.
     assert!(layout.clone_dir().join("docs/uncommitted.md").is_file());
     assert!(layout.clone_dir().join("ledger-remote").is_dir());
     assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 3);
-    // The next run makes the copy again.
     assert_success(&fx.tsk(&work, &["ledger", "status"]));
     assert_eq!(
         std::fs::read_to_string(fx.home_of(&work).join("docs/uncommitted.md")).unwrap(),
@@ -741,15 +719,12 @@ fn second_clone_of_one_repo_is_merged_into_the_shared_home() {
         "{}",
         stderr(&second)
     );
-    // Both clones now work in one home.
     assert_eq!(fx.home_of(&a), fx.home_of(&b));
     let tasks = fx.ok(&a, &["task", "list", "M-EXAMPLE-BA"]);
     assert!(tasks.contains("Task from the first clone"), "{}", tasks);
     assert!(tasks.contains("Task from the second clone"), "{}", tasks);
-    // The second copy is kept, not deleted.
     let preserved = fx.home_of(&a).join("preserved");
     assert!(preserved.is_dir() && std::fs::read_dir(&preserved).unwrap().count() == 1);
-    // The documents of the second clone are in the shared worktree.
     let docs = fx.home_of(&a).join("docs");
     assert!(docs.join("uncommitted.md").is_file());
 }
@@ -768,13 +743,9 @@ fn second_clone_fold_renumbers_a_task_added_to_the_same_mission_in_both_clones()
     assert!(ids.contains(&"T-01") && ids.contains(&"T-02"), "{}", tasks);
 }
 
-/// Clone A stops after `stop`; clone B has a document of its own. Whatever the order of the
-/// runs, B's document is in the shared documents worktree at the end.
 fn second_clone_after_a_stopped_first(stop: &str, b_waits: bool) {
     let fx = Fx::template("legacy-second", "custom", true, Some(FULL), true);
     let (a, b) = (fx.work(), fx.work2());
-    // Clone B has a document of its own, and not the uncommitted file both fixtures share:
-    // that one would stop the merge as an untracked file of the shared worktree.
     let b_docs = fx.layout(&b).clone_dir().join("docs");
     std::fs::remove_file(b_docs.join("uncommitted.md")).unwrap();
     write(&b_docs.join("b_only.md"), "# only in clone B\n");
@@ -785,7 +756,6 @@ fn second_clone_after_a_stopped_first(stop: &str, b_waits: bool) {
     );
     assert_eq!(stopped.status.code(), Some(97), "{}", stderr(&stopped));
     if b_waits {
-        // A has copied the documents and not yet passed the gate: B must not fold into them.
         let early = fx.tsk(&b, &["ledger", "status"]);
         assert_failure_mentioning(&early, "has not finished");
     }
@@ -794,7 +764,6 @@ fn second_clone_after_a_stopped_first(stop: &str, b_waits: bool) {
     if !b_waits {
         let bo = fx.tsk(&b, &["ledger", "status"]);
         assert_success(&bo);
-        // A second run of A finds nothing to do and keeps B's document.
         assert_success(&fx.tsk(&a, &["ledger", "status"]));
     } else {
         let second = fx.tsk(&b, &["ledger", "status"]);
@@ -851,7 +820,6 @@ fn linked_code_worktrees_and_two_clones_share_one_home() {
         "{}",
         path_a
     );
-    // The lock is one, so a command in one clone sees what another wrote.
     fx.ok(&fx.work2(), &["mission", "create", "M-EXAMPLE-BJ", "Beta"]);
     assert!(fx.ok(&linked, &["mission", "list"]).contains("M-EXAMPLE-BJ"));
 }
@@ -880,14 +848,12 @@ fn in_repo_ledger_gets_an_underscore_clone_home() {
     assert!(home.join("ledger-db/.dolt").is_dir());
     assert_eq!(fx.home_of(&work), home);
     assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
-    // The bare clone reaches origin as the code repo does.
     assert_eq!(
         git(&home.join("git"), &["config", "remote.origin.url"]),
         std::fs::canonicalize(fx.origin())
             .unwrap()
             .to_string_lossy()
     );
-    // The ledger refs of a repo's own ledger did not move.
     assert!(fx.ref_exists(&fx.origin(), "refs/heads/tsk/ledger"));
 }
 
@@ -900,7 +866,6 @@ fn in_repo_bare_clone_takes_the_origin_url_including_a_relative_one_and_follows_
     let work = fx.work();
     let home = fx.home_of(&work);
     let bare = home.join("git");
-    // A relative origin URL is made absolute.
     git(&work, &["config", "remote.origin.url", "../origin.git"]);
     force_config_stamp_refresh(&bare);
     assert_success(&fx.tsk(&work, &["ledger", "status"]));
@@ -910,7 +875,6 @@ fn in_repo_bare_clone_takes_the_origin_url_including_a_relative_one_and_follows_
             .unwrap()
             .to_string_lossy()
     );
-    // A change of the origin follows.
     let other = fx.root.path().join("other.git");
     std::fs::rename(fx.origin(), &other).unwrap();
     git(
@@ -925,8 +889,6 @@ fn in_repo_bare_clone_takes_the_origin_url_including_a_relative_one_and_follows_
     );
 }
 
-/// The bare clone copies the settings again when a git configuration file changed. A test
-/// that changes one within the same clock tick of the stamp drops the stamp instead.
 fn force_config_stamp_refresh(bare: &Path) {
     let _ = std::fs::remove_file(bare.join("tsk-config-stamp"));
 }
@@ -966,7 +928,6 @@ fn in_repo_bare_clone_follows_a_repo_local_url_insteadof_and_credential_config()
     );
     force_config_stamp_refresh(&bare);
     assert_success(&fx.tsk(&work, &["ledger", "status"]));
-    // The resolved URL, not the one the repo names; the settings are copied; `url.*` is not.
     assert_eq!(
         std::fs::canonicalize(git(&bare, &["config", "remote.origin.url"]).trim_end()).unwrap(),
         origin.canonicalize().unwrap()
@@ -985,7 +946,6 @@ fn in_repo_bare_clone_follows_a_repo_local_url_insteadof_and_credential_config()
         "{}",
         String::from_utf8_lossy(&urls.stdout)
     );
-    // A setting the repo drops is dropped from the bare clone.
     git(&work, &["config", "--unset", "http.proxy"]);
     force_config_stamp_refresh(&bare);
     assert_success(&fx.tsk(&work, &["ledger", "status"]));
@@ -1033,10 +993,8 @@ fn a_symlinked_state_root_keeps_the_store_url_consistent() {
         &[("XDG_STATE_HOME", link.to_str().unwrap())],
     );
     assert_success(&first);
-    // The code repo keeps no registration of a ledger worktree.
     let list = git(&work, &["worktree", "list"]);
     assert_eq!(list.lines().count(), 1, "{}", list);
-    // The real path and the link both reach the store, with no "points at" error.
     let second = fx.tsk(&work, &["ledger", "status"]);
     assert_success(&second);
     assert!(
@@ -1069,7 +1027,6 @@ fn a_legacy_store_with_no_recorded_ref_is_not_moved_by_open_and_is_finished_by_f
     let clone_dir = fx.layout(&work).clone_dir();
     std::fs::remove_file(clone_dir.join("ledger-ref")).unwrap();
     let path = fx.tsk(&work, &["ledger", "path"]);
-    // The key is unknown, so nothing moved yet.
     assert!(clone_dir.join("ledger-db").is_dir());
     assert!(!path.status.success() || stdout(&path).contains("ledger-db"));
     let fetch = fx.tsk(&work, &["ledger", "fetch"]);
@@ -1096,7 +1053,6 @@ fn a_dangling_docs_gitdir_moves_the_directory_to_leftovers_and_finishes_the_rest
         },
     );
     let work = fx.work();
-    // The code repo forgets the worktree: its administrative directory is gone.
     let admin = work.join(".git/worktrees");
     for entry in std::fs::read_dir(&admin).unwrap().flatten() {
         let gitdir = std::fs::read_to_string(entry.path().join("gitdir")).unwrap();
@@ -1113,7 +1069,6 @@ fn a_dangling_docs_gitdir_moves_the_directory_to_leftovers_and_finishes_the_rest
     );
     let leftovers = fx.layout(&work).clone_dir().join("legacy-leftovers");
     assert!(leftovers.join("docs").is_dir());
-    // The rest finished: the store moved, and the documents were fetched afresh.
     assert!(fx.home_of(&work).join("ledger-db/.dolt").is_dir());
     assert!(fx.home_of(&work).join("docs").is_dir());
     assert!(fx
@@ -1126,7 +1081,6 @@ fn a_key_flip_with_unpushed_work_stops_and_with_clean_state_only_notes() {
     if !common::dolt_installed() {
         return;
     }
-    // A repo with a ledger in the repo, then a nexus entry that says the ledger is in the nexus.
     let fx = Fx::template("flip", "branches", false, None, false);
     let work = fx.work();
     let clone_id = std::fs::read_to_string(work.join(".git/tsk-clone-id")).unwrap();
@@ -1152,7 +1106,6 @@ fn a_key_flip_with_unpushed_work_stops_and_with_clean_state_only_notes() {
         .state()
         .join("tsk/ledgers")
         .join(format!("_{}", clone_id.trim()));
-    // Unpushed work in the old home.
     write(&old_home.join("docs/draft.md"), "# draft\n");
     let stopped = fx.tsk(&work, &["ledger", "fetch"]);
     assert_failure_mentioning(&stopped, "unpushed ledger work");
@@ -1161,7 +1114,6 @@ fn a_key_flip_with_unpushed_work_stops_and_with_clean_state_only_notes() {
         "{}",
         stderr(&stopped)
     );
-    // Without it, the command goes on and says where the old store is.
     std::fs::remove_file(old_home.join("docs/draft.md")).unwrap();
     let noted = fx.tsk(&work, &["ledger", "fetch"]);
     assert_success(&noted);
@@ -1179,7 +1131,6 @@ fn the_same_entry_id_in_two_nexus_urls_gets_two_homes() {
     }
     let fx = Fx::current("custom", true);
     let first = fx.home_of(&fx.work());
-    // A second nexus with the same entry id.
     let second = fx.root.path().join("nexus2.git");
     git(
         fx.root.path(),
@@ -1207,8 +1158,6 @@ fn the_same_entry_id_in_two_nexus_urls_gets_two_homes() {
     );
     assert!(first.join("ledger-db").is_dir());
 }
-
-// --- B. The move of the nexus refs ---------------------------------------------------------
 
 #[test]
 fn nexus_refs_move_to_ledger_and_docs() {
@@ -1242,7 +1191,6 @@ fn nexus_refs_move_to_ledger_and_docs() {
             names
         );
         assert!(names.iter().all(|n| !n.contains("backup")), "{:?}", names);
-        // The commit moved, with its history.
         assert_eq!(
             git(
                 &fx.nexus(),
@@ -1250,7 +1198,6 @@ fn nexus_refs_move_to_ledger_and_docs() {
             ),
             before_l
         );
-        // The entry is marked at the new layout, in the mode of the refs.
         let marker = fx.entry_marker().expect("the entry is marked");
         assert!(
             marker.starts_with(&format!(
@@ -1260,7 +1207,6 @@ fn nexus_refs_move_to_ledger_and_docs() {
             "{}",
             marker
         );
-        // The code repo's origin is untouched.
         assert!(!fx.ref_exists(&fx.origin(), "refs/heads/tsk/ledger"));
     }
 }
@@ -1319,7 +1265,6 @@ fn a_stale_lease_changes_nothing() {
     }
     let fx = Fx::legacy("custom", true, FULL);
     let other = git(&fx.nexus(), &["rev-parse", "refs/heads/main"]);
-    // Another writer moves the old ref between the move's read and its push.
     common::install_git_shim(
         fx.root.path(),
         &format!(
@@ -1410,7 +1355,6 @@ fn a_server_that_rejects_the_combined_push_uses_the_delete_then_create_fallback(
         return;
     }
     let fx = Fx::legacy("custom", true, FULL);
-    // A push that changes the old ref and the new one together is refused.
     hook(
         &fx,
         "n=0; while read old new ref; do case \"$ref\" in refs/tsk/ledgers/work-api|refs/tsk/ledgers/work-api/ledger) n=$((n+1));; esac; done; [ \"$n\" -lt 2 ] || { echo 'refusing the combined push' >&2; exit 1; }",
@@ -1436,7 +1380,6 @@ fn a_crash_between_delete_and_create_resumes_from_the_backup_and_never_starts_a_
         return;
     }
     let fx = Fx::legacy("custom", true, FULL);
-    // The state after a move that stopped between its delete and its create.
     let tip = git(&fx.nexus(), &["rev-parse", "refs/tsk/ledgers/work-api"]);
     git(
         &fx.nexus(),
@@ -1528,7 +1471,6 @@ fn a_refused_delete_keeps_the_ledger_usable_on_the_legacy_names_and_prints_one_n
         "{}",
         stdout(&output)
     );
-    // Nothing moved or was lost; the ledger works on the old names.
     let names = fx.refs_of(&fx.nexus());
     assert!(
         names.contains(&"refs/tsk/ledgers/work-api".to_string()),
@@ -1550,7 +1492,6 @@ fn a_refused_delete_keeps_the_ledger_usable_on_the_legacy_names_and_prints_one_n
         git(&fx.nexus(), &["rev-parse", "refs/tsk/ledgers/work-api"]),
         git(&fx.nexus(), &["rev-parse", "refs/heads/main"])
     );
-    // A second command within the hour does not try again.
     let again = fx.tsk(&fx.work(), &["ledger", "status"]);
     assert_success(&again);
     assert!(
@@ -1566,7 +1507,6 @@ fn a_backup_that_the_old_ref_has_moved_past_is_advanced_and_pushes_keep_working(
         return;
     }
     let fx = Fx::legacy("custom", true, FULL);
-    // A server that refuses every delete, so the backup survives next to the old ref.
     hook(
         &fx,
         "zero=0000000000000000000000000000000000000000; while read old new ref; do [ \"$new\" = \"$zero\" ] && echo 'deletes are not allowed' >&2 && exit 1; done; exit 0",
@@ -1582,7 +1522,6 @@ fn a_backup_that_the_old_ref_has_moved_past_is_advanced_and_pushes_keep_working(
     for n in 0..3 {
         fx.ok(&work, &["mission", "create", &format!("M-EXAMPLE-EL{}", n), "Stale"]);
         assert_success(&fx.tsk(&work, &["ledger", "push", "On the old names"]));
-        // The backup follows the old ref; nothing forks and no command fails.
         assert_success(&fx.tsk(&work, &["ledger", "status"]));
         let (held, tip) = (
             git(&fx.nexus(), &["rev-parse", backup]),
@@ -1644,7 +1583,6 @@ fn no_ledger_yet_writes_no_marker_and_read_only_commands_never_write_nexus_json(
     fx.tsk(&fx.work(), &["ledger", "fetch"]);
     assert_eq!(git(&fx.nexus(), &["rev-parse", "refs/heads/main"]), before);
     assert!(fx.entry_marker().is_none());
-    // The first push creates the ledger at the new names, and marks the entry.
     fx.ok(&fx.work(), &["mission", "create", "M-EXAMPLE-BA", "Alpha"]);
     fx.ok(&fx.work(), &["ledger", "push", "First"]);
     assert!(fx
@@ -1659,7 +1597,6 @@ fn the_marker_is_set_after_the_move_and_retried_at_the_next_publish_after_a_fail
         return;
     }
     let fx = Fx::legacy("custom", true, FULL);
-    // The nexus refuses a push to its default branch, but takes the ledger refs.
     hook(
         &fx,
         "while read old new ref; do case \"$ref\" in refs/heads/main) echo 'main is protected' >&2; exit 1;; esac; done; exit 0",
@@ -1675,7 +1612,6 @@ fn the_marker_is_set_after_the_move_and_retried_at_the_next_publish_after_a_fail
     assert!(fx
         .refs_of(&fx.nexus())
         .contains(&"refs/tsk/ledgers/work-api/ledger".to_string()));
-    // The next publish tries again, and the nexus takes it now.
     std::fs::remove_file(fx.nexus().join("hooks/pre-receive")).unwrap();
     assert_success(&fx.tsk(&fx.work(), &["ledger", "push", "Publish"]));
     assert!(fx.entry_marker().is_some());
@@ -1698,12 +1634,10 @@ fn a_stray_old_docs_ref_is_deleted_when_contained_and_merged_into_the_new_docs_w
     assert_success(&fx.tsk(&fx.work(), &["ledger", "status"]));
     let new_docs = "refs/tsk/ledgers/work-api/docs";
     let old_docs = "refs/tsk/ledgers/work-api-docs";
-    // An older tsk recreated the old name with a commit the new one holds.
     let tip = git(&fx.nexus(), &["rev-parse", new_docs]);
     git(&fx.nexus(), &["update-ref", old_docs, &tip]);
     assert_success(&fx.tsk(&fx.work(), &["ledger", "fetch"]));
     assert!(!fx.ref_exists(&fx.nexus(), old_docs));
-    // Then with a commit of its own: it is merged in.
     let scratch = fx.root.path().join("stray");
     git(
         fx.root.path(),
@@ -1737,8 +1671,6 @@ fn a_stray_old_docs_ref_is_deleted_when_contained_and_merged_into_the_new_docs_w
     assert!(files.contains("from-the-old-tsk.md"), "{}", files);
 }
 
-// --- C. Older binaries ---------------------------------------------------------------------
-
 #[test]
 fn an_old_style_create_of_the_old_ref_name_is_refused_by_the_server_and_ls_remote_finds_nothing() {
     for p in ["refs/tsk/", "refs/heads/"] {
@@ -1752,7 +1684,6 @@ fn an_old_style_create_of_the_old_ref_name_is_refused_by_the_server_and_ls_remot
         write(&client.join("f"), "x\n");
         commit_all(&client, "first");
         let server = root.path().join("server.git");
-        // The new names exist, as after the move.
         git(
             &client,
             &[
@@ -1763,7 +1694,6 @@ fn an_old_style_create_of_the_old_ref_name_is_refused_by_the_server_and_ls_remot
                 &format!("HEAD:{}ledgers/x/docs", p),
             ],
         );
-        // What an older tsk does when it finds no ledger: create the old name.
         let refused = git_output(
             &client,
             &[
@@ -1780,7 +1710,6 @@ fn an_old_style_create_of_the_old_ref_name_is_refused_by_the_server_and_ls_remot
             "{}",
             String::from_utf8_lossy(&refused.stderr)
         );
-        // And it does not see the ledger under the name it asks for.
         let asked = git_output(
             &client,
             &[
@@ -1801,8 +1730,6 @@ fn the_new_binary_never_creates_a_ledger_while_a_legacy_or_backup_ref_exists() {
     }
     let fx = Fx::legacy("custom", true, FULL);
     let real = git(&fx.nexus(), &["rev-parse", "refs/tsk/ledgers/work-api"]);
-    // A marked entry whose data ref is gone, with only a backup left. The documents are still
-    // under their old name.
     git(
         &fx.nexus(),
         &[
@@ -1820,8 +1747,6 @@ fn the_new_binary_never_creates_a_ledger_while_a_legacy_or_backup_ref_exists() {
         r#"{{"id":"work-api","local":"laptop","ledger":"nexus","prefix":"WRK","ledger_refs":"{}"}}"#,
         marker
     ));
-    // The nexus takes no new ref, so the move cannot finish. The fetch does not make a new
-    // ledger in its place.
     hook(
         &fx,
         "zero=0000000000000000000000000000000000000000; while read old new ref; do [ \"$old\" = \"$zero\" ] && case \"$ref\" in refs/tsk/ledgers/work-api/ledger) echo 'no new refs' >&2; exit 1;; esac; done; exit 0",
@@ -1835,8 +1760,6 @@ fn the_new_binary_never_creates_a_ledger_while_a_legacy_or_backup_ref_exists() {
         "{:?}",
         names
     );
-    // With the nexus open again, the fetch finishes the move from the backup: the ledger it
-    // makes is the one that was there, not a new one.
     std::fs::remove_file(fx.nexus().join("hooks/pre-receive")).unwrap();
     std::fs::remove_file(fx.state().join("tsk/ledgers/work-api/remote-move.last")).ok();
     assert_success(&fx.tsk(&fx.work2(), &["ledger", "fetch"]));
@@ -1850,9 +1773,6 @@ fn the_new_binary_never_creates_a_ledger_while_a_legacy_or_backup_ref_exists() {
     assert!(fx.ok(&fx.work2(), &["mission", "list"]).contains("M-EXAMPLE-BA"));
 }
 
-/// A real older binary, named by `TSK_OLD_BIN`, stops at the marker and updates itself. CI
-/// builds the last release and sets `TSK_REQUIRE_OLD_BIN=1`, which turns a missing binary into
-/// a failure.
 #[test]
 fn an_old_binary_stops_at_the_marker_and_updates() {
     let Some(old) = std::env::var_os("TSK_OLD_BIN").map(PathBuf::from) else {
@@ -1884,7 +1804,6 @@ fn an_old_binary_stops_at_the_marker_and_updates() {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    // Run in a clone that has no store, as another machine would.
     let mut command = common::cmd(&old);
     command
         .args(["ledger", "fetch"])
@@ -1908,7 +1827,6 @@ fn an_old_binary_stops_at_the_marker_and_updates() {
         stderr(&output)
     );
     assert!(update_log.exists(), "the old binary did not run its update");
-    // It created no store, and pushed nothing.
     let store_after = std::fs::read_dir(fx.tsk_dir().join("repos"))
         .map(|d| d.count())
         .unwrap_or(0);

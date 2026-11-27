@@ -1,24 +1,3 @@
-//! The ledger home: one directory per repo, outside the code repo (ADR 0035).
-//!
-//! ```text
-//! <state>/ledgers/<key>/
-//!   .tsk-home        marker: layout, the nexus the home belongs to, the clones moved in
-//!   git/             tsk's bare clone: the ledger and documents objects and refs
-//!   ledger-db/       the Dolt database
-//!   ledger/          worktree of git/ that carries the Dolt file remote
-//!   docs/            worktree of git/ that holds the documents
-//!   scratch/ push.lock ledger-ref remote-tips dolt-server.* ...
-//! ```
-//!
-//! The key is the nexus entry id for a ledger in a nexus, so every clone and linked code
-//! worktree of one repo on a machine shares one home. A second nexus that uses the same
-//! entry id gets `<id>~<hash8>`. A ledger that lives in its repo has no stable identity across
-//! clones, so its home stays per clone: `_<clone-id>`. The code repo keeps `.git/tsk-clone-id`,
-//! `.git/tsk-repo-id` and `.git/tsk-ledger-home`, the name of its home, and nothing else.
-//!
-//! The per-clone files that git configuration names by path (`harness-names`, the robot
-//! signing key and signers file, the hooks) stay in `<state>/repos/<clone-id>/`.
-
 use std::path::{Path, PathBuf};
 
 use super::git::Git;
@@ -28,22 +7,14 @@ pub const LEDGERS_DIR: &str = "ledgers";
 pub const GIT_DIR_NAME: &str = "git";
 pub const LEDGER_DIR_NAME: &str = "ledger";
 pub const HOME_MARKER: &str = ".tsk-home";
-/// The file in the code repo's git directory that names its ledger home.
 pub const HOME_FILE: &str = "tsk-ledger-home";
-/// The directory of the per-clone files, and of the state of tsk 0.69.0 and earlier.
 pub const CLONES_DIR: &str = "repos";
-/// The layout number the marker of a home records.
 pub const HOME_LAYOUT: u32 = 1;
 
-/// How a home is named under `ledgers/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HomeKey {
-    /// A ledger in a nexus: the nexus entry id.
     Nexus(String),
-    /// The same entry id in a second nexus: the id and the first 8 hex characters of the
-    /// SHA-256 of the nexus identity.
     NexusAlt(String, String),
-    /// A ledger in its repo: the clone id.
     Clone(String),
 }
 
@@ -79,15 +50,10 @@ pub struct Home {
     key: HomeKey,
 }
 
-/// What a path-only caller finds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Opened {
-    /// The home of this clone. It may not exist on disk yet.
     Home(Home),
-    /// A store of tsk 0.69.0 or earlier exists in `repos/<clone-id>`, and its key is not
-    /// known yet: the move to a home waits for a caller that knows the ledger location.
     Pending(PathBuf),
-    /// The clone has no clone id, so it has no ledger state.
     None,
 }
 
@@ -131,13 +97,10 @@ impl Home {
         self.root.join(HOME_MARKER)
     }
 
-    /// The handle on the bare clone. Creates nothing.
     pub fn git(&self) -> Git {
         Git::new(self.git_dir())
     }
 
-    /// The bare clone, created when absent, and for a ledger in its repo set up to reach
-    /// the code repo's `origin` as the code repo does.
     pub fn ensure_git(&self, repo: &Repo, in_repo: bool) -> Result<Git, String> {
         let dir = self.git_dir();
         let git = Git::new(&dir);
@@ -153,8 +116,6 @@ impl Home {
         Ok(git)
     }
 
-    /// Repair the links between the bare clone and the worktrees when the state directory
-    /// moved: a worktree whose `.git` file names a missing directory.
     pub fn heal(&self) -> Result<(), String> {
         if !self.git_dir().join("HEAD").is_file() {
             return Ok(());
@@ -174,25 +135,17 @@ impl Home {
             args.extend(stale.iter().map(|p| p.to_string_lossy().into_owned()));
             self.git().run(args)?;
         }
-        // The store's `origin` names the `ledger` directory by path: it follows a moved state
-        // directory too.
         super::migrate_home::rewrite_store_url(self)
     }
 
-    /// True when the home holds a ledger store or a documents worktree.
     pub fn has_state(&self) -> bool {
         self.db().exists() || self.docs().exists()
     }
 }
 
-// --- The marker -----------------------------------------------------------------------
-
-/// What `.tsk-home` records.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marker {
-    /// The identity of the nexus the home belongs to, or empty when not known yet.
     pub nexus: String,
-    /// The clone ids whose legacy state was moved in.
     pub migrated: Vec<String>,
 }
 
@@ -246,8 +199,6 @@ pub(crate) fn write_atomic(file: &Path, text: &str) -> Result<(), String> {
         })
 }
 
-/// The identity of a nexus for the marker: the normalised URL, or for a local path its
-/// canonical spelling.
 pub fn nexus_identity(url: &str) -> String {
     if let Some(normal) = super::nexus::normalise_url(url) {
         return normal;
@@ -259,9 +210,6 @@ pub fn nexus_identity(url: &str) -> String {
         .unwrap_or_else(|_| trimmed.to_string())
 }
 
-// --- Finding the home ----------------------------------------------------------------
-
-/// `<state>/repos/<clone-id>`: the per-clone files, and the state of 0.69.0 and earlier.
 pub fn clone_state_dir(state_root: &Path, clone_id: &str) -> PathBuf {
     state_root.join(CLONES_DIR).join(clone_id)
 }
@@ -283,12 +231,6 @@ pub fn write_home_file(repo: &Repo, home: &Home) -> Result<(), String> {
     write_atomic(&home_file(repo), &format!("{}\n", home.key().dir_name()))
 }
 
-/// The home of this clone without moving or creating anything: a file read, no process.
-///
-/// 1. `.git/tsk-ledger-home`, when present.
-/// 2. Else, with a clone id: `ledgers/_<clone-id>` when it exists, else `Pending` when a
-///    store of 0.69.0 or earlier exists, else the provisional `_<clone-id>` with nothing on
-///    disk.
 pub fn peek(repo: &Repo, state_root: &Path) -> Result<Opened, String> {
     if let Some(name) = read_home_file(repo) {
         if let Some(key) = HomeKey::from_dir_name(&name) {
@@ -309,8 +251,6 @@ pub fn peek(repo: &Repo, state_root: &Path) -> Result<Opened, String> {
     Ok(Opened::Home(own))
 }
 
-/// [`peek`], and the move of the state of 0.69.0 and earlier when it is there and its key is
-/// known (ADR 0035). No network.
 pub fn open(repo: &Repo, state_root: &Path) -> Result<Opened, String> {
     let peeked = peek(repo, state_root)?;
     let Some(clone) = repo.read_clone_id()? else {
@@ -337,8 +277,6 @@ pub fn open(repo: &Repo, state_root: &Path) -> Result<Opened, String> {
     Ok(Opened::Home(home))
 }
 
-/// The home for `location`, created when absent. Moves the state of 0.69.0 and earlier in,
-/// makes the bare clone, repairs worktree links, and records the home in the code repo.
 pub fn for_location(
     repo: &Repo,
     state_root: &Path,
@@ -380,7 +318,6 @@ pub fn for_location(
     Ok(home)
 }
 
-/// The key of the home of `location`.
 fn key_for(state_root: &Path, location: &LedgerLocation, clone_id: &str) -> HomeKey {
     let Some(id) = location.repo_id() else {
         return HomeKey::Clone(clone_id.to_string());
@@ -395,8 +332,6 @@ fn key_for(state_root: &Path, location: &LedgerLocation, clone_id: &str) -> Home
     }
 }
 
-/// The ledger of this clone now resolves to another home than the one it used. Unpushed
-/// work in the old home stops the command; a clean, pushed home is left and named in a note.
 fn guard_key_flip(old: &Home, new: &Home) -> Result<(), String> {
     if let Some(work) = unpushed_work(old)? {
         return Err(format!(
@@ -415,14 +350,11 @@ fn guard_key_flip(old: &Home, new: &Home) -> Result<(), String> {
     Ok(())
 }
 
-/// What a home holds that no remote has: uncommitted or unpushed Dolt changes, uncommitted
-/// or unpushed documents. `None` when there is nothing, or no store.
 pub fn unpushed_work(home: &Home) -> Result<Option<String>, String> {
     use super::dolt::Dolt;
     let db = home.db();
     if db.join(".dolt").is_dir() {
         let dolt = Dolt::store(&db);
-        // A store with no row and nothing but its creation commits holds nothing to lose.
         let pending = super::store::dolt::pending_commits_of(&dolt);
         let replaceable = match &pending {
             Ok(commits) => super::store::dolt::is_creation_only_commits(commits),
@@ -466,12 +398,6 @@ pub fn unpushed_work(home: &Home) -> Result<Option<String>, String> {
     Ok(None)
 }
 
-// --- The bare clone of a ledger in its repo ------------------------------------------
-
-/// The settings of the code repo that a transport needs, copied to the bare clone: a bare
-/// clone has no `origin` of its own, and the code repo's git configuration (credentials, ssh
-/// command, proxy) no longer applies to it. `url.*` is not copied: the resolved URL already
-/// includes the rewrite.
 const COPIED_PATTERN: &str = "^(core\\.sshcommand|credential\\..*|http\\..*|protocol\\..*)$";
 const COPIED_LIST_KEY: &str = "tsk.copiedkeys";
 
@@ -483,8 +409,6 @@ fn configure_origin(repo: &Repo, bare: &Git) -> Result<(), String> {
     {
         return Ok(());
     }
-    // The settings are read again only when a file that can change them did: the stamp names
-    // the git configuration files of the code repo and the user, by size and time.
     let stamp = config_stamp(repo);
     let stamp_file = bare.dir().join(STAMP_FILE);
     let current = std::fs::read_to_string(&stamp_file).unwrap_or_default();
@@ -498,11 +422,8 @@ fn configure_origin(repo: &Repo, bare: &Git) -> Result<(), String> {
     Ok(())
 }
 
-/// The file in the bare clone that records the configuration the settings were copied from.
 const STAMP_FILE: &str = "tsk-config-stamp";
 
-/// A line for each git configuration file that exists and can set the remote or its transport
-/// for the code repo: its path, size and modification time.
 fn config_stamp(repo: &Repo) -> String {
     let mut files = vec![
         repo.common_dir.join("config"),
@@ -551,8 +472,6 @@ fn copy_origin(repo: &Repo, bare: &Git) -> Result<(), String> {
         .run_line(["rev-parse", "--show-toplevel"])
         .map(PathBuf::from)
         .unwrap_or_else(|_| repo.common_dir.clone());
-    // `remote get-url` expands `url.*.insteadOf` and, with `--push`, `pushInsteadOf`, and
-    // starts no connection.
     let fetch_url = repo
         .git
         .run_line(["remote", "get-url", super::location::IN_REPO_REMOTE])
@@ -580,9 +499,6 @@ fn copy_origin(repo: &Repo, bare: &Git) -> Result<(), String> {
         Some("+refs/heads/*:refs/remotes/origin/*"),
     )?;
 
-    // The effective values of the transport settings, read where includeIf blocks are
-    // evaluated: in the code repo. A value set for one command (`-c`, the environment) is
-    // not a setting of the repo.
     let mut copied: Vec<String> = Vec::new();
     if let Ok(listing) = repo.git.run([
         "config",
@@ -592,7 +508,6 @@ fn copy_origin(repo: &Repo, bare: &Git) -> Result<(), String> {
         "--includes",
         COPIED_PATTERN,
     ]) {
-        // With `-z` and `--show-scope`: the scope, NUL, the key, a newline, the value, NUL.
         let mut tokens = listing.split('\0');
         while let (Some(scope), Some(entry)) = (tokens.next(), tokens.next()) {
             let Some((key, value)) = entry.split_once('\n') else {
@@ -643,8 +558,6 @@ fn set_config(git: &Git, key: &str, value: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-/// A relative filesystem path made absolute against the top of the work tree. A URL, and the
-/// scp-like `host:path` form, stay as they are.
 fn absolute_if_local(url: &str, top: &Path) -> String {
     let url = url.trim();
     if url.contains("://") {
@@ -673,9 +586,6 @@ fn absolute_path(path: &str, top: &Path) -> String {
         .into_owned()
 }
 
-// --- SHA-256, for the suffix of a second nexus ---------------------------------------
-
-/// The first 8 hex characters of the SHA-256 of `text`.
 pub fn hash8(text: &str) -> String {
     sha256_hex(text.as_bytes())[..8].to_string()
 }
@@ -783,7 +693,6 @@ mod tests {
 
     #[test]
     fn a_nexus_id_and_a_clone_id_never_name_the_same_directory() {
-        // A repo id starts with a lowercase letter or a digit; a clone key starts with `_`.
         assert!(!super::super::nexus::valid_repo_id("_tsk-1234"));
         assert!(!super::super::nexus::valid_repo_id("a~b"));
     }

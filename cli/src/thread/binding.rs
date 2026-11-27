@@ -12,11 +12,8 @@ pub const MARKER_SKIP_FILE: &str = "tsk-thread-skip";
 const SKIP_SENTENCE: &str =
     "If the user wants to work without a thread, run `tsk thread skip` instead.";
 
-/// The prompt for a ledger with no mission records.
 pub const UNBOUND_PROMPT: &str = "No thread binding was found for this session or worktree. Use the AskUserQuestion tool to ask which mission to work: offer your best-inferred candidate (from `tsk mission list`, or anything already said this session) as one selectable option, one or two other unblocked missions as alternatives, and leave free text open for anything else. Once answered, run /tsk:start-thread for it, or /tsk:resume-thread <thread-id> if an existing thread is named instead. If the user wants to work without a thread, run `tsk thread skip` instead.";
 
-/// The prompt for a ledger with mission records: it offers the missions not done, as
-/// `tsk mission list` prints them. With no lines it is [`UNBOUND_PROMPT`].
 pub fn unbound_prompt(mission_lines: &[String]) -> String {
     if mission_lines.is_empty() {
         return UNBOUND_PROMPT.to_string();
@@ -28,41 +25,30 @@ pub fn unbound_prompt(mission_lines: &[String]) -> String {
     )
 }
 
-/// One thread a robot is bound to, as the unbound prompt lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RobotThread {
     pub id: String,
     pub mission: Option<String>,
-    /// The timestamp of the latest continuation entry.
     pub latest: Option<String>,
-    /// Who holds the thread, as a person reads it, when a session holds it. `None` when the
-    /// thread is paused (ADR 0032).
     pub held_by: Option<String>,
-    /// The name of the robot that holds the thread, when a session holds it and its actor is known.
     pub holder_robot: Option<String>,
 }
 
-/// The thread a robot holds: a start or resume of it after its latest pause (ADR 0032).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Holds {
     pub thread: String,
     pub mission: Option<String>,
 }
 
-/// A registered robot and its threads, latest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Robot {
     pub name: String,
     pub threads: Vec<RobotThread>,
-    /// The harness instances that ran as the robot: its own registrations, and the
-    /// instances of the sessions it was the primary actor of.
     pub instances: Vec<String>,
-    /// The thread it holds. A robot that holds a thread is busy.
     pub holds: Option<Holds>,
 }
 
 impl Robot {
-    /// Busy while it holds a thread, as `busy (holds <thread id> <mission>)`. Free otherwise.
     pub fn state(&self) -> RobotState {
         match &self.holds {
             Some(holds) => RobotState::Busy(holds.render()),
@@ -70,8 +56,6 @@ impl Robot {
         }
     }
 
-    /// The missions of its threads: the held thread's mission first, then the others latest
-    /// first, each once. A thread with no mission adds none.
     pub fn missions(&self) -> Vec<String> {
         let held = self.holds.as_ref().and_then(|h| h.mission.clone());
         let mut missions: Vec<String> = Vec::new();
@@ -97,8 +81,6 @@ impl Holds {
     }
 }
 
-/// The part of a session or instance key that a cloud session ID and its harness instance
-/// share: `session_X`, `cse_X` and `cloud:cse_X` all give `X`.
 pub fn session_key(id: &str) -> &str {
     let id = id.rsplit(':').next().unwrap_or(id);
     id.strip_prefix("session_")
@@ -106,12 +88,9 @@ pub fn session_key(id: &str) -> &str {
         .unwrap_or(id)
 }
 
-/// Whether a robot is busy, as `tsk actor list` shows it. A robot is busy while it holds a
-/// thread, which the ledger alone says (ADR 0032).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RobotState {
     Free,
-    /// Busy, with what it holds: `holds <thread id> <mission or no-mission>`.
     Busy(String),
 }
 
@@ -124,7 +103,6 @@ impl RobotState {
     }
 }
 
-/// One robot as `tsk actor list` shows it: its state and its missions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RobotStatus {
     pub name: String,
@@ -132,7 +110,6 @@ pub struct RobotStatus {
     pub missions: Vec<String>,
 }
 
-/// The state and missions of each robot, from the ledger.
 pub fn robot_states(
     store: &dyn crate::ledger::store::LedgerStore,
 ) -> Result<Vec<RobotStatus>, String> {
@@ -146,8 +123,6 @@ pub fn robot_states(
         .collect())
 }
 
-/// The registered robots, the one with the latest thread first and robots with no thread
-/// last, from the actors and the thread bindings.
 pub fn robots(store: &dyn crate::ledger::store::LedgerStore) -> Result<Vec<Robot>, String> {
     let rows = super::ops::list_rows(store)?;
     let registrations = store.instances_list()?;
@@ -230,8 +205,6 @@ fn thread_text(thread: &RobotThread) -> String {
     )
 }
 
-/// One line of the robot list: name, free or `busy (holds <thread id> <mission>)`, then its
-/// threads, with the state of each. The columns are tab-separated.
 fn robot_line(robot: &Robot) -> String {
     let threads: Vec<String> = robot.threads.iter().map(thread_text).collect();
     format!(
@@ -257,16 +230,11 @@ fn missions_part(mission_lines: &[String]) -> String {
     }
 }
 
-/// Every robot, the free robots first, then the busy robots, each group in the order of
-/// `robots` (the latest thread first). A busy robot stays in the list: it takes a new thread
-/// or no thread (ADR 0032).
 fn ordered_robots(robots: &[Robot]) -> Vec<&Robot> {
     let (free, busy): (Vec<_>, Vec<_>) = robots.iter().partition(|robot| robot.holds.is_none());
     free.into_iter().chain(busy).collect()
 }
 
-/// The prompt for a session that is bound to a thread and has no robot: which robot this
-/// session is. The free robots come first, then the busy robots, each marked.
 pub fn robot_only_prompt(thread_id: &str, robots: &[Robot]) -> String {
     let names: Vec<String> = ordered_robots(robots)
         .iter()
@@ -296,10 +264,6 @@ fn choose_robot_prompt(robots: &[Robot], mission_lines: &[String]) -> String {
     )
 }
 
-/// The prompt for an unbound session, robot first. With no robot registered for this
-/// session and robots in the ledger, it asks which robot this session is, from every robot,
-/// the free ones first. With a robot that has threads, it offers them. Otherwise it is
-/// [`unbound_prompt`].
 pub fn robot_first_prompt(
     current: Option<&str>,
     robots: &[Robot],
@@ -327,8 +291,6 @@ pub fn robot_first_prompt(
     }
 }
 
-/// [`robot_only_prompt`] for a bound session with no robot, or `None` when it has a
-/// robot or the ledger has none.
 pub fn bound_robot_prompt(session: &Session, thread_id: &str) -> Option<String> {
     if crate::actor::current(session).ok().flatten().is_some() {
         return None;
@@ -340,7 +302,6 @@ pub fn bound_robot_prompt(session: &Session, thread_id: &str) -> Option<String> 
     Some(robot_only_prompt(thread_id, &robots))
 }
 
-/// [`robot_first_prompt`] for this session, read from its ledger store.
 pub fn session_unbound_prompt(session: &Session, mission_lines: &[String]) -> String {
     let current = crate::actor::current(session)
         .ok()
@@ -375,17 +336,10 @@ impl fmt::Display for Binding {
     }
 }
 
-/// This session's binding. A cloud session is looked up by its session ID. A local code
-/// worktree is looked up by its actor key. A worktree that has no row but still has the
-/// older marker file gets a row from the file, and the file is removed: a local write,
-/// pushed with the next push. With no ledger store yet the marker is read as it is.
 pub fn resolve(session: &Session) -> Result<Option<Binding>, String> {
     resolve_with(session, true)
 }
 
-/// [`resolve`] for a command that reads the ledger store as it is and never fetches or
-/// writes: it reads a marker file but does not migrate it. `None` when the store does not
-/// exist.
 pub fn resolve_local(session: &Session) -> Result<Option<Binding>, String> {
     if session.store.exists_locally()? {
         resolve_with(session, false)
@@ -429,7 +383,6 @@ fn resolve_with(session: &Session, migrate: bool) -> Result<Option<Binding>, Str
     };
     if let Some(row) = rows.iter().find(|row| row.instance == actor) {
         if marker.is_some() && migrate {
-            // The row is the binding. A marker beside it is left over from before.
             let _ = remove_marker(session);
         }
         return Ok(binding_of(row));
@@ -441,7 +394,6 @@ fn resolve_with(session: &Session, migrate: bool) -> Result<Option<Binding>, Str
             thread_id: id.clone(),
             registered_at: utc_now(),
         };
-        // A ledger that refuses the write keeps the marker, and the binding still reads.
         if session.store.binding_set(&row).is_ok() {
             let _ = remove_marker(session);
         }
@@ -473,14 +425,10 @@ pub fn remove_marker(session: &Session) -> Result<(), String> {
     }
 }
 
-/// Bind this session or worktree to a thread, replacing its earlier binding. A local
-/// bind is a ledger write: the caller pushes it. A marker file left over from before is
-/// removed.
 pub fn bind_current(session: &Session, thread_id: &str) -> Result<(), String> {
     bind_current_at(session, thread_id, utc_now())
 }
 
-/// [`bind_current`] with the time the binding is registered at.
 pub fn bind_current_at(
     session: &Session,
     thread_id: &str,
@@ -499,8 +447,6 @@ pub fn bind_current_at(
     Ok(())
 }
 
-/// Remove this session's or worktree's binding, and a marker file left over from before.
-/// Returns the kind it removed.
 pub fn unbind_current(session: &Session) -> Result<BindingKind, String> {
     let (actor, kind) = session.actor_key()?.ok_or_else(no_clone_id)?;
     session.store.binding_remove(&actor)?;
@@ -515,8 +461,6 @@ pub fn no_clone_id() -> String {
         .to_string()
 }
 
-/// The missions not done, as `tsk mission list --porcelain` prints them. The lines stay
-/// tab-separated: they are context for the agent, not for a terminal. Do not align them.
 pub fn open_mission_lines(missions: &[Mission]) -> Vec<String> {
     missions
         .iter()
@@ -525,9 +469,6 @@ pub fn open_mission_lines(missions: &[Mission]) -> Vec<String> {
         .collect()
 }
 
-/// Where this session's or worktree's skip is recorded: a file in the git directory,
-/// beside the worktree marker, so it is local and never pushed. A cloud session has a
-/// file of its own, named for its session ID.
 pub fn skip_path(session: &Session) -> PathBuf {
     match &session.cloud_session {
         Some(cloud) => {
@@ -617,7 +558,6 @@ mod tests {
         assert!(text.ends_with(SKIP_SENTENCE));
     }
 
-    /// A robot that holds the thread `id` of mission `mission`.
     fn holding(mut robot: Robot, id: &str, mission: &str) -> Robot {
         robot.holds = Some(Holds {
             thread: id.to_string(),
@@ -628,7 +568,6 @@ mod tests {
 
     #[test]
     fn a_robot_that_holds_a_thread_is_listed_after_the_free_robots_and_marked_busy() {
-        // The busy robot has the latest thread, so it would come first by date.
         let busy = holding(
             robot("Busy", &[("aaaaaaaa", "M-EXAMPLE-BA", "2026-11-13T10:00:00Z")]),
             "aaaaaaaa",
@@ -662,7 +601,6 @@ mod tests {
         assert!(!text.contains("list_sessions"), "{}", text);
         assert!(!text.contains("--open"), "{}", text);
 
-        // With every robot busy the list stays whole and a new robot is still offered.
         let all = vec![
             holding(robot("Free", &[]), "cccccccc", "M-EXAMPLE-BP"),
             holding(robot("Busy", &[]), "dddddddd", "M-EXAMPLE-BT"),

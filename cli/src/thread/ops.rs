@@ -28,19 +28,12 @@ pub struct ResumeOutcome {
     pub thread_id: String,
     pub latest: String,
     pub warning: String,
-    /// The thread's mission as `(id, name)`: its name comes from the mission record.
     pub mission: Option<(String, String)>,
-    /// The task of the latest entry as `(id, description)`, when the mission has it.
     pub task: Option<(String, String)>,
-    /// The cloud session ID in the `session_` form `set_session_title` takes, and the
-    /// title, in a cloud session with a title.
     pub session_title: Option<(String, String)>,
-    /// A note when the latest entry was written by an older tsk.
     pub version_note: Option<String>,
 }
 
-/// The cloud session ID that the session tools take: `CLAUDE_CODE_REMOTE_SESSION_ID`
-/// holds `cse_X`, and `set_session_title` takes `session_X`.
 pub fn cloud_session_id(cloud: &str) -> String {
     match cloud.strip_prefix("cse_") {
         Some(rest) => format!("session_{}", rest),
@@ -48,18 +41,11 @@ pub fn cloud_session_id(cloud: &str) -> String {
     }
 }
 
-/// What a bound thread's mission and latest entry say, resolved against the mission
-/// records, for the resume output and the session start context.
 pub struct Facts {
     pub mission: Option<(String, String)>,
     pub task: Option<(String, String)>,
 }
 
-/// The mission name and the task description of a thread's latest entry. The mission is
-/// the thread's own, else the one the entry names. The task is looked up in the mission the
-/// entry names, else in the thread's own, and its label names that mission when it is not
-/// the thread's own (a pause written before the thread changed mission). Either is None when
-/// no record has it.
 pub fn facts_of(info: &ThreadInfo, latest: Option<&entry::Entry>, missions: &[Mission]) -> Facts {
     let entry_mission = latest.and_then(|e| e.mission_id.clone());
     let mission_id = thread_mission(info).or_else(|| entry_mission.clone());
@@ -88,36 +74,25 @@ pub fn facts_of(info: &ThreadInfo, latest: Option<&entry::Entry>, missions: &[Mi
 #[derive(Debug, PartialEq, Serialize)]
 pub struct ListRow {
     pub id: String,
-    /// `urn:tsk:thread:<ledger-id>:<thread-id>`; null on a ledger below layout 12.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub urn: Option<String>,
     pub mission_id: Option<String>,
     pub mission_link: String,
     pub latest_whats_next: Option<String>,
     pub latest_timestamp: Option<String>,
-    /// The actors bound to the thread, oldest binding first. Empty when none is.
     pub actors: Vec<ListActor>,
-    /// `paused` or `held` (ADR 0032, decision 4).
     pub state: &'static str,
-    /// The session that holds the thread, or null when it is paused.
     pub holder: Option<Holder>,
 }
 
-/// The harness instance that holds a thread: the one whose binding is later than the
-/// latest pause of the thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Holder {
-    /// The instance key of the holder.
     pub instance: String,
-    /// The name of the actor behind the instance, or null when none is known.
     pub robot: Option<String>,
-    /// The time the holder took the thread: the `registered_at` of its binding.
     pub since: String,
 }
 
 impl Holder {
-    /// How a person reads the holder: `<robot> (<short instance>)`, or the short instance
-    /// alone when no actor is known.
     pub fn label(&self) -> String {
         match &self.robot {
             Some(robot) => format!("{} ({})", robot, short_instance(&self.instance)),
@@ -126,8 +101,6 @@ impl Holder {
     }
 }
 
-/// An instance key cut short for a person: a cloud session ID keeps its first eight
-/// characters after the `cse_` prefix, and a worktree key (`<clone-id>/<name>`) stays as it is.
 pub fn short_instance(instance: &str) -> String {
     if instance.contains('/') {
         return instance.to_string();
@@ -138,7 +111,6 @@ pub fn short_instance(instance: &str) -> String {
         .collect()
 }
 
-/// Whether a thread is paused or held (ADR 0032, decision 4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThreadState {
     Paused,
@@ -161,8 +133,6 @@ impl ThreadState {
     }
 }
 
-/// True when the time `a` is later than the time `b`. Two UTC timestamps compare as
-/// instants. A value that is not a timestamp compares as text.
 fn is_later(a: &str, b: &str) -> bool {
     match (parse_utc(a), parse_utc(b)) {
         (Some(a), Some(b)) => a > b,
@@ -170,13 +140,8 @@ fn is_later(a: &str, b: &str) -> bool {
     }
 }
 
-/// The time given to a pause entry that has no timestamp. Such an entry was written before
-/// timestamps and before ADR 0032, so it is a real pause, at a time no later than the day the
-/// ADR took effect. A binding registered up to that time is not a holder.
 pub const LEGACY_PAUSE_TIME: &str = "2026-11-14T00:00:00Z";
 
-/// The time of the latest pause of a thread, or `None` when it has no entry. An entry with no
-/// timestamp counts as a pause at [`LEGACY_PAUSE_TIME`].
 pub fn latest_pause(entries: &[entry::StoredEntry]) -> Option<String> {
     entries
         .iter()
@@ -195,10 +160,6 @@ pub fn latest_pause(entries: &[entry::StoredEntry]) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The state of a thread from its bindings and the time of its latest pause. The holder is
-/// the instance of the binding with the latest `registered_at`, when that time is later than
-/// the latest pause (a thread with no pause and a binding is held). Otherwise the thread is
-/// paused, and so is a thread with no binding. `robot_of` names the actor behind an instance.
 pub fn thread_state(
     thread_id: &str,
     latest_pause: Option<&str>,
@@ -223,7 +184,6 @@ pub fn thread_state(
     }
 }
 
-/// The state of a thread as the ledger holds it: see [`thread_state`].
 fn thread_state_of(
     id: &str,
     entries: &[entry::StoredEntry],
@@ -241,13 +201,10 @@ fn thread_state_of(
     )
 }
 
-/// One actor bound to a thread, as `tsk thread list` prints it.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct ListActor {
     pub actor: String,
     pub kind: &'static str,
-    /// The name of the actor this harness instance registered as (`tsk actor register`),
-    /// or null when it registered none.
     pub name: Option<String>,
 }
 
@@ -288,8 +245,6 @@ pub fn entries_of(store: &dyn LedgerStore, id: &str) -> Result<Vec<entry::Stored
     parse_store(&lines.join("\n"), &store.describe_thread(id))
 }
 
-/// The mission ID at the start of a briefing's file name: `M-` and the groups of capitals
-/// and digits that follow, up to the slug. `M-EXAMPLE-CH-04-official-ledger.md` is `M-EXAMPLE-CH-04`.
 pub fn mission_id_of_file(path: &str) -> Option<String> {
     let name = Path::new(path).file_name()?.to_str()?;
     let stem = name.strip_suffix(".md").unwrap_or(name);
@@ -305,20 +260,12 @@ pub fn mission_id_of_file(path: &str) -> Option<String> {
     (groups.len() >= 2 && groups[0] == "M").then(|| groups.join("-"))
 }
 
-/// The mission a thread works: the stored ID, else the ID in the file name of its
-/// briefing path. A thread made before layout version 5 stores only the briefing path.
-/// The derived ID is never written back.
 pub fn thread_mission(info: &ThreadInfo) -> Option<String> {
     info.mission_id
         .clone()
         .or_else(|| info.briefing_path.as_deref().and_then(mission_id_of_file))
 }
 
-/// The session title for an actor and the mission its thread works: `<mission>: <name>`,
-/// `NO-MISSION: <name>` with no mission, the mission alone with no actor, and `None` with
-/// neither (GitHub issue #7).
-/// The mission part of the title of a session whose thread has no mission, or that has no
-/// thread.
 pub const NO_MISSION_TITLE: &str = "NO-MISSION";
 
 pub fn session_title(actor: Option<&str>, mission: Option<&str>) -> Option<String> {
@@ -330,16 +277,11 @@ pub fn session_title(actor: Option<&str>, mission: Option<&str>) -> Option<Strin
     }
 }
 
-/// The briefing document of a mission that has no record: a document at
-/// `missions/<category>/<ID>-<slug>.md` or `missions/<category>/<ID>.md`. The first in
-/// path order when several match.
 pub fn find_briefing(store: &dyn LedgerStore, mission_id: &str) -> Result<Option<String>, String> {
     let found = store.doc_list("missions/")?.into_iter().find(|path| {
         let parts: Vec<&str> = path.split('/').collect();
         parts.len() == 3 && mission_id_of_file(parts[2]).as_deref() == Some(mission_id)
     });
-    // A ledger below layout 14 names the document as the upgrade will, so a thread that
-    // stores the path keeps a path that exists once the files are renamed.
     match found {
         Some(path) => Ok(Some(store.doc_resolve(&path)?.unwrap_or(path))),
         None => Ok(None),
@@ -353,9 +295,6 @@ pub fn no_such_mission(mission_id: &str) -> String {
     )
 }
 
-/// Check that a mission exists. A mission exists when it has a record or, in a ledger not
-/// yet moved to records, a briefing document. Returns the briefing path of a mission with
-/// no record, and `None` for a mission with a record.
 fn checked_mission(store: &dyn LedgerStore, mission_id: &str) -> Result<Option<String>, String> {
     if store.missions_load()?.iter().any(|m| m.id == mission_id) {
         return Ok(None);
@@ -365,14 +304,8 @@ fn checked_mission(store: &dyn LedgerStore, mission_id: &str) -> Result<Option<S
     ))
 }
 
-/// Mint a thread and bind this session or worktree to it. With a mission ID the thread
-/// works that mission (an unknown ID is refused). With none the thread has no mission.
 pub fn start(session: &Session, mission_id: Option<&str>) -> Result<StartOutcome, String> {
     let store = session.store.as_ref();
-    // A start mints a thread of its own. It does not ask origin first: the record of the
-    // last fetch stands in for what origin holds, and a push that finds origin moved is
-    // rejected and retried after a fetch. When the checks fail on that older view, they
-    // run again on a fresh one, so an error is always about what origin holds.
     store.trust_last_fetch();
     let checked = match checked_start(session, mission_id) {
         Ok(checked) => checked,
@@ -400,15 +333,11 @@ pub fn start(session: &Session, mission_id: Option<&str>) -> Result<StartOutcome
     Ok(StartOutcome::Started(id))
 }
 
-/// What the checks of a start found.
 enum Started {
-    /// This session or worktree is bound to the thread already.
     Bound(String),
-    /// Free to start, with the briefing path of a mission that has no record.
     Free(Option<String>),
 }
 
-/// The refresh of a start, then its checks: no binding yet, and a mission that exists.
 fn checked_start(session: &Session, mission_id: Option<&str>) -> Result<Started, String> {
     session.refresh()?;
     let store = session.store.as_ref();
@@ -422,15 +351,11 @@ fn checked_start(session: &Session, mission_id: Option<&str>) -> Result<Started,
     Ok(Started::Free(briefing))
 }
 
-/// What `tsk thread set mission` did: the thread, and the mission it now works.
 pub struct MissionSet {
     pub thread_id: String,
     pub mission_id: Option<String>,
 }
 
-/// Attach a mission to a thread, change it, or detach it (`mission_id` of `None`). The
-/// thread is the one given, else the one this session or worktree is bound to. Earlier
-/// continuation entries keep the mission they were written with.
 pub fn set_mission(
     session: &Session,
     mission_id: Option<&str>,
@@ -455,7 +380,6 @@ pub fn set_mission(
         Some(mission_id) => checked_mission(store, mission_id)?,
         None => None,
     };
-    // A local write. It goes out with the next push (ADR 0019).
     store.thread_set_mission(&id, mission_id, briefing.as_deref())?;
     eprintln!("{}", NOT_PUBLISHED_NOTE);
     Ok(MissionSet {
@@ -464,7 +388,6 @@ pub fn set_mission(
     })
 }
 
-/// The error for a task ID on a thread that has no mission.
 pub fn no_mission_for_task(thread_id: &str) -> String {
     format!(
         "error: thread {} has no mission, so it has no tasks. Attach a mission with tsk thread set mission <mission-id>, or pass an empty task ID",
@@ -472,7 +395,6 @@ pub fn no_mission_for_task(thread_id: &str) -> String {
     )
 }
 
-/// The latest pause entry's what's next for a thread, if it has one.
 pub fn latest_whats_next(store: &dyn LedgerStore, id: &str) -> Result<Option<String>, String> {
     Ok(entries_of(store, id)?
         .last()
@@ -480,10 +402,6 @@ pub fn latest_whats_next(store: &dyn LedgerStore, id: &str) -> Result<Option<Str
         .filter(|text| !text.trim().is_empty()))
 }
 
-/// The task to record: empty stays empty. A thread with no mission has no tasks, so a
-/// task ID on it is refused. When the mission has a record, a task ID must
-/// name one of its tasks, and `T-1` is written as `T-01`. A mission with no record has no
-/// tasks to check against.
 fn checked_task(
     missions: &[Mission],
     thread_id: &str,
@@ -500,10 +418,6 @@ fn checked_task(
     }
 }
 
-/// The time a pause is stamped with: now, or the latest binding time of the thread when that
-/// is later than now. A resume registers its binding up to one second after the clock (see
-/// [`binding_time`]), and a pause in that second must not be earlier than the binding, or
-/// the thread would stay held after the pause.
 pub fn pause_time(now: u64, thread_id: &str, bindings: &[BindingRow]) -> String {
     let latest_binding = bindings
         .iter()
@@ -517,10 +431,6 @@ pub fn pause_time(now: u64, thread_id: &str, bindings: &[BindingRow]) -> String 
 pub fn pause(session: &Session, id: &str, task_id: &str, whats_next: &str) -> Result<(), String> {
     check_thread_id(id)?;
     let store = session.store.as_ref();
-    // A pause writes a row of its own. It does not ask origin first: the record of the last
-    // fetch stands in for what origin holds, and a push that finds origin moved is rejected
-    // and retried after a fetch. When the checks below fail on that older view, they run
-    // again on a fresh one, so an error is always about what origin holds.
     store.trust_last_fetch();
     let (info, task_id) = match checked_pause(session, id, task_id) {
         Ok(checked) => checked,
@@ -541,7 +451,6 @@ pub fn pause(session: &Session, id: &str, task_id: &str, whats_next: &str) -> Re
     ensure_on_an_origin_branch(code_git, &code_ref, &code_commit)?;
     let timestamp = pause_time(now_secs(), id, &store.bindings_list()?);
     let written_by = session.written_by()?;
-    // The write is made with the commit of the push, in one process.
     store.continuation_append_deferred(
         id,
         &NewEntry {
@@ -567,8 +476,6 @@ pub fn pause(session: &Session, id: &str, task_id: &str, whats_next: &str) -> Re
     session.push(&format!("Pause thread {}: {}", id, task_id))
 }
 
-/// The refresh of a pause, then the checks of the thread and the task against it: what the
-/// thread stores, and the task to record.
 fn checked_pause(
     session: &Session,
     id: &str,
@@ -626,15 +533,11 @@ fn current_branch_ref(git: &Git) -> Result<String, String> {
     }
 }
 
-/// True when HEAD is detached: it names a commit and no branch.
 fn is_detached(git: &Git) -> bool {
     git.output(["symbolic-ref", "--quiet", "HEAD"])
         .is_ok_and(|(_, output)| output.status.code() == Some(1))
 }
 
-/// The branch a pause records for a detached HEAD (a harness worktree starts detached): the
-/// origin branch that holds the commit, origin's default branch first, as `refs/heads/<name>`.
-/// `None` when no origin branch holds it, after one fetch.
 fn detached_ref(git: &Git, commit: &str) -> Option<String> {
     let holders = |git: &Git| -> Vec<String> {
         git.run([
@@ -669,8 +572,6 @@ fn detached_ref(git: &Git, commit: &str) -> Option<String> {
 }
 
 fn ensure_on_an_origin_branch(git: &Git, code_ref: &str, commit: &str) -> Result<(), String> {
-    // The remote-tracking branches the last fetch left say whether a branch on origin
-    // holds the commit. Only when they do not is origin asked.
     if on_an_origin_branch(git, commit)? {
         return Ok(());
     }
@@ -693,7 +594,6 @@ fn ensure_on_an_origin_branch(git: &Git, code_ref: &str, commit: &str) -> Result
     Ok(())
 }
 
-/// True when a remote-tracking branch of origin holds `commit`, as the clone last fetched.
 fn on_an_origin_branch(git: &Git, commit: &str) -> Result<bool, String> {
     let listing = git.run([
         "for-each-ref",
@@ -719,10 +619,6 @@ fn is_branch_ref(target: &str) -> bool {
         .is_some_and(|name| !name.is_empty() && !name.contains(char::is_whitespace))
 }
 
-/// The time a resume registers its binding at: now, or the second after the latest pause or
-/// the latest binding of another instance, when that time is not before now. Times have a
-/// resolution of one second, so a resume in the second of a pause would otherwise leave the
-/// thread paused, and a take-over in the second of the holder's binding would tie with it.
 pub fn binding_time(
     now: u64,
     latest_pause: Option<&str>,
@@ -735,7 +631,6 @@ pub fn binding_time(
     )
 }
 
-/// The error for a resume of a thread that another session holds.
 pub fn held_error(id: &str, holder: &Holder) -> String {
     format!(
         "error: thread {} is held by {} since {}. A thread has one open session at a time (ADR 0032). If that session no longer runs, take the thread over: tsk thread resume {} --take-over",
@@ -746,9 +641,6 @@ pub fn held_error(id: &str, holder: &Holder) -> String {
     )
 }
 
-/// The holder of a thread when it is another harness instance than this session or worktree.
-/// `None` when the thread is paused, when this instance holds it, or when the ledger cannot
-/// say.
 pub fn other_holder(session: &Session, id: &str) -> Option<Holder> {
     match hold_here(session, id)? {
         HoldHere::Other(holder) => Some(holder),
@@ -756,7 +648,6 @@ pub fn other_holder(session: &Session, id: &str) -> Option<Holder> {
     }
 }
 
-/// Who holds a thread, from the point of view of this session or worktree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HoldHere {
     Paused,
@@ -764,8 +655,6 @@ pub enum HoldHere {
     Other(Holder),
 }
 
-/// Whether a thread is paused, held by this harness instance or held by another. `None` when
-/// the ledger cannot say.
 pub fn hold_here(session: &Session, id: &str) -> Option<HoldHere> {
     let store = session.store.as_ref();
     let entries = entries_of(store, id).ok()?;
@@ -779,8 +668,6 @@ pub fn hold_here(session: &Session, id: &str) -> Option<HoldHere> {
     })
 }
 
-/// What a session that is bound to a thread, which another session holds, is told: not to
-/// work the thread, and the choices.
 pub fn held_note(id: &str, holder: &Holder) -> String {
     format!(
         "Thread {} is held by {} since {}, so this session does not hold it. Do not work the thread. Tell the person. If that session no longer runs, and the person confirms, run: tsk thread resume {} --take-over. Otherwise work with no thread (tsk thread skip) or start another thread.",
@@ -791,10 +678,6 @@ pub fn held_note(id: &str, holder: &Holder) -> String {
     )
 }
 
-/// Bind this session or worktree to a thread and read its latest entry. A thread that
-/// another harness instance holds is refused, unless `take_over` is set. Every resume
-/// writes the binding again, so its `registered_at` is later than the latest pause and the
-/// thread is held by this instance.
 pub fn resume(session: &Session, id: &str, take_over: bool) -> Result<ResumeOutcome, String> {
     check_thread_id(id)?;
     refresh_for_binding(session)?;
@@ -816,7 +699,6 @@ pub fn resume(session: &Session, id: &str, take_over: bool) -> Result<ResumeOutc
         }
     }
 
-    // The binding is a local write. It goes out with the next push (ADR 0019).
     let this_instance = session.actor_key()?.map(|(instance, _)| instance);
     let latest_other = store
         .bindings_list()?
@@ -869,8 +751,6 @@ pub fn resume(session: &Session, id: &str, take_over: bool) -> Result<ResumeOutc
     })
 }
 
-/// The resume JSON: `thread_id`, `latest` (as stored), `warning`, then `mission`
-/// (`{"id","name"}` or null) and `task` (`{"id","description"}` or null).
 pub fn render_resume(outcome: &ResumeOutcome) -> String {
     #[derive(Serialize)]
     struct Mission<'a> {
@@ -921,9 +801,6 @@ pub fn render_resume(outcome: &ResumeOutcome) -> String {
     )
 }
 
-/// The lines a pause prints after `paused:<thread-id>`, which stand in for the checks a
-/// person would run by hand: the code worktree, the code commit on origin, and the ledger.
-/// No line says it is safe when the check failed or could not run.
 pub fn pause_report(session: &Session) -> Vec<String> {
     let code_git = &session.repo.git;
     let dirty = code_git
@@ -966,19 +843,14 @@ pub fn detach(session: &Session) -> Result<String, String> {
     let binding = resolve(session)?.ok_or_else(|| {
         "error: no thread binding found for this session or worktree; nothing to detach".to_string()
     })?;
-    // A local write. It goes out with the next push (ADR 0019).
     unbind_current(session)?;
     eprintln!("{}", NOT_PUBLISHED_NOTE);
     Ok(binding.thread_id().to_string())
 }
 
-/// The note a thread command prints on stderr after a local write that does not push:
-/// resume, detach and set mission. The publish rule is ADR 0019.
 pub const NOT_PUBLISHED_NOTE: &str =
     "note: saved in the local ledger store; it goes out with the next push (tsk thread start, pause or stop, or tsk ledger push)";
 
-/// Refresh before a bind or a detach. A worktree command with a local ledger store goes on
-/// when the refresh fails (origin away): its binding is valid locally.
 fn refresh_for_binding(session: &Session) -> Result<(), String> {
     match session.refresh() {
         Ok(_) => Ok(()),
@@ -1016,13 +888,10 @@ pub fn stop(session: &Session, target: Option<&str>) -> Result<String, String> {
 
 pub fn list_rows(store: &dyn LedgerStore) -> Result<Vec<ListRow>, String> {
     let bindings = store.bindings_list()?;
-    // The actor of each bound harness instance: the primary actor of its latest session,
-    // else the actor it registered as (ADR 0030).
     let writers = Writers::load(store)?;
     let ledger_id = store.ledger_id()?;
     let mut rows = Vec::new();
     let names = store.thread_ids()?;
-    // Every thread's lines are read together, not one process per thread.
     let lines = store.continuation_lists(&names)?;
     for (name, lines) in names.into_iter().zip(lines) {
         let info = store.thread_info(&name)?;
@@ -1068,13 +937,8 @@ pub fn sort_rows(mut rows: Vec<ListRow>) -> Vec<ListRow> {
     rows
 }
 
-/// The age, in days, past which `tsk thread prune-bindings` removes a cloud binding.
 pub const DEFAULT_PRUNE_DAYS: u64 = 30;
 
-/// The bindings `tsk thread prune-bindings` removes, in the order given: cloud rows
-/// registered more than `days` days before `now` (seconds since the epoch), except the
-/// row of `current`. A worktree row is never chosen, and neither is a row whose
-/// `registered_at` is not a timestamp: its age is unknown.
 pub fn prunable_bindings(
     rows: &[BindingRow],
     now: u64,
@@ -1092,9 +956,6 @@ pub fn prunable_bindings(
         .collect()
 }
 
-/// Remove the cloud bindings of sessions that ended: see [`prunable_bindings`]. With
-/// `dry_run` nothing is changed. The removal is a local write, which the next
-/// `tsk ledger push` publishes. Returns the rows removed, or that would be.
 pub fn prune_bindings(
     session: &Session,
     days: u64,
@@ -1115,7 +976,6 @@ pub fn prune_bindings(
     Ok(rows)
 }
 
-/// The lines `tsk thread prune-bindings` prints: one per row, then the count.
 pub fn render_prune(rows: &[BindingRow], dry_run: bool) -> Vec<String> {
     let verb = if dry_run { "would remove" } else { "removed" };
     let mut lines: Vec<String> = rows
@@ -1269,7 +1129,6 @@ mod tests {
             checked_task(&missions, "1234abcd", Some("M-EXAMPLE-FM"), "T-09").unwrap(),
             "T-09"
         );
-        // A thread with no mission has no tasks.
         assert_eq!(checked_task(&missions, "1234abcd", None, "").unwrap(), "");
         assert_eq!(
             checked_task(&missions, "1234abcd", None, "anything").unwrap_err(),
@@ -1309,7 +1168,6 @@ mod tests {
         }
     }
 
-    // 2026-10-19T00:00:00Z
     const NOW: u64 = 1_792_368_000;
 
     #[test]
@@ -1522,7 +1380,6 @@ mod tests {
         ];
         let state = thread_state("1234abcd", Some("2026-11-01T12:00:00Z"), &rows, &robot_of);
         assert_eq!(state.holder().unwrap().instance, "cse_new");
-        // A pause after every binding frees the thread, whoever bound it.
         assert_eq!(
             thread_state("1234abcd", Some("2026-11-03T00:00:00Z"), &rows, &robot_of),
             ThreadState::Paused
@@ -1551,7 +1408,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(latest_pause(&legacy).as_deref(), Some(LEGACY_PAUSE_TIME));
-        // A binding copied by an old migration is older than the legacy time: not a holder.
         let old = vec![binding_at("cse_1", "1234abcd", "2026-09-01T00:00:00Z")];
         assert_eq!(
             thread_state(
@@ -1562,7 +1418,6 @@ mod tests {
             ),
             ThreadState::Paused
         );
-        // A resume after the ADR took effect holds the thread, though no entry has a time.
         let new = vec![binding_at("cse_1", "1234abcd", "2026-11-14T09:00:00Z")];
         let state = thread_state(
             "1234abcd",
@@ -1571,7 +1426,6 @@ mod tests {
             &robot_of,
         );
         assert_eq!(state.holder().map(|h| h.instance.as_str()), Some("cse_1"));
-        // A timestamp later than the legacy time wins over an entry with none.
         let mixed = parse_store(
             "{\"whats_next\":\"a\"}\n{\"whats_next\":\"b\",\"timestamp\":\"2026-11-20T00:00:00Z\"}\n",
             "test",
@@ -1585,20 +1439,17 @@ mod tests {
 
     #[test]
     fn a_pause_is_never_earlier_than_a_binding_of_its_thread() {
-        // 2026-11-14T10:00:00Z
         let now = 1_794_650_400;
         let rows = vec![
             binding_at("cse_1", "1234abcd", "2026-11-14T10:00:01Z"),
             binding_at("cse_2", "other000", "2026-11-14T11:00:00Z"),
         ];
-        // A resume stamped its binding a second ahead of the clock: the pause matches it.
         let pause = pause_time(now, "1234abcd", &rows);
         assert_eq!(pause, "2026-11-14T10:00:01Z");
         assert_eq!(
             thread_state("1234abcd", Some(&pause), &rows, &robot_of),
             ThreadState::Paused
         );
-        // A binding of another thread, or an older one, leaves the clock alone.
         assert_eq!(pause_time(now, "third000", &rows), "2026-11-14T10:00:00Z");
         assert_eq!(pause_time(now, "1234abcd", &[]), "2026-11-14T10:00:00Z");
         let older = vec![binding_at("cse_1", "1234abcd", "2026-11-14T09:00:00Z")];
@@ -1607,7 +1458,6 @@ mod tests {
 
     #[test]
     fn a_resume_registers_its_binding_after_the_latest_pause_and_other_bindings() {
-        // 2026-11-14T10:00:00Z
         let now = 1_794_650_400;
         assert_eq!(binding_time(now, None, None), "2026-11-14T10:00:00Z");
         assert_eq!(
@@ -1626,7 +1476,6 @@ mod tests {
             binding_time(now, Some("not a time"), None),
             "2026-11-14T10:00:00Z"
         );
-        // A take-over in the second of the holder's binding is strictly later than it.
         assert_eq!(
             binding_time(now, None, Some("2026-11-14T10:00:00Z")),
             "2026-11-14T10:00:01Z"

@@ -1,22 +1,3 @@
-//! Which refs hold a repo's ledger: branches under `refs/heads/*`, or a custom ref outside
-//! them. A custom ref is the default for a new ledger. GitHub lists a branch and offers a
-//! pull request for it, and does neither for `refs/tsk/*`. The Claude Code cloud proxy
-//! refuses to push or update a ref outside `refs/heads/*`, so a repo used from a cloud
-//! session keeps branches (ADR 0016).
-//!
-//! The mode is read in this order, and the first answer wins:
-//!
-//! 1. `TSK_LEDGER_REFS`, the process override.
-//! 2. `ledger_refs` on the repo's entry in the nexus.
-//! 3. `[ledger] refs` in `.tsk/config.toml` at the root of the code repo.
-//! 4. Discovery: the ref of an existing ledger store, else the answer cached from an earlier
-//!    discovery, else one `git ls-remote` for both refs. A ledger that does not exist
-//!    anywhere is new: `custom`, except in a Claude Code cloud session, where `branches`.
-//!
-//! tsk never moves an existing ledger from one mode to the other. A mode that disagrees
-//! with the ledger store or with origin stops the command with an error that names both
-//! refs.
-
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,12 +5,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::home::{self, Opened};
 use super::location::{LedgerLocation, RefLayout, Repo};
 
-/// The environment variable that sets the mode for one process. It beats every other source.
 pub const ENV_VAR: &str = "TSK_LEDGER_REFS";
-/// The directory of the repo config, at the root of the code repo.
 pub const REPO_CONFIG_DIR: &str = ".tsk";
 pub const REPO_CONFIG_FILE: &str = "config.toml";
-/// The file in the ledger home that caches what discovery found.
 pub const CACHE_FILE: &str = "ledger-refs";
 
 pub const BRANCH_LEDGER_REF: &str = "refs/heads/tsk/ledger";
@@ -39,8 +17,6 @@ pub const CUSTOM_LEDGER_REF: &str = "refs/tsk/ledger";
 pub const CUSTOM_DOCS_REF: &str = "refs/tsk/docs";
 pub const CUSTOM_NEXUS_PREFIX: &str = "refs/tsk/ledgers/";
 
-/// What a session in the Claude Code cloud is told when a new ledger takes branches by
-/// default.
 pub const CLOUD_DEFAULT_NOTE: &str = "This is a Claude Code cloud session, which cannot push a custom ref, so the ledger uses branches. To choose, run tsk config ledger-refs custom or branches before the first push.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,7 +48,6 @@ impl LedgerRefs {
         }
     }
 
-    /// The data ref of a repo's own ledger.
     pub fn ledger_ref(self) -> &'static str {
         match self {
             LedgerRefs::Branches => BRANCH_LEDGER_REF,
@@ -80,7 +55,6 @@ impl LedgerRefs {
         }
     }
 
-    /// The documents ref of a repo's own ledger.
     pub fn docs_ref(self) -> &'static str {
         match self {
             LedgerRefs::Branches => BRANCH_DOCS_REF,
@@ -95,7 +69,6 @@ impl LedgerRefs {
         }
     }
 
-    /// The mode a data ref belongs to, from its prefix.
     pub fn of_ref(ref_name: &str) -> Option<LedgerRefs> {
         if ref_name.starts_with("refs/heads/") {
             Some(LedgerRefs::Branches)
@@ -107,13 +80,6 @@ impl LedgerRefs {
     }
 }
 
-/// The `ledger_refs` value of a nexus entry: the mode, and whether the entry carries the
-/// marker of the new ref layout (ADR 0035). `branches` and `custom` are layout 1 (the
-/// names of tsk 0.69.0 and earlier); `branches-v2` and `custom-v2` are layout 2, followed on
-/// a second line by text that makes an older tsk stop and update itself.
-///
-/// [`LedgerRefs::parse`] stays strict and accepts only the two modes. A tsk without this type
-/// fails on a marked entry, which is how it stops.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EntryRefs {
     pub refs: LedgerRefs,
@@ -121,7 +87,6 @@ pub struct EntryRefs {
 }
 
 impl EntryRefs {
-    /// Reads the text before the first newline.
     pub fn parse(text: &str) -> Option<EntryRefs> {
         let first = text.split('\n').next().unwrap_or("").trim();
         let (mode, layout) = match first.strip_suffix("-v2") {
@@ -131,7 +96,6 @@ impl EntryRefs {
         LedgerRefs::parse(mode).map(|refs| EntryRefs { refs, layout })
     }
 
-    /// The value that marks an entry at the new layout in `refs` mode.
     pub fn marker(refs: LedgerRefs) -> String {
         format!(
             "{}-v2\n{}",
@@ -141,19 +105,14 @@ impl EntryRefs {
     }
 }
 
-/// Where the mode came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefsSource {
     Env,
     Nexus,
     RepoConfig,
-    /// The ref of the ledger store already on this machine.
     LedgerStore,
-    /// Found on origin by `git ls-remote`, or cached from an earlier discovery.
     Discovered,
-    /// A new ledger outside a cloud session.
     Default,
-    /// A new ledger in a Claude Code cloud session.
     CloudDefault,
 }
 
@@ -170,7 +129,6 @@ impl RefsSource {
         }
     }
 
-    /// True when a person or a file chose the mode, as against a mode found or defaulted.
     pub fn is_configured(self) -> bool {
         matches!(
             self,
@@ -185,21 +143,13 @@ pub struct RefsChoice {
     pub source: RefsSource,
 }
 
-/// The `ledger_refs` setting on a nexus entry: the entry id and the raw value.
 pub type EntrySetting = (String, String);
 
-// --- The repo config file -------------------------------------------------------------
-
-/// `.tsk/config.toml` at the top of the code worktree, or `None` outside one (a bare
-/// repository has none).
 pub fn repo_config_path(repo: &Repo) -> Option<PathBuf> {
     let top = work_tree_top(repo.git.dir())?;
     Some(top.join(REPO_CONFIG_DIR).join(REPO_CONFIG_FILE))
 }
 
-/// The top of the working tree that holds `dir`: the nearest directory at or above it with
-/// a `.git` entry (a directory, or the file of a linked worktree). A file walk, so it
-/// starts no process.
 fn work_tree_top(dir: &Path) -> Option<PathBuf> {
     let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
     dir.ancestors()
@@ -228,8 +178,6 @@ fn invalid_value(what: &str, value: &str) -> String {
     )
 }
 
-/// The `[ledger] refs` value of a repo config file. `None` when the file, the table or the
-/// key is absent.
 pub fn read_repo_refs(file: &Path) -> Result<Option<LedgerRefs>, String> {
     let table = read_table(file)?;
     let Some(ledger) = table.get("ledger") else {
@@ -253,7 +201,6 @@ pub fn read_repo_refs(file: &Path) -> Result<Option<LedgerRefs>, String> {
     }
 }
 
-/// Write `[ledger] refs` and keep every other key. Creates the directory.
 pub fn write_repo_refs(file: &Path, refs: LedgerRefs) -> Result<(), String> {
     let mut table = read_table(file)?;
     let mut ledger = match table.remove("ledger") {
@@ -281,10 +228,6 @@ pub fn write_repo_refs(file: &Path, refs: LedgerRefs) -> Result<(), String> {
         .map_err(|e| format!("error: could not write {}: {}", file.display(), e))
 }
 
-// --- Reading the configured mode ------------------------------------------------------
-
-/// The mode a person or a file chose, in order: the environment, the nexus entry, the repo
-/// config. `None` when none of them says.
 pub fn configured(repo: &Repo, entry: Option<&EntrySetting>) -> Result<Option<RefsChoice>, String> {
     if let Some(value) = std::env::var(ENV_VAR).ok().filter(|v| !v.trim().is_empty()) {
         let refs = LedgerRefs::parse(&value)
@@ -314,10 +257,6 @@ pub fn configured(repo: &Repo, entry: Option<&EntrySetting>) -> Result<Option<Re
     Ok(None)
 }
 
-// --- Discovery ------------------------------------------------------------------------
-
-/// The mode of the ledger store on this machine, from the ref its `origin` remote records.
-/// A file read, no process.
 pub fn store_ref(repo: &Repo, state_root: &Path) -> Option<String> {
     let dir = clone_dir(repo, state_root)?;
     let state = dir
@@ -334,12 +273,9 @@ pub fn store_ref(repo: &Repo, state_root: &Path) -> Option<String> {
     {
         return Some(held.to_string());
     }
-    // A file remote records no ref in Dolt; tsk keeps it in a file beside the database.
     super::transport::read_ref_file(&dir)
 }
 
-/// The directory that holds the ledger store of this clone, and the files that go with it:
-/// the ledger home, or the state directory of 0.69.0 and earlier that is not moved yet.
 fn clone_dir(repo: &Repo, state_root: &Path) -> Option<PathBuf> {
     match home::peek(repo, state_root).ok()? {
         Opened::Home(found) => Some(found.root().to_path_buf()),
@@ -348,8 +284,6 @@ fn clone_dir(repo: &Repo, state_root: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Where discovery caches its answer for `base`: the home of a nexus ledger, which every
-/// clone of the repo shares, else the home of this clone.
 fn cache_dir(repo: &Repo, state_root: &Path, base: &LedgerLocation) -> Option<PathBuf> {
     match base.repo_id() {
         Some(id) => Some(state_root.join(home::LEDGERS_DIR).join(id)),
@@ -387,8 +321,6 @@ fn write_cache(repo: &Repo, state_root: &Path, base: &LedgerLocation, refs: Ledg
     );
 }
 
-/// The layout of the ref names a nexus data ref belongs to: `ledgers/<id>/ledger` is the new
-/// layout, `ledgers/<id>` the old one. `None` for any other ref, a ledger in its repo among them.
 pub fn layout_of_ref(ref_name: &str) -> Option<RefLayout> {
     for mode in [LedgerRefs::Branches, LedgerRefs::Custom] {
         if let Some(rest) = ref_name.strip_prefix(mode.nexus_prefix()) {
@@ -402,8 +334,6 @@ pub fn layout_of_ref(ref_name: &str) -> Option<RefLayout> {
     None
 }
 
-/// A store made for the old ref names of this ledger is pointed at the new ones, once the
-/// remote holds them: a file read when nothing changed.
 pub fn sync_store_layout(
     repo: &Repo,
     state_root: &Path,
@@ -423,8 +353,6 @@ pub fn sync_store_layout(
     Ok(())
 }
 
-/// Forget what discovery cached. A failure to remove is ignored: a stale answer is
-/// corrected by the check that follows every fetch.
 pub fn forget_cache(repo: &Repo, state_root: &Path) {
     if let Some(dir) = clone_dir(repo, state_root) {
         let _ = std::fs::remove_file(dir.join(CACHE_FILE));
@@ -434,9 +362,6 @@ pub fn forget_cache(repo: &Repo, state_root: &Path) {
     }
 }
 
-/// Every data ref `base` may hold in `refs` mode: the current name, the name of tsk 0.69.0
-/// and earlier, and the backup name of a move in progress (ADR 0035). A ledger in its repo has
-/// one.
 fn data_refs_of(base: &LedgerLocation, refs: LedgerRefs) -> Vec<String> {
     let located = base.with_refs(refs, RefsSource::Discovered);
     let mut names = vec![located.ref_name().to_string()];
@@ -449,7 +374,6 @@ fn data_refs_of(base: &LedgerLocation, refs: LedgerRefs) -> Vec<String> {
     names
 }
 
-/// What `git ls-remote` listed for the exact ref names.
 pub fn listed(listing: &str, names: &[&str]) -> Vec<String> {
     listing
         .lines()
@@ -459,14 +383,10 @@ pub fn listed(listing: &str, names: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// One `git ls-remote` for the ledger ref in both modes. `None` when origin cannot be
-/// asked or holds neither ref. Branches win when both exist.
 fn ask_origin(repo: &Repo, base: &LedgerLocation) -> Option<LedgerRefs> {
     remote_ledger_refs(repo, base).flatten()
 }
 
-/// Which data ref of `base` its remote holds: `Some(Some(refs))` for one found,
-/// `Some(None)` for none, and `None` when the remote cannot be asked.
 pub fn remote_ledger_refs(repo: &Repo, base: &LedgerLocation) -> Option<Option<LedgerRefs>> {
     let branch = data_refs_of(base, LedgerRefs::Branches);
     let custom = data_refs_of(base, LedgerRefs::Custom);
@@ -494,20 +414,14 @@ pub fn remote_ledger_refs(repo: &Repo, base: &LedgerLocation) -> Option<Option<L
 
 static CLOUD_DEFAULT_USED: AtomicBool = AtomicBool::new(false);
 
-/// True when this process chose branches for a new ledger because it runs in a Claude Code
-/// cloud session.
 pub fn cloud_default_used() -> bool {
     CLOUD_DEFAULT_USED.load(Ordering::SeqCst)
 }
 
-/// The sentence for a command that created a ledger, or `None` when the mode was not a
-/// cloud default.
 pub fn cloud_default_note() -> Option<&'static str> {
     cloud_default_used().then_some(CLOUD_DEFAULT_NOTE)
 }
 
-/// The mode a new nexus ledger takes when nothing chose one: branches in a Claude Code cloud
-/// session, else a custom ref.
 pub fn default_mode() -> LedgerRefs {
     if in_cloud_session() {
         LedgerRefs::Branches
@@ -543,7 +457,6 @@ fn in_cloud_session() -> bool {
     crate::thread::session_start::is_remote()
 }
 
-/// Discovery, for a ledger that no person or file configured.
 pub fn discover(repo: &Repo, state_root: &Path, base: &LedgerLocation) -> RefsChoice {
     if let Some(refs) = store_ref(repo, state_root)
         .as_deref()
@@ -580,9 +493,6 @@ pub fn discover(repo: &Repo, state_root: &Path, base: &LedgerLocation) -> RefsCh
     }
 }
 
-// --- Checks ---------------------------------------------------------------------------
-
-/// Where to change the setting, by where it came from.
 fn how_to_set(source: RefsSource, refs: LedgerRefs) -> String {
     match source {
         RefsSource::Env => format!("set {} to {}, or unset it", ENV_VAR, refs.as_str()),
@@ -594,7 +504,6 @@ fn how_to_set(source: RefsSource, refs: LedgerRefs) -> String {
     }
 }
 
-/// The error for a mode that disagrees with a ledger that already exists.
 fn mismatch(
     location: &LedgerLocation,
     held_where: &str,
@@ -616,7 +525,6 @@ fn mismatch(
     )
 }
 
-/// A mode that disagrees with the ledger store on this machine stops the command.
 pub fn check_store(
     repo: &Repo,
     state_root: &Path,
@@ -642,13 +550,8 @@ pub fn check_store(
     ))
 }
 
-/// Called where the ledger ref is absent from origin and a new ledger would be made. When
-/// origin holds the ledger on the other refs, it stops the command instead of making a
-/// second ledger.
 pub fn check_origin_has_no_other(repo: &Repo, location: &LedgerLocation) -> Result<(), String> {
     let other = location.with_refs(location.refs().other(), location.source());
-    // The other mode under every name this ledger had, and this mode under the older and the
-    // backup names: a ledger found there must not be answered with a second one.
     for (name, mode) in data_refs_of(&other, other.refs())
         .into_iter()
         .map(|n| (n, other.refs()))
@@ -685,11 +588,6 @@ fn forget_cache_for(repo: &Repo) {
     }
 }
 
-// --- Refusal by the host --------------------------------------------------------------
-
-/// The error for a push the host refused for a ref outside `refs/heads/*`. `detail` is the
-/// output of the failed git or Dolt command: one line of it that shows the refusal is
-/// kept.
 pub fn refused_push(ref_name: &str, detail: &str) -> String {
     let cause = detail
         .lines()
@@ -708,9 +606,6 @@ pub fn refused_push(ref_name: &str, detail: &str) -> String {
     )
 }
 
-/// True when git's or Dolt's output shows that the server declined the update of a ref, or
-/// cut the push off as the Claude Code cloud proxy does, as against a push that lost a
-/// race. Used only for a custom ref.
 pub fn is_server_refusal(text: &str) -> bool {
     let text = text.to_lowercase();
     [
@@ -729,8 +624,6 @@ pub fn is_server_refusal(text: &str) -> bool {
         && !text.contains("stale info")
         && !text.contains("fetch first")
 }
-
-// --- Resolved location memo -----------------------------------------------------------
 
 thread_local! {
     static MEMO: RefCell<Option<(PathBuf, PathBuf, LedgerLocation)>> = const { RefCell::new(None) };
@@ -759,12 +652,6 @@ pub fn memo_forget() {
     MEMO.with(|memo| *memo.borrow_mut() = None);
 }
 
-// --- Moving an unpublished store ------------------------------------------------------
-
-/// Point the ledger store's `origin` remote at the ref of `location`. Called by
-/// `tsk config ledger-refs` for a store that was never published, so a person who chose
-/// the wrong mode before the first push can correct it. Does nothing when no store exists
-/// or it already uses the ref.
 pub fn repoint_store(
     repo: &Repo,
     state_root: &Path,
@@ -784,7 +671,6 @@ pub fn repoint_store(
     if super::transport::store_url(&path).is_some_and(|url| {
         super::transport::Transport::of_url(&url) == super::transport::Transport::FileRemote
     }) {
-        // The store talks to a directory, not to the ref: only the record of the ref moves.
         if let Some(dir) = path.parent() {
             super::transport::write_ref_file(dir, location.ref_name())?;
         }
@@ -803,7 +689,6 @@ pub fn repoint_store(
     Ok(true)
 }
 
-/// The error for a switch of an existing, published ledger.
 pub fn cannot_switch(held_ref: &str, held_where: &str, wanted: LedgerRefs) -> String {
     format!(
         "error: {} holds this ledger on {}, so it cannot use {} ledger refs.\n       \
@@ -856,7 +741,6 @@ mod tests {
 
     #[test]
     fn the_strict_parse_rejects_the_marked_values_so_an_older_tsk_stops() {
-        // An older tsk reads the entry with this strict parse: a marked value is an error there.
         for value in [
             "custom-v2",
             "branches-v2",
@@ -961,12 +845,10 @@ mod tests {
         assert_eq!(work_tree_top(&top.join("a/b")), find_above(&top));
         std::fs::create_dir(top.join(".git")).unwrap();
         assert_eq!(work_tree_top(&top.join("a/b")), Some(top.clone()));
-        // A linked worktree has a `.git` file in its top, and wins over the tree above it.
         std::fs::write(top.join("a/.git"), "gitdir: elsewhere\n").unwrap();
         assert_eq!(work_tree_top(&top.join("a/b")), Some(top.join("a")));
     }
 
-    /// What the walk finds above the temporary directory, which the test cannot control.
     fn find_above(top: &Path) -> Option<PathBuf> {
         top.ancestors()
             .skip(1)

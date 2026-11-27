@@ -1,13 +1,3 @@
-//! The liveness files of the terminal sessions on this machine.
-//!
-//! Each session that starts on this machine outside a cloud session has a file in
-//! `<state root>/live/<session id>.json`, named by the hook's session ID. It holds the
-//! process ID and start time of the `claude` process that runs the session, the time of the
-//! last turn, and the time the session ended. The Stop hook updates the last turn and the
-//! SessionEnd hook writes the end. Nothing here goes into the ledger: it is a fact about this
-//! machine only. The robot choice does not read these files: a robot is busy while it holds
-//! a thread, which the ledger says (ADR 0032).
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -15,18 +5,14 @@ use serde::{Deserialize, Serialize};
 
 pub const LIVE_DIR: &str = "live";
 
-/// The command name of the Claude Code process.
 const HARNESS_COMMAND: &str = "claude";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveFile {
     pub session_id: String,
     pub pid: Option<u32>,
-    /// The process start time as `ps -o lstart=` prints it.
     pub process_started: Option<String>,
-    /// Unix seconds of the last session start or turn.
     pub last_active: u64,
-    /// Unix seconds of the session end.
     pub ended: Option<u64>,
 }
 
@@ -68,7 +54,6 @@ fn write(path: &Path, file: &LiveFile) {
     }
 }
 
-/// One process as `ps` describes it: parent ID, start time and command name.
 fn ps(pid: u32) -> Option<(u32, String, String)> {
     let out = Command::new("ps")
         .args([
@@ -89,8 +74,6 @@ fn ps(pid: u32) -> Option<(u32, String, String)> {
     parse_ps(&String::from_utf8_lossy(&out.stdout))
 }
 
-/// Parse `ps -o ppid= -o lstart= -o comm=`: the parent ID, the five fields of the start
-/// time (`Fri Nov 13 20:01:02 2026`), and the command, which can hold spaces.
 pub fn parse_ps(line: &str) -> Option<(u32, String, String)> {
     let mut fields = line.split_whitespace();
     let ppid = fields.next()?.parse().ok()?;
@@ -102,14 +85,12 @@ pub fn parse_ps(line: &str) -> Option<(u32, String, String)> {
     Some((ppid, started.join(" "), command.join(" ")))
 }
 
-/// True when the base name of a command names Claude Code.
 pub fn is_harness(command: &str) -> bool {
     Path::new(command.trim())
         .file_name()
         .is_some_and(|name| name.to_string_lossy() == HARNESS_COMMAND)
 }
 
-/// The `claude` process above this one, with its start time: the hooks run as its children.
 fn harness_process() -> Option<(u32, String)> {
     let mut pid = std::process::id();
     for _ in 0..12 {
@@ -125,7 +106,6 @@ fn harness_process() -> Option<(u32, String)> {
     None
 }
 
-/// Record a session start: the `claude` process, when found, and the time.
 pub fn started(state_root: &Path, session_id: &str) {
     let Some(path) = file_of(state_root, session_id) else {
         return;
@@ -143,7 +123,6 @@ pub fn started(state_root: &Path, session_id: &str) {
     );
 }
 
-/// Record a turn: the last active time of a session with a file.
 pub fn active(state_root: &Path, session_id: &str) {
     let Some(path) = file_of(state_root, session_id) else {
         return;
@@ -154,7 +133,6 @@ pub fn active(state_root: &Path, session_id: &str) {
     }
 }
 
-/// Record the end of a session.
 pub fn ended(state_root: &Path, session_id: &str) {
     let Some(path) = file_of(state_root, session_id) else {
         return;
@@ -167,14 +145,12 @@ pub fn ended(state_root: &Path, session_id: &str) {
     write(&path, &file);
 }
 
-/// The input of a hook: the session ID.
 #[derive(Deserialize, Default)]
 struct HookSession {
     #[serde(alias = "sessionId")]
     session_id: Option<String>,
 }
 
-/// The session ID from a hook's JSON input.
 pub fn hook_session_id(input: &str) -> Option<String> {
     serde_json::from_str::<HookSession>(input)
         .ok()

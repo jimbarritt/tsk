@@ -1,16 +1,3 @@
-//! The tmux adapter (ADR 0013): tsk sets user options on the tmux pane of an agent, and
-//! a key binding that tsk installs shows them in the session chooser.
-//!
-//! - `tsk tmux install` writes `${XDG_CONFIG_HOME:-~/.config}/tsk/tmux.conf` and adds one
-//!   `source-file` line to the tmux config.
-//! - `tsk tmux sync` sets `@tsk_actor`, `@tsk_mission` and `@tsk_mission_name` on the pane
-//!   in `$TMUX_PANE`, and names the tmux session after the mission code. The thread
-//!   commands and the session start run it too.
-//! - `tsk tmux state <state>` sets `@tsk_state`. The plugin's hooks run it.
-//!
-//! Outside tmux (`$TMUX_PANE` unset) `sync` and `state` do nothing and exit 0. A failure
-//! of `tmux` never fails the command that called it.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -22,16 +9,10 @@ mod sidebar;
 
 pub const TMUX_BIN_VAR: &str = "TSK_TMUX_BIN";
 
-/// The line that marks the `source-file` line in the tmux config.
 pub const SOURCE_MARKER: &str = "# tsk tmux install: shows the mission, the robot and its state";
 
-/// The longest mission name the chooser shows, in characters, before it is cut.
 pub const MISSION_NAME_MAX: usize = 24;
 
-/// One line of the chooser: the state, the short mission name, the actor and the last
-/// component of the pane's working directory, in columns. tmux prints the session name
-/// before the format, so the format starts with spaces that make the name 24 characters
-/// wide; the mission name is padded to 24 and the actor to 32. Needs tmux 3.2 or later.
 pub const CHOOSER_FORMAT: &str = "#{s/^#{session_name}//:#{p24:session_name}}#{?#{==:#{@tsk_state},waiting},● ,#{?#{==:#{@tsk_state},working},◐ ,#{?#{==:#{@tsk_state},error},✗ ,  }}}#{p24:#{@tsk_mission_name}}  #{p32:#{@tsk_actor}}  #{b:pane_current_path}";
 
 #[derive(Subcommand)]
@@ -162,28 +143,22 @@ pub fn run(action: TmuxCommands) -> Result<i32, String> {
     }
 }
 
-/// The tmux pane of this process, from `$TMUX_PANE`. `None` outside tmux.
 pub fn current_pane() -> Option<String> {
     std::env::var("TMUX_PANE")
         .ok()
         .filter(|pane| is_pane_id(pane))
 }
 
-/// A tmux pane ID: `%` and digits.
 fn is_pane_id(value: &str) -> bool {
     value.len() > 1 && value.starts_with('%') && value[1..].bytes().all(|b| b.is_ascii_digit())
 }
 
-/// Set the options on this pane when the process runs in tmux. For the thread commands and
-/// the session start: it never fails and prints nothing.
 pub fn sync_if_in_tmux(session: &Session) {
     if let Some(pane) = current_pane() {
         sync_pane(session, &pane);
     }
 }
 
-/// The values that `sync` writes: the actor name, the mission code and the short mission
-/// name. Each is `None` when it is unknown.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct PaneValues {
     pub actor: Option<String>,
@@ -286,7 +261,6 @@ impl Tmux {
     }
 }
 
-/// The tmux program: `$TSK_TMUX_BIN`, else `tmux`.
 pub fn tmux_bin() -> String {
     std::env::var(TMUX_BIN_VAR).unwrap_or_else(|_| "tmux".to_string())
 }
@@ -295,9 +269,6 @@ fn tmux(args: &[&str]) -> Option<String> {
     Tmux::from_env().run(args)
 }
 
-/// Name the tmux session of the pane after the mission code, when the global option
-/// `@tsk_rename_session` is `on`. tmux refuses a name that another session has, and the
-/// session then keeps its name.
 fn rename_session(pane: &str, code: &str) {
     let enabled = tmux(&["show-options", "-gqv", "@tsk_rename_session"]);
     if enabled.as_deref() != Some("on") {
@@ -312,14 +283,10 @@ fn rename_session(pane: &str, code: &str) {
     }
 }
 
-/// tmux replaces `.` and `:` in a session name with `_`. A mission code has neither, but a
-/// name that tmux changes would never match the current name, so tsk changes it the same way.
 pub fn session_name_for(code: &str) -> String {
     code.replace(['.', ':'], "_")
 }
 
-/// A mission name cut to `max` characters at a word boundary, with `…` when cut. A first
-/// word longer than `max` is cut inside the word.
 pub fn short_name(name: &str, max: usize) -> String {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.chars().count() <= max {
@@ -343,9 +310,6 @@ pub fn short_name(name: &str, max: usize) -> String {
     format!("{}…", out)
 }
 
-/// The keys, after the prefix, of the chooser and the sidebar. A tmux binding replaces any
-/// earlier binding of the same key, so the defaults leave `b` (the status bar in many configs)
-/// alone: the sidebar is on `B`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keys {
     pub chooser: String,
@@ -364,7 +328,6 @@ impl Default for Keys {
     }
 }
 
-/// A tmux key name: no whitespace and no quote.
 fn valid_key(key: &str) -> bool {
     !key.is_empty()
         && !key
@@ -372,7 +335,6 @@ fn valid_key(key: &str) -> bool {
             .any(|c| c.is_whitespace() || c == '\'' || c == '"')
 }
 
-/// The text of the tsk tmux config. tsk overwrites the file on each install.
 pub fn tsk_conf(keys: &Keys) -> String {
     format!(
         "# Written by tsk tmux install, which overwrites this file. Put your own settings in\n\
@@ -406,7 +368,6 @@ pub fn tsk_conf(keys: &Keys) -> String {
     )
 }
 
-/// The `source-file` lines for the tmux config.
 pub fn source_lines(tsk_conf: &Path) -> String {
     format!(
         "{}\nsource-file -q \"{}\"\n",
@@ -415,8 +376,6 @@ pub fn source_lines(tsk_conf: &Path) -> String {
     )
 }
 
-/// The tmux config with the `source-file` lines added at the end. `None` when the config
-/// already has the marker.
 pub fn with_source_lines(conf: &str, tsk_conf: &Path) -> Option<String> {
     if conf.lines().any(|line| line.trim() == SOURCE_MARKER) {
         return None;
@@ -446,7 +405,6 @@ fn config_home(home: &Path) -> PathBuf {
         .unwrap_or_else(|| home.join(".config"))
 }
 
-/// The tmux config that tmux reads: the XDG file when it exists, else `~/.tmux.conf`.
 pub fn default_tmux_conf(home: &Path, config_home: &Path) -> PathBuf {
     let xdg = config_home.join("tmux").join("tmux.conf");
     if xdg.is_file() {
@@ -459,8 +417,6 @@ pub fn default_tmux_conf(home: &Path, config_home: &Path) -> PathBuf {
     home.join(".tmux.conf")
 }
 
-/// The keys for this install: a flag, else the user config, else the default. A flag is saved
-/// to the user config, unless `print`.
 fn install_keys(
     sidebar: Option<String>,
     chooser: Option<String>,

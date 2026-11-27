@@ -1,9 +1,3 @@
-//! Git hooks of the code repo never run for tsk's own worktrees, and the documents hook
-//! point (`.tsk/hooks/pre-docs-commit`) runs on `doc put` and before a push commits.
-//!
-//! The tests reuse the fixture of the background publish tests: a seeded ledger on a local
-//! bare origin, and one clone, `work`.
-
 use super::*;
 
 fn write_hook(path: &Path, body: &str, mode: u32) {
@@ -95,10 +89,8 @@ fn a_failing_docs_hook_blocks_the_push_and_nothing_is_published() {
     assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
     assert!(stderr(&out).contains("lint: stop"), "{}", stderr(&out));
     assert_eq!(fx.origin_sha(), before);
-    // The document and the local state stay.
     assert!(fx.unpushed());
     assert_success(&fx.tsk(&["ledger", "doc", "get", "notes/early.1c0de073.md"]));
-    // Once the hook passes, the same push goes through.
     write_hook(&docs_hook(&fx), "#!/bin/sh\nexit 0\n", 0o755);
     assert_success(&push(&fx, false));
     assert_ne!(fx.origin_sha(), before);
@@ -363,7 +355,6 @@ fn a_hook_that_is_named_but_missing_or_not_executable_is_an_error_that_names_its
     );
 }
 
-/// The per-clone state directory of the clone under test: the hooks stay there.
 fn clone_state_dir(fx: &Fixture) -> PathBuf {
     crate::common::clone_state_dir(&fx.state(), &fx.work())
 }

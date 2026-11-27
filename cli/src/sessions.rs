@@ -1,9 +1,3 @@
-//! The `tsk session` commands, and the record of a session at session start. A session is
-//! one run of a harness: a cloud session, or a Claude Code or Copilot CLI session in a code
-//! worktree, which has a new session for each start and each `/clear`. It is named by a URN,
-//! `urn:tsk:session:<harness>:<id>`, and each recorded session is a row of `sessions` that
-//! names the harness instance it ran in (ADR 0029).
-
 use clap::Subcommand;
 use serde::Serialize;
 
@@ -13,7 +7,6 @@ use crate::thread::clock::utc_now;
 use crate::thread::session::{instance_urn, Session};
 use crate::thread::session_start::HookFormat;
 
-/// The start of every session URN.
 pub const URN_PREFIX: &str = "urn:tsk:session:";
 
 #[derive(Subcommand)]
@@ -54,8 +47,6 @@ pub enum SessionCommands {
     },
 }
 
-/// The name of the harness that minted a session ID. Claude Code in the cloud and Claude Code
-/// on a machine are two harnesses, because they mint different ID forms (ADR 0029).
 pub fn harness_name(format: HookFormat, cloud: bool) -> &'static str {
     match (format, cloud) {
         (HookFormat::Claude, true) => "claude-cloud",
@@ -64,14 +55,10 @@ pub fn harness_name(format: HookFormat, cloud: bool) -> &'static str {
     }
 }
 
-/// `urn:tsk:session:<harness>:<id>`.
 pub fn session_urn(harness: &str, id: &str) -> String {
     format!("{}{}:{}", URN_PREFIX, harness, id)
 }
 
-/// The URN of the session that `tsk` runs in, or `None` when the session has no ID. A cloud
-/// session is named by the cloud session ID, which is also its instance key. Any other
-/// session is named by the ID the harness gives its hook.
 pub fn current_urn(
     format: HookFormat,
     cloud_session: Option<&str>,
@@ -85,8 +72,6 @@ pub fn current_urn(
     }
 }
 
-/// The row to record for a session start, or `None` when the session has no URN or the
-/// harness instance has no key.
 pub fn row_for(
     session: &Session,
     format: HookFormat,
@@ -107,8 +92,6 @@ pub fn row_for(
     }))
 }
 
-/// Record the session at session start, and remember its URN for the later commands of the
-/// session. A session that is already recorded changes nothing in the ledger.
 pub fn record(
     session: &Session,
     format: HookFormat,
@@ -157,7 +140,6 @@ pub fn ensure_recorded_in_cloud(session: &Session) -> Result<Option<String>, Str
     }
 }
 
-/// One session as `tsk session list --json` prints it.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct JsonSession {
     pub session: String,
@@ -168,9 +150,6 @@ pub struct JsonSession {
     pub started_at: String,
 }
 
-/// The sessions with the instance URN and the primary actor of each, in the order given. A
-/// session with no actor row of its own shows the actor its instance registered as, the
-/// link a ledger below layout 12 holds.
 pub fn listed(store: &dyn LedgerStore) -> Result<Vec<JsonSession>, String> {
     let instances = store.instances_list()?;
     let actors = store.actors_list()?;
@@ -203,7 +182,6 @@ pub fn listed(store: &dyn LedgerStore) -> Result<Vec<JsonSession>, String> {
         .collect())
 }
 
-/// The sessions that `wanted` names: the URN, or the id after the harness segment.
 pub fn matching<'a>(sessions: &'a [JsonSession], wanted: &str) -> Vec<&'a JsonSession> {
     let wanted = wanted.trim();
     sessions
@@ -294,12 +272,6 @@ pub fn run(action: SessionCommands) -> Result<i32, String> {
     }
 }
 
-/// Give a new session the actors of the session it continues (ADR 0030, decision 6). With
-/// actors of its own already, nothing changes. Else the latest pause on the bound thread
-/// written by a session of this instance supplies them; else the latest recorded session of
-/// this instance that has a primary actor; else the actor the instance registered as (the
-/// link a ledger below layout 12 holds). A ledger that has no `ledger_id` is below layout
-/// 12: nothing is written, because a session start is not a write that upgrades.
 pub fn continue_actors(session: &Session, urn: &str) -> Result<(), String> {
     use crate::ledger::store::{ActorRole, SessionActorRow};
     use crate::thread::writers::Writers;
@@ -317,7 +289,6 @@ pub fn continue_actors(session: &Session, urn: &str) -> Result<(), String> {
     };
     let writers = Writers::load(store)?;
     let now = utc_now();
-    // The pause this instance continues from.
     let from_pause = crate::thread::binding::resolve_local(session)?
         .and_then(|binding| crate::thread::ops::entries_of(store, binding.thread_id()).ok())
         .and_then(|entries| writers.latest_session_of_instance(&entries, &instance));
@@ -330,7 +301,6 @@ pub fn continue_actors(session: &Session, urn: &str) -> Result<(), String> {
             .collect();
     }
     if rows.is_empty() {
-        // The latest session of this instance that has actors.
         let mut sessions: Vec<_> = store
             .sessions_list()?
             .into_iter()
@@ -359,7 +329,6 @@ pub fn continue_actors(session: &Session, urn: &str) -> Result<(), String> {
             });
         }
     }
-    // The primary first, so a replace of the primary never demotes it.
     rows.sort_by_key(|row| row.role != ActorRole::Primary);
     for row in rows {
         store.session_actor_set(&SessionActorRow {
@@ -372,9 +341,6 @@ pub fn continue_actors(session: &Session, urn: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The lines after the binding in `tsk thread binding` and the session start context: the
-/// session URN, the instance URN, and one line per actor of the session (ADR 0030, decision
-/// 8). Empty when the session has no URN.
 pub fn binding_lines(session: &Session) -> Result<Vec<String>, String> {
     let Some(urn) = session.session_urn() else {
         return Ok(Vec::new());

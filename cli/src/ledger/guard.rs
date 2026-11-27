@@ -1,9 +1,3 @@
-//! The `PreToolUse` hook check of ADR 0028: every change to the ledger goes through the
-//! `tsk` binary. The check reads the hook input on stdin and denies a tool call that
-//! would edit a file in the ledger store, or that would run `git` or `dolt` against the
-//! ledger store, its refs or its branches. It reads no ledger, makes no network call and
-//! fails open: a malformed input, or a failure of its own, allows the call.
-
 use std::io::Read;
 use std::path::Path;
 
@@ -11,9 +5,6 @@ use serde::Deserialize;
 
 use crate::thread::session_start::HookFormat;
 
-/// `TSK_LEDGER_GUARD=off` in the environment of the hook switches the check off. A person
-/// sets it in the shell that starts the agent. A variable set inside the checked command
-/// does not reach the hook.
 const SWITCH_ENV: &str = "TSK_LEDGER_GUARD";
 
 const REASON: &str = "Blocked by tsk (ADR 0028): every change to the ledger goes through the tsk binary. \
@@ -21,13 +12,10 @@ Run no git or dolt command against the ledger store, its refs or its branches, a
 Use tsk ledger status, fetch, push and discard, tsk ledger doc get, put and path, or the record commands (tsk mission, task, decision, question, thread, actor). \
 If no command does what you need, record a task for the command and ask for it.";
 
-/// The refs and branch names of the ledger, after the prefixes that name a remote or a
-/// namespace are removed.
 const LEDGER_REFS: [&str; 3] = ["tsk/ledger", "tsk/docs", "tsk/bootstrap"];
 
 const WRAPPERS: [&str; 7] = ["sudo", "env", "command", "exec", "time", "nohup", "nice"];
 
-/// Commands that print or set a value and read no file.
 const HARMLESS: [&str; 8] = [
     "echo", "printf", "export", "unset", "true", "test", "[", "type",
 ];
@@ -42,10 +30,8 @@ struct HookInput {
     cwd: String,
 }
 
-/// Where the ledger store is on this machine.
 #[derive(Debug, Default, Clone)]
 pub struct Places {
-    /// Absolute path prefixes under which the ledger store and the documents worktree sit.
     prefixes: Vec<String>,
     home: String,
     xdg_state_home: String,
@@ -56,7 +42,6 @@ impl Places {
         let mut prefixes = Vec::new();
         if let Ok(root) = super::location::state_root_from_env() {
             prefixes.push(format!("{}/repos", root.display()));
-            // The ledger homes: the store, the bare clone and both worktrees (ADR 0035).
             prefixes.push(format!("{}/ledgers", root.display()));
         }
         if let Some(wt) = std::env::var_os("TSK_LEDGER_WT").filter(|v| !v.is_empty()) {
@@ -69,8 +54,6 @@ impl Places {
         }
     }
 
-    /// Whether a word names a path in the ledger store: a literal path, a path written
-    /// with `~` or `$HOME`, the variable `TSK_LEDGER_WT`, or the database directory.
     fn names_path(&self, word: &str) -> bool {
         if word.contains("TSK_LEDGER_WT") || word.contains(super::location::DOLT_DIR_NAME) {
             return true;
@@ -108,9 +91,6 @@ impl Places {
     }
 }
 
-/// Whether a word names a ledger ref or branch: `tsk/ledger`, `refs/heads/tsk/docs`,
-/// `origin/tsk/ledger`, `refs/tsk/ledger`, `+tsk/ledger:refs/remotes/origin/tsk/ledger`,
-/// `main..tsk/ledger`.
 fn names_ref(word: &str) -> bool {
     let word = word.replace("...", ":").replace("..", ":");
     word.split(':').any(|part| {
@@ -134,8 +114,6 @@ fn names_ref(word: &str) -> bool {
     })
 }
 
-/// Whether a ref, with the `refs/heads/` or `refs/tsk/` prefix removed, is a ref of a nexus
-/// ledger: `ledgers/<id>/ledger`, `ledgers/<id>/docs`, the same under `ledgers-backup/`.
 fn names_nexus_ref(rest: &str) -> bool {
     let mut parts = rest.split('/');
     matches!(
@@ -144,8 +122,6 @@ fn names_nexus_ref(rest: &str) -> bool {
     )
 }
 
-/// The words of a command, split into simple commands. A quote, a backslash escape and a
-/// `$(` or backtick are read, and a redirect is a word `>` followed by its target.
 fn segments(command: &str) -> Vec<Vec<String>> {
     let mut all: Vec<Vec<String>> = Vec::new();
     let mut words: Vec<String> = Vec::new();
@@ -240,9 +216,6 @@ fn is_assignment(word: &str) -> bool {
     }
 }
 
-/// The command word of a simple command, and its arguments, after redirects, variable
-/// assignments and wrappers. A redirect target that names the ledger store is returned as
-/// `Err`.
 fn split_command<'a>(
     segment: &'a [String],
     places: &Places,
@@ -293,7 +266,6 @@ fn command_denied(command: &str, cwd: &str, places: &Places) -> bool {
             }
             n if HARMLESS.contains(&n) => continue,
             "git" | "dolt" => {
-                // A word with a space is a message or a script, not a path or a ref.
                 let names_ledger = |a: &&str| {
                     !a.contains(char::is_whitespace) && (names_ref(a) || places.names_path(a))
                 };
@@ -311,7 +283,6 @@ fn command_denied(command: &str, cwd: &str, places: &Places) -> bool {
     false
 }
 
-/// The reason to deny the tool call in the hook input, or `None` to allow it.
 pub fn check(input: &str, places: &Places) -> Option<&'static str> {
     let input: HookInput = serde_json::from_str(input).ok()?;
     let args = match &input.tool_input {
@@ -338,7 +309,6 @@ pub fn check(input: &str, places: &Places) -> Option<&'static str> {
     denied.then_some(REASON)
 }
 
-/// The deny decision in the form a `PreToolUse` hook prints.
 pub fn deny_decision(reason: &str) -> String {
     serde_json::json!({
         "hookSpecificOutput": {
@@ -361,7 +331,6 @@ pub fn deny_decision_for(format: HookFormat, reason: &str) -> String {
     }
 }
 
-/// `tsk ledger guard`: prints a deny decision, or nothing. Always exits 0.
 pub fn run(format: HookFormat) -> Result<(), String> {
     let mut input = String::new();
     let _ = std::io::stdin().read_to_string(&mut input);

@@ -4,7 +4,6 @@ pub fn utc_now() -> String {
     format_utc(now_secs())
 }
 
-/// Seconds since the Unix epoch.
 pub fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -12,9 +11,6 @@ pub fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// The inverse of [`format_utc`]: seconds since the epoch for a `YYYY-MM-DDTHH:MM:SSZ`
-/// timestamp. `None` for any other text, a date that does not exist, or a time before
-/// 1970.
 pub fn parse_utc(text: &str) -> Option<u64> {
     let b = text.as_bytes();
     let shaped = b.len() == 20
@@ -40,8 +36,6 @@ pub fn parse_utc(text: &str) -> Option<u64> {
         .map(|d| d * 86_400 + hour * 3600 + minute * 60 + second)
 }
 
-/// Days since 1970-01-01 for a proleptic Gregorian date; `None` when the day does not
-/// exist in that month.
 fn days_from_civil(year: i64, month: u64, day: u64) -> Option<i64> {
     let (y, m) = if month <= 2 {
         (year - 1, month + 9)
@@ -53,7 +47,6 @@ fn days_from_civil(year: i64, month: u64, day: u64) -> Option<i64> {
     let doy = (153 * m + 2) / 5 + day.checked_sub(1)?;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146_097 + doe as i64 - 719_468;
-    // Reject days past the end of the month by round-tripping through the formatter.
     let (ry, rm, rd) = civil_from_days(days);
     (ry == year && rm == month && rd == day).then_some(days)
 }

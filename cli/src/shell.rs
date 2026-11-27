@@ -1,18 +1,9 @@
-//! Shell integration: `tsk shell-init <shell>` prints a shell function named `tsk`, and
-//! `tsk install zshrc` adds one line to the zsh config that loads it.
-//!
-//! A program cannot change the directory of its parent shell, so `tsk harness cd <name>`
-//! is a function: it runs `tsk harness path <name>` and calls the shell's own `cd` on the
-//! result. Every other call goes to the binary.
-
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
 
-/// The line that marks the `eval` line in the zsh config.
 pub const ZSHRC_MARKER: &str = "# tsk install zshrc: tsk harness cd";
 
-/// The line that loads the function.
 pub const ZSHRC_EVAL: &str = "eval \"$(tsk shell-init zsh)\"";
 
 #[derive(Subcommand)]
@@ -26,7 +17,6 @@ pub enum InstallCommands {
     },
 }
 
-/// The shell code of `tsk shell-init`. The same text works in zsh and bash.
 pub fn init_code() -> &'static str {
     "tsk() {\n\
      \x20 if [ \"$1\" = harness ] && [ \"$2\" = cd ]; then\n\
@@ -43,7 +33,6 @@ pub fn init_code() -> &'static str {
      }\n"
 }
 
-/// Print the shell code for the named shell. An unknown shell is an error, exit 1.
 pub fn run_shell_init(shell: &str) -> Result<i32, String> {
     match shell {
         "zsh" | "bash" => {
@@ -63,12 +52,10 @@ pub fn run_install(action: InstallCommands) -> Result<i32, String> {
     }
 }
 
-/// The lines that `tsk install zshrc` adds.
 pub fn zshrc_lines() -> String {
     format!("{}\n{}\n", ZSHRC_MARKER, ZSHRC_EVAL)
 }
 
-/// The zsh config with the lines added at the end. `None` when the config has the marker.
 pub fn with_zshrc_lines(conf: &str) -> Option<String> {
     if conf.lines().any(|line| line.trim() == ZSHRC_MARKER) {
         return None;
@@ -84,7 +71,6 @@ pub fn with_zshrc_lines(conf: &str) -> Option<String> {
     Some(out)
 }
 
-/// The zsh config: `$ZDOTDIR/.zshrc` when `ZDOTDIR` is set, else `~/.zshrc`.
 fn zshrc_path() -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("ZDOTDIR").filter(|v| !v.is_empty()) {
         return Ok(Path::new(&dir).join(".zshrc"));

@@ -202,15 +202,10 @@ pub fn read_harness_workflow(file: &Path) -> Result<Option<String>, String> {
     }
 }
 
-/// Environment variable that once chose the ledger backend. A ledger is a Dolt database
-/// now. The variable is read only to refuse the value `git`.
 pub const BACKEND_ENV: &str = "TSK_LEDGER_BACKEND";
 
-/// What a user who still selects the removed files backend is told.
 pub const FILES_BACKEND_REMOVED: &str = "error: the files ledger backend was removed in 0.16.0; use tsk 0.15.1 to read an old file ledger";
 
-/// The `[ledger] backend` value in the config file. `None` when the file, the table, the
-/// key or its string value is absent.
 fn read_ledger_backend(file: &Path) -> Option<String> {
     let table = read_table(file).ok()?;
     match table.get("ledger")?.as_table()?.get("backend")? {
@@ -219,8 +214,6 @@ fn read_ledger_backend(file: &Path) -> Option<String> {
     }
 }
 
-/// The `[ledger] server` value in the config file: `on` or `off`. `None` when the file,
-/// the table, the key or its string value is absent.
 pub fn read_ledger_server(file: &Path) -> Option<String> {
     let table = read_table(file).ok()?;
     match table.get("ledger")?.as_table()?.get("server")? {
@@ -229,8 +222,6 @@ pub fn read_ledger_server(file: &Path) -> Option<String> {
     }
 }
 
-/// Refuse the removed files backend. The environment value wins over the config file,
-/// and an empty value counts as unset. Any value other than `git` is ignored.
 pub fn refuse_files_backend(env: Option<String>, file: Option<&Path>) -> Result<(), String> {
     let chosen = env
         .filter(|v| !v.trim().is_empty())
@@ -293,17 +284,10 @@ pub fn attach_and_report(file: &Path, url: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The text of a config file with `[ledger] server` set to `value`. The other keys and the
-/// comments stay as they are: an existing `server` line of the `[ledger]` table is replaced,
-/// else the line follows the table header, else a new table ends the file.
 pub fn with_ledger_server(text: &str, value: &str) -> Result<String, String> {
     with_string_key(text, "ledger", "server", value)
 }
 
-/// The text of a config file with the string `key` of the `[table]` table set to `value`.
-/// The other keys and the comments stay as they are: an existing line of the key is
-/// replaced, else the line follows the table header, else a new table ends the file. The
-/// result must parse and say what was asked, or the call fails and the file stays as it is.
 pub fn with_string_key(text: &str, table: &str, key: &str, value: &str) -> Result<String, String> {
     let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
     let line = format!("{} = \"{}\"", key, escaped);
@@ -332,7 +316,6 @@ pub fn with_string_key(text: &str, table: &str, key: &str, value: &str) -> Resul
                 Some(i) => {
                     let indent: String =
                         lines[i].chars().take_while(|c| c.is_whitespace()).collect();
-                    // Keep a trailing comment that follows the closing quote of the value.
                     let comment = lines[i]
                         .rsplit_once('"')
                         .and_then(|(_, after)| after.trim_start().strip_prefix('#'))
@@ -430,19 +413,14 @@ pub fn with_string_list(
     Ok(out)
 }
 
-/// The environment variable that names the directory of code worktrees.
 pub const WORKTREES_ROOT_ENV: &str = "GIT_WORKTREES_ROOT";
 
-/// Where the worktrees root was decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RootSource {
     Env,
     Config(PathBuf),
 }
 
-/// The `[worktrees] root` value in the config file. `None` when the file, the table, the
-/// key or its string value is absent, or the value is empty.
-/// A string value of `[table] key` in the user config, or `None` when absent or empty.
 pub fn read_string(file: &Path, table: &str, key: &str) -> Option<String> {
     let parsed = read_table(file).ok()?;
     match parsed.get(table)?.as_table()?.get(key)? {
@@ -451,7 +429,6 @@ pub fn read_string(file: &Path, table: &str, key: &str) -> Option<String> {
     }
 }
 
-/// Write `[table] key = "value"` to the user config file, creating it when absent.
 pub fn write_string(file: &Path, table: &str, key: &str, value: &str) -> Result<(), String> {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
@@ -475,7 +452,6 @@ pub fn read_worktrees_root(file: &Path) -> Option<String> {
     }
 }
 
-/// `~` and `~/...` mean the home directory. Any other value stays as it is.
 pub fn expand_home(value: &str, home: Option<&Path>) -> PathBuf {
     match (value, home) {
         ("~", Some(home)) => home.to_path_buf(),
@@ -484,8 +460,6 @@ pub fn expand_home(value: &str, home: Option<&Path>) -> PathBuf {
     }
 }
 
-/// The directory of code worktrees: the environment value when it is not empty, else the
-/// config file value. `None` when neither is set. There is no default.
 pub fn resolve_worktrees_root(
     env: Option<String>,
     file: Option<&Path>,
@@ -502,7 +476,6 @@ pub fn resolve_worktrees_root(
     ))
 }
 
-/// [`resolve_worktrees_root`] with the environment and the user config of this process.
 pub fn worktrees_root_from_env() -> Option<(PathBuf, RootSource)> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     resolve_worktrees_root(
@@ -512,7 +485,6 @@ pub fn worktrees_root_from_env() -> Option<(PathBuf, RootSource)> {
     )
 }
 
-/// `tsk config worktrees-root`: print the root, or write it to the user config.
 fn worktrees_root(path: Option<String>) -> Result<(), String> {
     if let Some(path) = path {
         let home = std::env::var_os("HOME").map(PathBuf::from);
@@ -574,7 +546,6 @@ fn worktrees_root(path: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// Write `[ledger] server` in the user config file.
 pub fn set_ledger_server(file: &Path, value: &str) -> Result<(), String> {
     read_table(file)?;
     let text = match std::fs::read_to_string(file) {
@@ -591,7 +562,6 @@ pub fn set_ledger_server(file: &Path, value: &str) -> Result<(), String> {
         .map_err(|e| format!("error: could not write {}: {}", file.display(), e))
 }
 
-/// `tsk config ledger-server`: print the switch, or write it to the user config.
 fn ledger_server(mode: Option<String>) -> Result<(), String> {
     use crate::ledger::store::server;
     let file = config_file_from_env();
@@ -740,7 +710,6 @@ mod tests {
             refuse_files_backend(None, Some(&file)).unwrap_err(),
             FILES_BACKEND_REMOVED
         );
-        // The environment wins over the file, and an empty value is unset.
         assert!(refuse_files_backend(Some("dolt".into()), Some(&file)).is_ok());
         assert!(refuse_files_backend(Some("".into()), Some(&file)).is_err());
     }
@@ -883,7 +852,6 @@ mod tests {
             resolve_worktrees_root(Some("/env/trees".into()), Some(&file), Some(home)),
             Some((PathBuf::from("/env/trees"), RootSource::Env))
         );
-        // An empty environment value is unset.
         assert_eq!(
             resolve_worktrees_root(Some("  ".into()), Some(&file), Some(home))
                 .unwrap()

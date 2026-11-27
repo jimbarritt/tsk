@@ -7,12 +7,10 @@ use std::process::{Command, Output, Stdio};
 pub struct Git {
     dir: PathBuf,
     hooks: bool,
-    /// Environment set on every command of this handle, after the defaults.
     env: Vec<(String, String)>,
 }
 
 impl Git {
-    /// A helper for a directory tsk owns or reads: git hooks are off.
     pub fn new(dir: impl Into<PathBuf>) -> Self {
         Git {
             dir: dir.into(),
@@ -21,8 +19,6 @@ impl Git {
         }
     }
 
-    /// This handle with `env` set on every command. A commit made through it has the author
-    /// and committer of the environment, whatever the git config or the platform sets.
     pub fn with_env(&self, env: Vec<(String, String)>) -> Git {
         Git {
             env,
@@ -30,7 +26,6 @@ impl Git {
         }
     }
 
-    /// A helper for the user's own code worktree: git keeps the repository's hooks.
     pub fn in_code_worktree(dir: impl Into<PathBuf>) -> Self {
         Git {
             dir: dir.into(),
@@ -45,12 +40,6 @@ impl Git {
         if is_bare_repo(&self.dir) {
             command.env("GIT_DIR", &self.dir);
         }
-        // Git hooks are off in every git process tsk starts for the ledger. The ledger
-        // and docs worktrees are linked worktrees of the code repo, so git would run the
-        // code repo's hooks (`pre-commit`, `pre-push`, `post-checkout` and the rest) for
-        // tsk's own commits, merges, checkouts and pushes. `--no-verify` skips only
-        // `pre-commit` and `commit-msg`. The setting goes in the environment (see
-        // `gitenv`), so the arguments stay the plain ones.
         if self.hooks {
             crate::gitenv::apply(&mut command);
         } else {
@@ -145,7 +134,6 @@ fn is_bare_repo(dir: &Path) -> bool {
 }
 
 pub fn failure_message(args: &[String], output: &Output) -> String {
-    // A git hook may write its findings to stdout, so both streams are reported.
     let mut stderr = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let err = String::from_utf8_lossy(&output.stderr);
     let err = err.trim();

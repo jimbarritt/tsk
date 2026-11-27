@@ -1,12 +1,3 @@
-//! The Dolt backend: the ledger is a Dolt database in a directory beside the managed
-//! repo's other state, published to the same git ref the file backend uses through
-//! Dolt's `git+` remotes. Every operation runs the external `dolt` binary. Threads,
-//! continuation entries, bindings and events are rows in the tables defined in
-//! [`crate::ledger::dolt`]. Documents are not rows: they are Markdown files on a second
-//! branch, `tsk/docs`, checked out as a worktree beside the database (see
-//! [`crate::ledger::docs`]). A version 1 ledger still keeps them in a `documents` table
-//! until `tsk ledger migrate-docs` moves them.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -40,64 +31,37 @@ use crate::ledger::doc_id;
 
 const MANIFEST_SOURCE: &str = "the manifest table";
 
-/// What every command except `tsk ledger fetch` and `tsk ledger migrate-docs` says about
-/// a version 1 ledger.
 pub const VERSION_1_REFUSAL: &str = "error: this ledger stores its documents in Dolt (version 1). Run tsk ledger migrate-docs to move them to the tsk/docs branch.";
 
 pub struct DoltStore {
     repo: Repo,
     state_root: PathBuf,
-    /// The database and layout version of the last manifest check that found the current
-    /// layout. Later checks in the same process reuse it, which saves a `dolt` process
-    /// each. Anything that can move the database to another state clears it.
     checked: RefCell<Option<(PathBuf, i64)>>,
     synced: RefCell<Synced>,
-    /// What a thread command reads, loaded in one `dolt` process by its refresh. Any
-    /// write drops it, and the next read loads it again.
     snapshot: RefCell<Option<Snapshot>>,
-    /// Set by the refresh of a thread command: its reads come from the snapshot.
     read_ahead: Cell<bool>,
-    /// A snapshot could not be loaded, so the reads go one by one until the next write.
     no_snapshot: Cell<bool>,
-    /// Set by a command that asked not to question origin first: the record of the last
-    /// fetch stands in for what origin holds. See [`LedgerStore::trust_last_fetch`].
     trust_tips: Cell<bool>,
-    /// Writes held back for the next commit, which makes them in its own process. See
-    /// [`LedgerStore::continuation_append_deferred`].
     queued: RefCell<Vec<QueuedWrite>>,
-    /// The documents worktree of this process has its ids (layout 14): a document with none
-    /// was given the id of its path.
     docs_ready: Cell<bool>,
-    /// The clone lock a command that writes holds from its first access to the store until
-    /// the store is dropped (see [`crate::ledger::clone_lock`]).
     held: RefCell<Option<CloneLock>>,
-    /// The ledger home of this clone, once found (ADR 0035).
     home: RefCell<Option<Home>>,
-    /// The home was resolved against the ledger location in this process.
     located: Cell<bool>,
 }
 
-/// A write held back for the next commit: the statement, and a query whose first count is
-/// above 0 once the statement has applied, so a retry after a failed batch never writes it twice.
 struct QueuedWrite {
     sql: String,
     applied_query: String,
 }
 
-/// What a push of the Dolt data needs to know from `commit_and_push`: whether it committed
-/// local changes first, whether the documents already moved in this push, and the message
-/// for the commit of a file remote directory.
 #[derive(Clone, Copy)]
 struct PushRequest<'a> {
     committed: bool,
     docs_changed: bool,
     message: &'a str,
-    /// The four reads that open an attempt of the push (see [`push_reads`]), when the
-    /// batch of the commit made them already.
     prefetched: Option<&'a [Vec<serde_json::Value>]>,
 }
 
-/// A thread of the `threads` table.
 #[derive(Clone)]
 struct ThreadRow {
     id: String,
@@ -105,9 +69,6 @@ struct ThreadRow {
     mission_id: Option<String>,
 }
 
-/// The reads of a thread command, taken in one process after the refresh: the manifest
-/// version, every mission, the bindings, the threads, the commit `HEAD` is at, and
-/// whether the working set holds changes.
 struct Snapshot {
     version: i64,
     head: String,
@@ -118,12 +79,10 @@ struct Snapshot {
     missions: Vec<Mission>,
 }
 
-/// What the refresh found in the Dolt database.
 struct DataState {
     remote_head: String,
     pending: Vec<String>,
     version: i64,
-    /// Whether the working set held changes when it was read.
     dirty: bool,
 }
 
@@ -131,12 +90,10 @@ const DIRTY_QUERY: &str = "select count(*) as c from dolt_status";
 const BINDINGS_QUERY: &str =
     "select instance, kind, thread_id, registered_at from thread_bindings \
      order by registered_at, instance";
-/// The bindings of a ledger at layouts 8 to 11, under the old table and column name.
 const OLD_BINDINGS_QUERY: &str = "select actor as instance, kind, thread_id, registered_at \
      from bindings order by registered_at, actor";
 const ACTORS_QUERY: &str =
     "select name, kind, registered_at, uid from actors order by registered_at, name";
-/// The actors of a ledger at layouts 9 to 11, which have no `uid`.
 const OLD_ACTORS_QUERY: &str =
     "select name, kind, registered_at, null as uid from actors order by registered_at, name";
 const SESSION_ACTORS_QUERY: &str =
@@ -148,34 +105,18 @@ const INSTANCES_QUERY: &str = "select instance, kind, actor_name, registered_at 
      order by registered_at, instance";
 const SESSIONS_QUERY: &str = "select session, instance, kind, started_at from sessions \
      order by started_at, session";
-/// A thread names its mission by the internal ID. The query reads the code, so a renamed
-/// mission shows its new ID. A thread whose mission has no record keeps the ID it was
-/// started with.
 const THREADS_QUERY: &str = "select t.thread_id, t.briefing_path, \
      coalesce((select coalesce(m.code, m.id) from missions m where m.id = t.mission_id), \
      t.mission_id) as mission_id from threads t";
 
-/// What this process has found out about origin, so a command fetches each ref at most once.
 #[derive(Default)]
 struct Synced {
-    /// The heads origin held when this process asked, once: `Some(None)` when the question
-    /// failed, so the fetches run as they did before the question existed.
     heads: Option<Option<RemoteHeads>>,
-    /// The local Dolt store holds origin's data as of the heads: it was fetched, or its
-    /// record of the last fetch matched. Cleared by a push of the data.
     data: bool,
-    /// The documents tip this process fetched, checked or pushed: `Some(None)` for a
-    /// branch origin does not hold.
     docs: Option<Option<String>>,
-    /// This process ran a fetch of the data.
     fetched_here: bool,
-    /// The commits a combined fetch brought in place of the question to origin: the ledger
-    /// ref's, then the documents ref's. The sync that would have fetched a ref takes its
-    /// commit once. A retry after a rejected push fetches again, so it clears them.
     brought: Option<(Option<String>, Option<String>)>,
-    /// The heads are those of the record of the last fetch, not an answer from origin.
     trusted: bool,
-    /// A push was rejected, so the heads no longer say what origin holds.
     heads_old: bool,
 }
 
@@ -183,14 +124,11 @@ impl DoltStore {
     pub fn open(dir: &Path) -> Result<DoltStore, String> {
         let repo = Repo::discover(dir)?;
         let state_root = state_root_from_env()?;
-        // The state of tsk 0.69.0 and earlier moves to its ledger home here, before any other
-        // command reads it (ADR 0035).
         let opened = home::open(&repo, &state_root)?;
         let found = match opened {
             Opened::Home(found) => Some(found),
             _ => None,
         };
-        // A failed background publish shows once, on the next command that opens the store.
         if let Some(found) = &found {
             crate::ledger::background::warn_once(&found.db());
         }
@@ -211,8 +149,6 @@ impl DoltStore {
         })
     }
 
-    /// The ledger home of this clone for a read: found, never created. `None` when the clone
-    /// has no ledger state on this machine yet.
     fn peek_home(&self) -> Option<Home> {
         if let Some(found) = self.home.borrow().clone() {
             return Some(found);
@@ -228,7 +164,6 @@ impl DoltStore {
         }
     }
 
-    /// The ledger home for `location`, created when absent, with its bare clone.
     fn home_for(&self, location: &LedgerLocation) -> Result<Home, String> {
         if let Some(found) = self.home.borrow().clone() {
             if self.located.get() {
@@ -241,12 +176,10 @@ impl DoltStore {
         Ok(found)
     }
 
-    /// The handle on the bare clone of the ledger home for `location`.
     fn ledger_git(&self, location: &LedgerLocation) -> Result<Git, String> {
         Ok(self.home_for(location)?.git())
     }
 
-    /// Hold the clone lock of the store at `db` until this store is dropped.
     fn hold_lock(&self, db: &Path) -> Result<(), String> {
         if self.held.borrow().is_none() {
             let lock = clone_lock::take(db)?;
@@ -255,14 +188,10 @@ impl DoltStore {
         Ok(())
     }
 
-    /// The record of the commits this ledger home last fetched, once the clone has a home.
     fn tips(&self) -> Option<Tips> {
         self.peek_home().map(|found| Tips::new(found.root()))
     }
 
-    /// What origin holds for the ledger ref and the documents ref, from one `git
-    /// ls-remote` per process. `None` when origin cannot be asked: the caller then fetches
-    /// as before, and the fetch reports the failure.
     fn heads(&self, location: &LedgerLocation) -> Option<RemoteHeads> {
         if let Some(known) = &self.synced.borrow().heads {
             return known.clone();
@@ -274,8 +203,6 @@ impl DoltStore {
         };
         let trusted = from_tips.is_some();
         let asked = from_tips.or_else(|| {
-            // A clone with no record of a fetch has to fetch both refs. One fetch of both
-            // does that, and names their commits, in place of a question and two fetches.
             let Ok(git) = self.ledger_git(location) else {
                 return None;
             };
@@ -286,9 +213,7 @@ impl DoltStore {
                             Some((heads.ledger.clone(), heads.docs.clone()));
                         return Some(heads);
                     }
-                    // Origin is out of reach: the question fails the same way, so skip it.
                     Err(tips::FetchFailure::Failed(_)) => return None,
-                    // A ref is missing: the question says which.
                     Err(tips::FetchFailure::RefMissing) => {}
                 }
             }
@@ -299,16 +224,10 @@ impl DoltStore {
         asked
     }
 
-    /// True for the first rejection of a push that went on the record of the last fetch.
-    /// It says only that the record was out of date, which the rejected push has found
-    /// out, and the retry fetches. Said aloud it would be a note that an ask to origin
-    /// first would not have printed.
     fn rejection_is_expected(&self, attempt: usize) -> bool {
         attempt == 1 && self.synced.borrow().trusted
     }
 
-    /// True when this clone has no ledger database or no record of a fetch of the ledger
-    /// ref, so the data has to be fetched whatever origin holds.
     fn has_no_record(&self, location: &LedgerLocation) -> bool {
         let Some(path) = self.hint() else {
             return true;
@@ -321,8 +240,6 @@ impl DoltStore {
             .is_none()
     }
 
-    /// The commit of the ledger ref in the repository: the one a combined fetch brought,
-    /// else the one `git fetch` brings now. `None` when origin lacks the ref.
     fn ledger_tip_fetched(&self, location: &LedgerLocation) -> Result<Option<String>, String> {
         match self.take_brought_ledger() {
             Some(commit) => Ok(Some(commit)),
@@ -331,7 +248,6 @@ impl DoltStore {
         }
     }
 
-    /// [`Self::ledger_tip_fetched`] for the documents ref, whose location is `docs`.
     fn docs_tip_fetched(&self, docs: &LedgerLocation) -> Result<Option<String>, String> {
         match self.take_brought_docs() {
             Some(commit) => Ok(Some(commit)),
@@ -340,9 +256,6 @@ impl DoltStore {
         }
     }
 
-    /// True when origin itself named no commit for the ref in this process, and no push has
-    /// been rejected since. A fetch of the ref would fail, and the `ls-remote` that follows
-    /// a failed fetch would say the same: two more connections for an unpublished ledger.
     fn absent_on_origin(&self, head: impl Fn(&RemoteHeads) -> &Option<String>) -> bool {
         let synced = self.synced.borrow();
         !synced.heads_old
@@ -350,7 +263,6 @@ impl DoltStore {
             && matches!(&synced.heads, Some(Some(heads)) if head(heads).is_none())
     }
 
-    /// The commit the combined fetch brought for the ledger ref, once.
     fn take_brought_ledger(&self) -> Option<String> {
         self.synced
             .borrow_mut()
@@ -359,7 +271,6 @@ impl DoltStore {
             .and_then(|(ledger, _)| ledger.take())
     }
 
-    /// The commit the combined fetch brought for the documents ref, once.
     fn take_brought_docs(&self) -> Option<String> {
         self.synced
             .borrow_mut()
@@ -368,14 +279,7 @@ impl DoltStore {
             .and_then(|(_, docs)| docs.take())
     }
 
-    /// The heads the record of the last fetch names, as if origin held them still. `None`
-    /// when the record lacks either ref, or the store's file remote directory is not a
-    /// checkout: origin is asked then. A push of a clone whose record is out of date is
-    /// rejected, and the retry fetches.
     fn heads_from_tips(&self, location: &LedgerLocation) -> Option<RemoteHeads> {
-        // Only a store on a file remote trusts its record. A store on the older git remote
-        // layout meets a ledger ref that another clone has migrated, and only a question to
-        // origin shows that.
         let path = self.hint()?;
         let url = transport::store_url(&path)?;
         if Transport::of_url(&url) != Transport::FileRemote {
@@ -394,8 +298,6 @@ impl DoltStore {
         })
     }
 
-    /// Bring the local Dolt store's copy of origin up to date: nothing when this process
-    /// already did or origin's head is the one last fetched, else `dolt fetch`.
     fn sync_data(&self, db: &Dolt, location: &LedgerLocation) -> Result<(), String> {
         if self.data_is_current(location) {
             self.synced.borrow_mut().data = true;
@@ -404,8 +306,6 @@ impl DoltStore {
         self.fetch_data(db, location)
     }
 
-    /// True when a fetch of the Dolt data would bring nothing: this process fetched it, or
-    /// origin's head is the one the last fetch recorded.
     fn data_is_current(&self, location: &LedgerLocation) -> bool {
         if self.synced.borrow().data {
             return true;
@@ -422,10 +322,6 @@ impl DoltStore {
             == Some(wanted.as_str())
     }
 
-    /// Bring the store's copy of origin up to date, and record what that brought. A store
-    /// on a file remote runs `git fetch` and resets the directory first, then `dolt
-    /// fetch` reads the directory. A store on a git remote runs `dolt fetch`, which starts
-    /// git itself, unless origin now holds a file remote: the store then moves to it.
     fn fetch_data(&self, db: &Dolt, location: &LedgerLocation) -> Result<(), String> {
         if self.store_transport(db) == Transport::FileRemote {
             return self.fetch_file_remote(db, location);
@@ -439,13 +335,10 @@ impl DoltStore {
         Ok(())
     }
 
-    /// The transport this clone's store uses, from the URL of its `origin` remote.
     fn store_transport(&self, db: &Dolt) -> Transport {
         transport::store_url(db.dir()).map_or(Transport::GitRemote, |url| Transport::of_url(&url))
     }
 
-    /// False when the store uses a file remote and its directory is not a checkout. The
-    /// record of the last fetch cannot be trusted then.
     fn file_checkout_present(&self) -> bool {
         let Some(path) = self.hint() else {
             return true;
@@ -458,8 +351,6 @@ impl DoltStore {
         }
     }
 
-    /// `git fetch` of the ledger ref, the directory reset to it, then `dolt fetch` from the
-    /// directory.
     fn fetch_file_remote(&self, db: &Dolt, location: &LedgerLocation) -> Result<(), String> {
         let tip = self.ledger_tip_fetched(location)?;
         if let Some(commit) = &tip {
@@ -479,10 +370,6 @@ impl DoltStore {
         Ok(())
     }
 
-    /// A store on a git remote meets a ledger ref that now holds a file remote (another
-    /// clone ran `tsk ledger migrate-transport`). The store keeps its commits, local ones
-    /// included, and points its `origin` at the directory. Returns whether it did, and
-    /// then the data is fetched. `TSK_LEDGER_TRANSPORT=git-remote` turns the check off.
     fn reroot(&self, db: &Dolt, location: &LedgerLocation) -> Result<bool, String> {
         if transport::forced()? == Some(Transport::GitRemote) {
             return Ok(false);
@@ -507,8 +394,6 @@ impl DoltStore {
         Ok(true)
     }
 
-    /// Record that the local Dolt store holds origin's data as of `head`, the commit the
-    /// ledger ref was at before the fetch ran (or `None` when it is not known).
     fn note_data_fetched(&self, location: &LedgerLocation, head: Option<&str>) {
         if let Some(tips) = self.tips() {
             tips.set(location.remote(), location.ref_name(), head);
@@ -518,9 +403,6 @@ impl DoltStore {
         synced.fetched_here = true;
     }
 
-    /// The documents tip: nothing is fetched when this process already holds it, when origin
-    /// has no documents branch, or when the commit origin names is the one last fetched
-    /// and is still in the repository. Else `git fetch`.
     fn sync_docs_tip(&self, location: &LedgerLocation) -> Result<Option<String>, String> {
         if let Some(known) = self.synced.borrow().docs.clone() {
             return Ok(known);
@@ -555,7 +437,6 @@ impl DoltStore {
         Ok(tip)
     }
 
-    /// Record the documents tip this process fetched or pushed.
     fn note_docs_tip(&self, location: &LedgerLocation, tip: Option<&str>) {
         let docs = location.docs();
         if let Some(tips) = self.tips() {
@@ -564,10 +445,6 @@ impl DoltStore {
         self.synced.borrow_mut().docs = Some(tip.map(str::to_string));
     }
 
-    /// After a push of the data: the local copy of origin is no longer the one fetched.
-    /// Dolt's cache of the remote holds the commit the push made, under `.../last`. When
-    /// it can be read, it is the head origin has now, and the next command finds the
-    /// store current.
     fn note_data_pushed(&self, db: &Dolt, location: &LedgerLocation) {
         self.synced.borrow_mut().data = false;
         let pushed = pushed_commit(db, location);
@@ -576,8 +453,6 @@ impl DoltStore {
         }
     }
 
-    /// After a publish of the file remote: origin holds `commit`, which the directory and
-    /// the store both have.
     fn note_file_published(&self, location: &LedgerLocation, commit: &str) {
         self.synced.borrow_mut().data = false;
         if let Some(tips) = self.tips() {
@@ -585,7 +460,6 @@ impl DoltStore {
         }
     }
 
-    /// Forget the commit the last fetch recorded, before a push changes the directory.
     fn forget_data_tip(&self, location: &LedgerLocation) {
         self.synced.borrow_mut().data = false;
         if let Some(tips) = self.tips() {
@@ -597,7 +471,6 @@ impl DoltStore {
         self.peek_home().map(|found| found.db())
     }
 
-    /// The database of an already materialised ledger.
     fn db(&self) -> Result<Dolt, String> {
         let missing = |what: String| {
             format!(
@@ -615,8 +488,6 @@ impl DoltStore {
         if !is_database(&path) {
             return Err(missing(format!("{} does not exist", path.display())));
         }
-        // A command that can write reads and writes under the clone lock, so no other
-        // process changes the store between its read and its write.
         if clone_lock::is_writer() {
             self.hold_lock(&path)?;
         }
@@ -659,8 +530,6 @@ fn manifest_from_rows(rows: &[serde_json::Value]) -> Result<ManifestInfo, String
 }
 
 impl DoltStore {
-    /// The manifest check every Dolt command makes. Versions 1 and 2 pass: it returns the
-    /// version, and the caller decides what a version 1 ledger may do.
     fn check_manifest_of(&self, db: &Dolt, location: &LedgerLocation) -> Result<i64, String> {
         let info = self.manifest_rows(db)?;
         manifest::check_values(
@@ -672,8 +541,6 @@ impl DoltStore {
         )
     }
 
-    /// The manifest check of a command that needs the documents on the branch: a version
-    /// 1 ledger is refused with the way out.
     fn check_current(&self, db: &Dolt, location: &LedgerLocation) -> Result<i64, String> {
         if let Some((dir, version)) = &*self.checked.borrow() {
             if dir == db.dir() {
@@ -697,13 +564,11 @@ impl DoltStore {
         *self.checked.borrow_mut() = None;
     }
 
-    /// Drop the snapshot: something changed the database, or is about to.
     fn forget_snapshot(&self) {
         *self.snapshot.borrow_mut() = None;
         self.no_snapshot.set(false);
     }
 
-    /// A write in one transaction. The snapshot no longer holds.
     fn write(&self, db: &Dolt, sql: &str) -> Result<(), String> {
         let _lock = clone_lock::take(db.dir())?;
         self.forget_snapshot();
@@ -711,8 +576,6 @@ impl DoltStore {
         db.exec(sql)
     }
 
-    /// Make the writes held back for a commit, in the order they were held. A write that
-    /// the database already holds is not made again.
     fn flush_queued(&self, db: &Dolt) -> Result<(), String> {
         let queued = std::mem::take(&mut *self.queued.borrow_mut());
         for write in queued {
@@ -723,8 +586,6 @@ impl DoltStore {
         Ok(())
     }
 
-    /// True when the database is known to be at the current layout, from the last check
-    /// of this process.
     fn layout_is_current(&self, db: &Dolt) -> Result<bool, String> {
         Ok(self
             .checked
@@ -733,7 +594,6 @@ impl DoltStore {
             .is_some_and(|(dir, version)| dir == db.dir() && *version == dolt::LAYOUT_VERSION))
     }
 
-    /// The queries of a snapshot, and how many of them read missions.
     fn snapshot_queries() -> Result<(Vec<String>, usize), String> {
         let mut recorded = Vec::new();
         read_missions_with(dolt::LAYOUT_VERSION, &mut |sql| {
@@ -751,9 +611,6 @@ impl DoltStore {
         Ok((queries, missions))
     }
 
-    /// The snapshot in the results of [`Self::snapshot_queries`]. The manifest check is
-    /// the one every command makes, so a ledger it refuses fails the same way. `None`
-    /// when the ledger is not at the current layout.
     fn parse_snapshot(
         &self,
         location: &LedgerLocation,
@@ -802,8 +659,6 @@ impl DoltStore {
         }))
     }
 
-    /// Load the snapshot in one process. `Ok(None)` when it cannot be loaded (batching is
-    /// off, a query fails, the layout is older): the reads then go one by one.
     fn read_ahead(&self, db: &Dolt, location: &LedgerLocation) -> Result<Option<i64>, String> {
         self.forget_snapshot();
         let (queries, _) = Self::snapshot_queries()?;
@@ -834,8 +689,6 @@ impl DoltStore {
         }
     }
 
-    /// Read from the snapshot of a thread command, loading it when a write dropped it.
-    /// `None` when this command keeps no snapshot or none can be loaded.
     fn read_snapshot<T>(
         &self,
         db: &Dolt,
@@ -851,8 +704,6 @@ impl DoltStore {
         Ok(self.snapshot.borrow().as_ref().map(pick))
     }
 
-    /// The manifest check at the end of a refresh, reading the snapshot of a thread
-    /// command with it.
     fn read_tail(
         &self,
         db: &Dolt,
@@ -869,7 +720,6 @@ impl DoltStore {
         Ok(version)
     }
 
-    /// [`Self::read_tail`] for results the refresh's batch already holds.
     fn finish_tail(
         &self,
         db: &Dolt,
@@ -894,13 +744,6 @@ impl DoltStore {
         Ok(version)
     }
 
-    /// Everything the refresh reads after the fetch decision, in one `dolt` process: the
-    /// remote check and the dirty check (when `first` holds the URL and path), the remote
-    /// branch, its head, the commits not pushed, the local head and the tail (the
-    /// manifest, or the snapshot of a thread command). Brings the database up to origin
-    /// when it is behind, and reads the tail again. `Ok(None)` when the batch fails or
-    /// the remote branch is missing, and the caller reads one by one, which gives the same
-    /// result or the same error.
     fn read_state(
         &self,
         db: &Dolt,
@@ -966,9 +809,6 @@ impl DoltStore {
         }))
     }
 
-    /// Reset the database to `remote_ref`, then read the tail of the refresh. One process
-    /// does both. When the batch fails, the reset and the reads run one by one, which gives
-    /// the same result or the same error.
     fn reset_and_read_tail(
         &self,
         db: &Dolt,
@@ -994,7 +834,6 @@ impl DoltStore {
         }
     }
 
-    /// [`Self::read_state`] one query at a time.
     fn read_state_one_by_one(
         &self,
         db: &Dolt,
@@ -1006,8 +845,6 @@ impl DoltStore {
         let remote_ref = format!("{}/{}", REMOTE, BRANCH);
         let mut has_remote_branch = remote_branch_exists(db)?;
         if !has_remote_branch && !self.synced.borrow().fetched_here {
-            // The record of the last fetch said the store was current, and it lacks the
-            // branch. Fetch for real.
             self.fetch_data(db, location)?;
             has_remote_branch = remote_branch_exists(db)?;
         }
@@ -1037,7 +874,6 @@ impl DoltStore {
         })
     }
 
-    /// The worktree of the documents branch, when this clone has an id.
     fn docs_hint(&self) -> Option<PathBuf> {
         self.peek_home().map(|found| found.docs())
     }
@@ -1067,10 +903,8 @@ impl DoltStore {
         Ok(())
     }
 
-    /// The documents of an already materialised ledger.
     fn docs_tree(&self) -> Result<DocTree, String> {
         let missing = |what: String| {
-            // A version 1 ledger has no documents worktree. Say so, not "fetch first".
             if let Ok(db) = self.db() {
                 if self
                     .manifest_rows(&db)
@@ -1097,15 +931,10 @@ impl DoltStore {
         Ok(DocTree { root })
     }
 
-    /// The documents for a command that reads one. A read changes nothing: a file with no
-    /// id (one an older tsk wrote) keeps its name, and a reference to it still resolves.
     fn docs_view(&self) -> Result<DocTree, String> {
         self.docs_tree()
     }
 
-    /// The documents for a push. A ledger at layout 14 first renames every document that has
-    /// no id to the name with the id of its path (`doc_id::derived_id`), so the links the
-    /// upgrade wrote name files the push sends. A ledger below 14 is not upgraded by a push.
     fn docs_for_push(&self) -> Result<DocTree, String> {
         let tree = self.docs_tree()?;
         let db = self.db()?;
@@ -1116,10 +945,6 @@ impl DoltStore {
         Ok(tree)
     }
 
-    /// The documents for a command that writes one. A ledger below layout 14 is upgraded
-    /// here, as a local write, so the links and the file names change together. Then every
-    /// document with no id is renamed, as in [`Self::docs_for_push`]. A version 1 ledger is
-    /// refused.
     fn docs_ready(&self) -> Result<DocTree, String> {
         let tree = self.docs_tree()?;
         if self.docs_ready.get() {
@@ -1138,12 +963,7 @@ impl DoltStore {
         Ok(tree)
     }
 
-    /// [`LedgerStore::refresh`], or the lenient refresh of `tsk ledger fetch` and
-    /// `tsk ledger migrate-docs` when `lenient` is set: a version 1 ledger refreshes its
-    /// Dolt database only and gets a note instead of the refusal.
     fn refresh_with(&self, lenient: bool, keep_local: bool) -> Result<RefreshOutcome, String> {
-        // The refresh can reset the store to origin after it finds no local change. Under
-        // the clone lock, no write lands between that check and the reset.
         let _lock = match self.hint() {
             Some(db) => Some(clone_lock::take(&db)?),
             None => None,
@@ -1177,8 +997,6 @@ impl DoltStore {
             let note = crate::ledger::pending_note(&docs_outcome);
             outcome.pending_note = Some(join_notes(outcome.pending_note.take(), note));
         }
-        // A new ledger says once that nothing is published. The documents branch is
-        // named separately only when the ledger is published and its documents are not.
         if docs_outcome.unpublished && !dolt_unpublished {
             let note = crate::ledger::unpublished_note(&docs_outcome);
             outcome.unpublished_note = Some(join_notes(outcome.unpublished_note.take(), note));
@@ -1187,10 +1005,6 @@ impl DoltStore {
         Ok(outcome)
     }
 
-    /// Commit nothing more and push the Dolt data: fetch, merge a newer remote tip, push,
-    /// with a bounded retry. `committed` says whether the caller committed local changes
-    /// to the database first. `docs_changed` says the documents already moved in this
-    /// push, which silences the notes that say nothing happened.
     fn push_data(
         &self,
         location: &LedgerLocation,
@@ -1206,8 +1020,6 @@ impl DoltStore {
                 report.renumbered = lines;
                 Ok(report)
             }
-            // A failure after a renumbering still tells which rows moved, as the lines
-            // would have been printed on success.
             Err(error) if !lines.is_empty() => Err(format!(
                 "{}\n       Rows renumbered before the failure:\n       {}",
                 error,
@@ -1217,7 +1029,6 @@ impl DoltStore {
         }
     }
 
-    /// [`Self::push_data`], with the rows it renumbered collected in `renumbered`.
     fn push_data_renumbering(
         &self,
         location: &LedgerLocation,
@@ -1243,8 +1054,6 @@ impl DoltStore {
             result,
         };
         let finish = |outcome: PushOutcome, notes: &mut dyn FnMut(&str)| {
-            // The "nothing to commit" and "nothing to push" notes say the whole push did
-            // nothing, which is untrue when the documents moved.
             if !docs_changed {
                 for note in crate::ledger::push_notes(&outcome) {
                     notes(&note);
@@ -1260,24 +1069,15 @@ impl DoltStore {
 
         let remote_ref = format!("{}/{}", REMOTE, BRANCH);
         for attempt in 1..=MAX_ATTEMPTS {
-            // The first attempt goes on what the refresh of this command fetched, or what
-            // the record of the last fetch says is current. If origin moved since, the push
-            // is rejected and the next attempt fetches, after a short random wait so two
-            // writers that collided do not collide again.
             let mut reads_hold = false;
             if attempt == 1 {
                 let fetches = self.synced.borrow().fetched_here;
                 self.sync_data(db, location)?;
-                // The reads the commit's batch made hold when the sync fetched nothing.
                 reads_hold = prefetched.is_some() && self.synced.borrow().fetched_here == fetches;
             } else {
-                // The wait keeps two writers that collided from colliding again. A push
-                // that went on the record of the last fetch and was rejected found the
-                // record out of date, which no other writer is doing at that moment.
                 if !self.rejection_is_expected(attempt - 1) {
                     std::thread::sleep(transport::retry_wait());
                 }
-                // Origin moved since: what an earlier fetch brought is out of date.
                 {
                     let mut synced = self.synced.borrow_mut();
                     synced.brought = None;
@@ -1290,11 +1090,7 @@ impl DoltStore {
                     self.note_data_fetched(location, None);
                 }
             }
-            // After the sync: a store on a git remote moves to a file remote there when
-            // origin holds one now.
             let file_remote = self.store_transport(db) == Transport::FileRemote;
-            // The branch check, the merge base and the remote tip read in one process.
-            // When the batch fails (no remote branch yet, say), they read one by one.
             let flags_query = flags_query(&remote_ref);
             let batched = match prefetched.filter(|_| reads_hold) {
                 Some(sets) => Some(sets.to_vec()),
@@ -1308,7 +1104,6 @@ impl DoltStore {
                     .ok(),
             }
             .filter(|sets| dolt::first_count(&sets[0]) > 0);
-            // The commit `HEAD` is at, while nothing has moved it.
             let mut head_before = batched
                 .as_ref()
                 .and_then(|sets| sets[3].first())
@@ -1345,9 +1140,6 @@ impl DoltStore {
                 }
             }
 
-            // The commit origin is known to hold. A file remote forgets it now: from the `dolt
-            // push` until the `git push` has gone through, the directory and the store are
-            // ahead of origin, and a process that dies in between must fetch next time.
             let known_tip = self
                 .tips()
                 .and_then(|tips| tips.get(location.remote(), location.ref_name()));
@@ -1431,9 +1223,6 @@ impl DoltStore {
     }
 }
 
-/// The statement that appends a line to a thread's continuation log. The next number is
-/// worked out inside the write, so the read and the write cannot be separated by another
-/// writer.
 fn continuation_insert(id: &str, line: &str) -> String {
     format!(
         "insert into continuation_entries (thread_id, seq, entry) \
@@ -1444,10 +1233,6 @@ fn continuation_insert(id: &str, line: &str) -> String {
     )
 }
 
-/// The bare repository Dolt keeps for the database's `origin` remote: the one under
-/// `.dolt/git-remote-cache` whose `origin` URL is the one `repo_state.json` records. A
-/// database that moved to a new URL has an older repository beside it, which is not it.
-/// When several match, the one whose anchor ref was written last is.
 fn cache_repo(db: &Dolt, anchor: &str) -> Option<PathBuf> {
     let state = std::fs::read_to_string(db.dir().join(".dolt").join("repo_state.json")).ok()?;
     let state: serde_json::Value = serde_json::from_str(&state).ok()?;
@@ -1472,9 +1257,6 @@ fn cache_repo(db: &Dolt, anchor: &str) -> Option<PathBuf> {
         .max_by_key(|repo| written(repo))
 }
 
-/// The commit Dolt's cache of the remote records as the last one it wrote or read for the
-/// ledger ref, when the cache can be found and holds one. Called after a successful push,
-/// where it is the commit the push made.
 fn pushed_commit(db: &Dolt, location: &LedgerLocation) -> Option<String> {
     let name = location.ref_name().strip_prefix("refs/")?;
     let reference = format!("refs/dolt/remotes/{}/{}/last", REMOTE, name);
@@ -1494,7 +1276,6 @@ fn pushed_commit(db: &Dolt, location: &LedgerLocation) -> Option<String> {
         .filter(|commit| !commit.is_empty())
 }
 
-/// The merge base of the local and remote branches, and the commits on each side.
 fn merge_base_queries(remote_ref: &str) -> [String; 3] {
     [
         format!("select dolt_merge_base('HEAD', {}) as b", lit(remote_ref)),
@@ -1509,8 +1290,6 @@ fn merge_base_queries(remote_ref: &str) -> [String; 3] {
     ]
 }
 
-/// The base, the commits ahead and the commits behind, in the results of
-/// [`merge_base_queries`].
 fn merge_base_from(sets: &[Vec<serde_json::Value>]) -> (String, usize, usize) {
     (
         sets[0]
@@ -1522,8 +1301,6 @@ fn merge_base_from(sets: &[Vec<serde_json::Value>]) -> (String, usize, usize) {
     )
 }
 
-/// What the first two reads of the data side of `status` found, when they came with the
-/// manifest check in one process.
 struct FirstReads {
     local_version: Option<i64>,
     base: String,
@@ -1531,7 +1308,6 @@ struct FirstReads {
     behind: usize,
 }
 
-/// How far `status` asked origin: it fetched, it could not, or it was told not to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Origin {
     Fetched,
@@ -1550,8 +1326,6 @@ fn is_database(path: &Path) -> bool {
     path.join(".dolt").is_dir()
 }
 
-/// Dolt's URL for a git remote: `git+` and the git URL, with local paths made absolute
-/// and the scp-like SSH form turned into a `ssh://` URL.
 pub fn dolt_url(raw: &str, base: &Path) -> Result<String, String> {
     let raw = raw.trim();
     if raw.is_empty() {
@@ -1595,7 +1369,6 @@ fn absolute(path: &str, base: &Path) -> String {
         .into_owned()
 }
 
-/// The URL of the ledger's remote, as Dolt reaches it.
 pub(crate) fn remote_url(repo: &Repo, location: &LedgerLocation) -> Result<String, String> {
     let base = repo
         .git
@@ -1611,7 +1384,6 @@ pub(crate) fn remote_url(repo: &Repo, location: &LedgerLocation) -> Result<Strin
     dolt_url(&raw, &base)
 }
 
-/// The commit the remote ref points at, or `None` when the ref is absent.
 pub(crate) fn remote_tip(git: &Git, location: &LedgerLocation) -> Result<Option<String>, String> {
     let (args, output) = git.output([
         "ls-remote",
@@ -1632,9 +1404,6 @@ pub(crate) fn remote_tip(git: &Git, location: &LedgerLocation) -> Result<Option<
     }
 }
 
-/// Create a new ledger database at `path`: the schema and the manifest rows. The result
-/// is committed and has the remote configured, so the first push creates the branch. The
-/// directory is removed again when any step fails.
 pub fn create_database(
     path: &Path,
     url: &str,
@@ -1716,11 +1485,8 @@ const REPLACED_LEDGER_NOTE: &str =
 
 const REPLACED_DOCUMENTS_NOTE: &str = "note: replaced an empty local documents branch (creation commit only, no files) with origin's documents";
 
-/// The messages of the commits a new ledger database starts with: `dolt init`, then the
-/// schema.
 const CREATION_MESSAGES: [&str; 2] = ["Initialize data repository", "Create the ledger"];
 
-/// True when every unpushed commit, as `pending_from_rows` words it, is a creation commit.
 fn is_creation_only(pending: &[String]) -> bool {
     pending.iter().all(|line| {
         line.split_once(' ')
@@ -1728,7 +1494,6 @@ fn is_creation_only(pending: &[String]) -> bool {
     })
 }
 
-/// True when no table other than the manifest has a row.
 fn holds_no_rows(db: &Dolt) -> Result<bool, String> {
     let tables = db.rows(
         "select table_name as t from information_schema.tables \
@@ -1752,17 +1517,14 @@ fn pending_commits(db: &Dolt) -> Result<Vec<String>, String> {
     Ok(pending_from_rows(&db.rows(&pending_query())?))
 }
 
-/// The commits of the store that its remote branch lacks, for the home module.
 pub(crate) fn pending_commits_of(db: &Dolt) -> Result<Vec<String>, String> {
     pending_commits(db)
 }
 
-/// [`is_creation_only`], for the home module.
 pub(crate) fn is_creation_only_commits(pending: &[String]) -> bool {
     is_creation_only(pending)
 }
 
-/// [`holds_no_rows`], for the home module.
 pub(crate) fn holds_no_rows_in(db: &Dolt) -> Result<bool, String> {
     holds_no_rows(db)
 }
@@ -1781,7 +1543,6 @@ fn pending_from_rows(rows: &[serde_json::Value]) -> Vec<String> {
         .collect()
 }
 
-/// Whether `HEAD` is in the remote branch and the remote branch is in `HEAD`.
 fn flags_query(remote_ref: &str) -> String {
     format!(
         "select dolt_merge_base('HEAD', {r}) = hashof('HEAD') as head_in_remote, \
@@ -1790,10 +1551,6 @@ fn flags_query(remote_ref: &str) -> String {
     )
 }
 
-/// The four reads that open an attempt of the push: whether the remote branch exists, how
-/// it stands against `HEAD`, the commit it is at and the commit `HEAD` is at. The two about
-/// the remote branch name it in a `where` clause on `dolt_remote_branches`, so a database
-/// with no remote branch answers them with no rows instead of failing.
 fn push_reads() -> [String; 4] {
     let remote_ref = format!("{}/{}", REMOTE, BRANCH);
     let guard = format!(
@@ -1833,9 +1590,6 @@ fn dirty_error(path: &Path) -> String {
 }
 
 impl DoltStore {
-    /// The data side of `status`: the tables that differ from the merge base of the local
-    /// and remote branches, with row counts, and the commits on each side. Changes
-    /// nothing. `online` says the fetch worked, so the commit counts can be trusted.
     fn data_side(
         &self,
         db: &Dolt,
@@ -1843,8 +1597,6 @@ impl DoltStore {
         first: Option<FirstReads>,
     ) -> Result<SideStatus, String> {
         let remote_ref = format!("{}/{}", REMOTE, BRANCH);
-        // Each step reads in one `dolt sql` process. When a batch fails, the step reads
-        // query by query instead, which gives the same result or the same error.
         let (has_remote, local_version, preread) = match first {
             Some(first) => (
                 true,
@@ -1938,19 +1690,12 @@ impl DoltStore {
             });
         }
         changes.sort_by(|a, b| a.name.cmp(&b.name));
-        // A schema upgrade is the one change a write makes that the person did not ask
-        // for: label it, and drop the lines it caused.
         if has_remote {
             if let (Some(local), Some(origin)) = (local_version, origin_version) {
                 if local != origin {
                     changes = status::label_upgrade(changes, local, origin, &mut |table| {
                         edited_rows(db, &base, table)
                     })?;
-                    // The version 8 upgrade copies the cloud rows into `bindings` and drops
-                    // the old table, and the version 12 upgrade copies `bindings` into
-                    // `thread_bindings` and drops it: the copies are not changes the person
-                    // made. A ledger from below 8 makes and drops `bindings` in one change,
-                    // so its rows go from the oldest table to the newest.
                     let at_base = |table: &str| -> i64 {
                         db.count(&format!(
                             "select count(*) as c from {} as of {}",
@@ -1986,8 +1731,6 @@ impl DoltStore {
                     if origin < dolt::SESSION_ACTORS_LAYOUT_VERSION
                         && local >= dolt::SESSION_ACTORS_LAYOUT_VERSION
                     {
-                        // The name history and the session actors the upgrade wrote from
-                        // the rows the ledger held.
                         if origin >= dolt::ACTORS_LAYOUT_VERSION {
                             changes = status::hide_copied_rows(
                                 changes,
@@ -2020,11 +1763,6 @@ impl DoltStore {
         Ok(SideStatus { changes, remote })
     }
 
-    /// The manifest check and the first reads of the data side of `status` in one process,
-    /// for a status that fetches nothing. `Ok(None)` when the batch fails or the database
-    /// has no remote branch: the check and the reads then run on their own, which gives
-    /// the same result or the same error. A ledger the manifest check refuses fails here
-    /// as it does there.
     fn status_first_reads(
         &self,
         db: &Dolt,
@@ -2064,7 +1802,6 @@ impl DoltStore {
         }))
     }
 
-    /// Refresh the Dolt database, and return the manifest version it holds.
     pub(crate) fn refresh_data(&self, keep_local: bool) -> Result<(RefreshOutcome, i64), String> {
         self.forget_checked();
         self.forget_snapshot();
@@ -2084,10 +1821,6 @@ impl DoltStore {
             ));
         }
 
-        // A clone with a record of the last fetch asks origin, and reads its database in
-        // the same breath: the question waits for the network, and the reads wait for
-        // nothing, so they run meanwhile. The reads hold when origin has nothing new. When
-        // it has, they still say whether the working set holds changes.
         let mut speculated: Option<DataState> = None;
         let speculate = present
             && !self.trust_tips.get()
@@ -2113,8 +1846,6 @@ impl DoltStore {
             speculated = read.ok().flatten();
         }
 
-        // One question to origin names the ledger ref and the documents ref. When it cannot
-        // be asked, the ledger ref is asked alone, which reports the failure as before.
         let ledger_tip = match self.heads(&location) {
             Some(heads) => heads.ledger,
             None => remote_tip(&owner, &location)?,
@@ -2151,10 +1882,6 @@ impl DoltStore {
 
         let (db, state) = if present {
             let db = Dolt::store(&path);
-            // When origin has nothing new, one process reads everything the refresh needs.
-            // Otherwise the remote check and the dirty check come first, then the fetch,
-            // then the reads. When a batch fails, the reads go one by one, which gives the
-            // same result or error.
             let mut found = None;
             let speculated_dirty = speculated.as_ref().map(|state| state.dirty);
             if self.data_is_current(&location) {
@@ -2238,8 +1965,6 @@ impl DoltStore {
             mut version,
             dirty,
         } = state;
-        // A store made before origin had a ledger holds only its creation commits and has
-        // no root in common with origin's. It has no data to lose, so origin's replaces it.
         let mut replaced_note = None;
         if !pending.is_empty() && !dirty && is_creation_only(&pending) && holds_no_rows(&db)? {
             let remote_ref = format!("{}/{}", REMOTE, BRANCH);
@@ -2280,9 +2005,6 @@ impl DoltStore {
 }
 
 impl DoltStore {
-    /// A nexus entry that does not carry the marker of the new ref layout gets it at a publish
-    /// point, once the data ref is at the new name (ADR 0035). Best effort: a failure is a note
-    /// and the next publish tries again. A read-only command never gets here.
     fn mark_entry_after_publish(&self) {
         let Ok(location) = self.repo.location(&self.state_root) else {
             return;
@@ -2316,7 +2038,6 @@ impl DoltStore {
         notes: &mut dyn FnMut(&str),
     ) -> Result<PushReport, String> {
         dolt::ensure_identity()?;
-        // One push at a time for this clone: a background publish may be running.
         let _push_lock = match self.path() {
             Ok(path) => Some(crate::ledger::background::lock_for_push(&path)?),
             Err(_) => None,
@@ -2326,14 +2047,6 @@ impl DoltStore {
         self.check_current(&db, &location)?;
         let docs_path = self.docs_for_push()?.root;
 
-        // Stage everything, count the staged tables, list the document links and commit
-        // what is staged, in one process. When that fails (a ledger below the layout that
-        // has the link table, say), the steps run in two processes, and when that fails
-        // they run one by one. Each gives the same result or the same error.
-        //
-        // Writes a command held back (see `continuation_append_deferred`) go first in the
-        // same process. When the push would not fetch first, the reads that open its first
-        // attempt follow the commit, so the push does not start a process for them.
         crate::attribution::ledger_identity()?;
         self.forget_snapshot();
         let queued = std::mem::take(&mut *self.queued.borrow_mut());
@@ -2368,7 +2081,6 @@ impl DoltStore {
                 )
             }
             Err(_) => {
-                // The batch stopped somewhere. The held back writes may have been made.
                 for write in &queued {
                     if db.count(&write.applied_query)? == 0 {
                         db.exec(&write.sql)?;
@@ -2391,19 +2103,7 @@ impl DoltStore {
             }
         };
 
-        // The documents go first, then the Dolt data. A record must never name a document
-        // the remote lacks: a reader who finds the record can then always open the
-        // document. The reverse, a document the remote holds and no record names, is
-        // harmless. So when the documents push fails (rejected after the retries, or a
-        // rebase conflict), this stops here and the Dolt data is not pushed. Both sides
-        // keep their local commits, and the next tsk ledger push resumes. Each side
-        // pushes only when it has a change or an unpushed commit: a side that is already
-        // on the remote sends nothing.
         let docs_outcome = {
-            // The documents hook sees every document changed since the last push, before
-            // they are committed. Both local commits stay when it fails.
-            // With no hook, the list of changed documents is not worked out: it costs git
-            // starts that a push without a hook does not need.
             if let Some((hook, _)) = crate::ledger::doc_hook::resolve(
                 &self.repo,
                 crate::ledger::doc_hook::clone_state_dir_of(&self.repo).as_deref(),
@@ -2423,8 +2123,6 @@ impl DoltStore {
                     notes(&crate::ledger::retry_note(attempt, status))
                 }
             };
-            // The tip the refresh of this command fetched, else the one the record of the
-            // last fetch names. The push carries it as its lease.
             let known = self.sync_docs_tip(&location)?;
             let outcome = docs::push(
                 &self.home_for(&location)?,
@@ -2440,11 +2138,6 @@ impl DoltStore {
         let docs_changed =
             docs_outcome.committed || matches!(docs_outcome.result, PushResult::Pushed { .. });
 
-        // Every document a mission links must still exist. The documents are already
-        // pushed, so this stops before the Dolt data goes and keeps both local commits.
-        // The linked paths came with the commit, so when each of them exists the missions
-        // are not read. A path that is missing, or no list, sends the check through the
-        // missions, which names the mission and the first path.
         let docs_tree = self.docs_tree()?;
         let all_exist = links
             .as_ref()
@@ -2453,10 +2146,6 @@ impl DoltStore {
             let missions = self.missions_in(&db, &location)?;
             let exists = |path: &str| docs_tree.doc_path(path).is_file();
             if model::check_links(&missions, &exists, "").is_err() {
-                // A link that another clone pushed comes in with the merge of the Dolt
-                // data, and its document does not, so the documents worktree can predate
-                // it. Bring origin's documents in, keeping local commits, and check again.
-                // A path still missing after that is missing on origin too.
                 self.synced.borrow_mut().docs = None;
                 let tip = self.docs_tip_fetched(&location.docs())?;
                 self.note_docs_tip(&location, tip.as_deref());
@@ -2480,7 +2169,6 @@ impl DoltStore {
         if docs_changed {
             report.committed = report.committed || docs_outcome.committed;
             if report.already_on_remote {
-                // Only the documents changed: the commit the remote now holds is theirs.
                 report.head = docs_outcome.commit;
                 report.already_on_remote = false;
             }
@@ -2518,7 +2206,6 @@ impl LedgerStore for DoltStore {
     fn status(&self) -> Result<LedgerStatus, String> {
         let db = self.db()?;
         let location = self.repo.location(&self.state_root)?;
-        // When origin has nothing new, the manifest check and the first reads are one process.
         let first = if self.data_is_current(&location) {
             self.status_first_reads(&db, &location)?
         } else {
@@ -2578,7 +2265,6 @@ impl LedgerStore for DoltStore {
         let docs = Git::new(&self.docs_tree()?.root);
 
         let data = self.data_side(&db, Origin::NotAsked, first)?;
-        // The documents tip last fetched, when this clone recorded it and still has the commit.
         let docs_ref = location.docs();
         let tip = self
             .tips()
@@ -2617,8 +2303,6 @@ impl LedgerStore for DoltStore {
         let location = self.repo.location(&self.state_root)?;
         self.check_current(&db, &location)?;
         let docs = Git::new(&self.docs_tree()?.root);
-        // Both remote states are fetched before either side changes, so a fetch that
-        // fails leaves everything as it was.
         let refused = |e: String| {
             format!(
                 "{}\n       Nothing was discarded: the ledger cannot be reset to a state that was not fetched",
@@ -2635,7 +2319,6 @@ impl LedgerStore for DoltStore {
             "HEAD"
         };
         db.run(["reset", "--hard", target])?;
-        // A reset leaves a table that was never committed. Clean drops it.
         db.run(["clean"])?;
         status::discard_worktree(&docs, docs_tip.as_deref())
     }
@@ -2706,8 +2389,6 @@ impl LedgerStore for DoltStore {
             ));
         }
         let git = home.git();
-        // A file is named as the doc commands name it: with or without its id. A file that
-        // is no longer on the branch is taken as given.
         let target = match target {
             erase::Target::File(reference) => {
                 let checked = super::check_docs_path(reference)?;
@@ -2760,7 +2441,6 @@ impl LedgerStore for DoltStore {
                 home.git_dir().display()
             ));
         }
-        // An in-repo ledger names the code repo's remote, not its address.
         let remote_url = self
             .repo
             .git
@@ -3141,7 +2821,6 @@ impl LedgerStore for DoltStore {
         let path = super::check_docs_path(path)?;
         let tree = self.docs_ready()?;
         let written = tree.doc_put(&path, body)?;
-        // The document stays written when the hook fails, so the author can correct it.
         crate::ledger::doc_hook::run(&self.repo, &tree.root, std::slice::from_ref(&written))?;
         Ok(written)
     }
@@ -3167,8 +2846,6 @@ impl LedgerStore for DoltStore {
         let Some(found) = tree.resolve(&path)? else {
             return Ok(None);
         };
-        // A file with no id is named as the upgrade names it: a link written now is the one
-        // the next write or push leaves.
         if doc_id::id_of(&found).is_none() && !tree.is_seed_file(&found) {
             return Ok(Some(doc_id::upgraded(&found).1));
         }
@@ -3211,7 +2888,6 @@ impl LedgerStore for DoltStore {
     ) -> Result<(), String> {
         let db = self.db()?;
         let location = self.repo.location(&self.state_root)?;
-        // A refused write upgrades nothing: the checks come first.
         let version = self.check_current(&db, &location)?;
         if self.thread_exists(id)? {
             return Err(format!("error: threads/{} already exists", id));
@@ -3302,7 +2978,6 @@ impl LedgerStore for DoltStore {
         })? {
             return Ok(info);
         }
-        // A ledger below version 5 has no `mission_id` column.
         let version = match &*self.checked.borrow() {
             Some((dir, version)) if dir == db.dir() => *version,
             _ => self.manifest_rows(&db)?.version,
@@ -3350,8 +3025,6 @@ impl LedgerStore for DoltStore {
                 self.describe_thread(id)
             ));
         }
-        // Held back only where the batch of the commit can carry it: a ledger at the
-        // current layout, whose tables the batch reads. Any other ledger writes now.
         if self.layout_is_current(&db)? {
             self.forget_snapshot();
             self.queued.borrow_mut().push(QueuedWrite {
@@ -3390,8 +3063,6 @@ impl LedgerStore for DoltStore {
 
     fn continuation_lists(&self, ids: &[String]) -> Result<Vec<Vec<String>>, String> {
         let db = self.db()?;
-        // Every thread's lines in one process. When the batch fails, they are read one
-        // thread at a time, which gives the same lines or the same error.
         if let Ok(mut sets) = db.rows_each(&[
             "select thread_id, entry from continuation_entries order by thread_id, seq".to_string(),
         ]) {
@@ -3418,9 +3089,6 @@ impl LedgerStore for DoltStore {
         if let Some(rows) = self.read_snapshot(&db, |snapshot| snapshot.bindings.clone())? {
             return Ok(rows);
         }
-        // One query on a current ledger. A ledger below layout 12 holds `bindings`, and one
-        // below version 8 only `cloud_session_bindings`: the rows are read from the table
-        // the ledger has, and nothing is upgraded.
         let (rows, legacy) = match db.rows(BINDINGS_QUERY) {
             Ok(rows) => (rows, false),
             Err(e) if e.contains("table not found: thread_bindings") => {
@@ -3454,13 +3122,10 @@ impl LedgerStore for DoltStore {
     }
 
     fn actors_list(&self) -> Result<Vec<ActorRow>, String> {
-        // A ledger below version 9 has no table: it has no actors, and a read upgrades
-        // nothing.
         let db = self.db()?;
         let rows = match db.rows(ACTORS_QUERY) {
             Ok(rows) => rows,
             Err(e) if e.contains("table not found: actors") => Vec::new(),
-            // Layouts 9 to 11 have the table and no `uid`.
             Err(e) if e.contains("uid") => match db.rows(OLD_ACTORS_QUERY) {
                 Ok(rows) => rows,
                 Err(e) if e.contains("table not found: actors") => Vec::new(),
@@ -3585,8 +3250,6 @@ impl LedgerStore for DoltStore {
     fn session_add(&self, row: &SessionRow) -> Result<(), String> {
         let db = self.db()?;
         let location = self.repo.location(&self.state_root)?;
-        // A session start upgrades nothing: a ledger below version 11 records no session
-        // until another write upgrades it.
         if self.check_current(&db, &location)? < dolt::SESSIONS_LAYOUT_VERSION {
             return Ok(());
         }
@@ -3702,8 +3365,6 @@ impl LedgerStore for DoltStore {
         let version = self.check_current(&db, &location)?;
         let mut sql = String::new();
         if version < dolt::LAYOUT_VERSION {
-            // The first write on an older ledger: the missing tables and columns and the
-            // new version land in the same local change as the mission.
             sql.push_str(&self.upgrade_script(&db, version)?);
         }
         sql.push_str(&save_sql(mission));
@@ -3818,9 +3479,6 @@ impl LedgerStore for DoltStore {
 }
 
 impl DoltStore {
-    /// Run a write on `bindings` in one transaction. A ledger below version 8 is upgraded
-    /// first, in the same transaction, so the write lands on the new table. A refused
-    /// write upgrades nothing: the checks come first.
     fn write_bindings(&self, sql: &str) -> Result<(), String> {
         let db = self.db()?;
         let location = self.repo.location(&self.state_root)?;
@@ -3833,9 +3491,6 @@ impl DoltStore {
         self.write(&db, &script)
     }
 
-    /// The statements that take a ledger at `version` to the newest layout. From versions 3
-    /// to 6 the old text of every mission's constraints and out-of-scope columns is read
-    /// here and split into items, which the statements insert before they drop the columns.
     fn upgrade_script(&self, db: &Dolt, version: i64) -> Result<String, String> {
         let moved = if (dolt::MISSIONS_LAYOUT_VERSION..dolt::LIST_LAYOUT_VERSION).contains(&version)
         {
@@ -3854,8 +3509,6 @@ impl DoltStore {
         } else {
             String::new()
         };
-        // Version 14: the rows that name a document by path are read here, because the new
-        // path is a function of the path, not of SQL.
         let rows = if (dolt::MISSIONS_LAYOUT_VERSION..dolt::DOCUMENT_IDS_LAYOUT_VERSION)
             .contains(&version)
         {
@@ -3889,8 +3542,6 @@ impl DoltStore {
         Ok(dolt::upgrade_sql_full(version, &moved, &rows))
     }
 
-    /// Every mission in `db`. A version 2 ledger has no mission tables: it has no
-    /// missions. A version 1 ledger is refused.
     fn missions_in(&self, db: &Dolt, location: &LedgerLocation) -> Result<Vec<Mission>, String> {
         if let Some(missions) = self.read_snapshot(db, |snapshot| snapshot.missions.clone())? {
             return Ok(missions);
@@ -3905,10 +3556,6 @@ impl DoltStore {
         read_missions(db, version)
     }
 
-    /// The common read, in one `dolt sql` process: the manifest and every query of the
-    /// current layout. `None` when the ledger is not at the current layout or the batch
-    /// fails, and the caller then reads it query by query, which gives the same result
-    /// or the same error.
     fn missions_in_one_call(
         &self,
         db: &Dolt,
@@ -3945,8 +3592,6 @@ impl DoltStore {
         Ok(Some(missions))
     }
 
-    /// The URL the store's `origin` remote should have: the directory of the file remote
-    /// for a store that uses one, else the git URL of the ledger ref.
     fn expected_url(&self, path: &Path, location: &LedgerLocation) -> Result<String, String> {
         if is_database(path) {
             if let Some(url) = transport::store_url(path) {
@@ -3958,9 +3603,6 @@ impl DoltStore {
         remote_url(&self.repo, location)
     }
 
-    /// Make the database of a ledger origin does not hold yet. A file remote starts as a
-    /// directory holding the marker and the ignore file, a linked worktree of the ledger
-    /// home's bare clone; the first push fills it and publishes it.
     fn create_new_database(&self, path: &Path, location: &LedgerLocation) -> Result<(), String> {
         match transport::for_new_ledger()? {
             Transport::GitRemote => {
@@ -3981,8 +3623,6 @@ impl DoltStore {
         }
     }
 
-    /// A fresh clone meets the ledger ref: which transport it holds, and its commit. A ref
-    /// that holds a file ledger stops with the way out.
     fn remote_kind(&self, location: &LedgerLocation) -> Result<(Transport, String), String> {
         let Some(commit) = self.ledger_tip_fetched(location)? else {
             return Err(format!(
@@ -4009,8 +3649,6 @@ impl DoltStore {
     }
 }
 
-/// The bindings in the rows of [`BINDINGS_QUERY`], or of the older table when `legacy` is
-/// set: every row of that one is a cloud row.
 fn binding_rows(rows: &[serde_json::Value], legacy: bool) -> Vec<BindingRow> {
     rows.iter()
         .filter_map(|row| {
@@ -4029,7 +3667,6 @@ fn binding_rows(rows: &[serde_json::Value], legacy: bool) -> Vec<BindingRow> {
         .collect()
 }
 
-/// The actors in the rows of [`ACTORS_QUERY`].
 fn actor_rows(rows: &[serde_json::Value]) -> Vec<ActorRow> {
     rows.iter()
         .filter_map(|row| {
@@ -4043,7 +3680,6 @@ fn actor_rows(rows: &[serde_json::Value]) -> Vec<ActorRow> {
         .collect()
 }
 
-/// The session actors in the rows of [`SESSION_ACTORS_QUERY`].
 fn session_actor_rows(rows: &[serde_json::Value]) -> Vec<SessionActorRow> {
     rows.iter()
         .filter_map(|row| {
@@ -4057,7 +3693,6 @@ fn session_actor_rows(rows: &[serde_json::Value]) -> Vec<SessionActorRow> {
         .collect()
 }
 
-/// The name history in the rows of [`ACTOR_NAMES_QUERY`].
 fn actor_name_rows(rows: &[serde_json::Value]) -> Vec<ActorNameRow> {
     rows.iter()
         .filter_map(|row| {
@@ -4071,7 +3706,6 @@ fn actor_name_rows(rows: &[serde_json::Value]) -> Vec<ActorNameRow> {
         .collect()
 }
 
-/// The sessions in the rows of [`SESSIONS_QUERY`].
 fn session_rows(rows: &[serde_json::Value]) -> Vec<SessionRow> {
     rows.iter()
         .filter_map(|row| {
@@ -4085,7 +3719,6 @@ fn session_rows(rows: &[serde_json::Value]) -> Vec<SessionRow> {
         .collect()
 }
 
-/// The harness instances in the rows of [`INSTANCES_QUERY`].
 fn instance_rows(rows: &[serde_json::Value]) -> Vec<InstanceRow> {
     rows.iter()
         .filter_map(|row| {
@@ -4099,9 +3732,6 @@ fn instance_rows(rows: &[serde_json::Value]) -> Vec<InstanceRow> {
         .collect()
 }
 
-/// What `threads.mission_id` holds for a thread of the mission with the code `code`: the
-/// internal ID of the mission, or the code itself for a mission that has no record. NULL for
-/// no mission. A ledger below layout 10 holds the code, which is also the internal ID.
 fn thread_mission_key(code: Option<&str>) -> String {
     code.map_or("NULL".to_string(), |code| {
         let code = lit(code);
@@ -4109,7 +3739,6 @@ fn thread_mission_key(code: Option<&str>) -> String {
     })
 }
 
-/// A nullable text column: NULL for an empty value.
 fn nullable(value: &str) -> String {
     if value.is_empty() {
         "NULL".to_string()
@@ -4118,8 +3747,6 @@ fn nullable(value: &str) -> String {
     }
 }
 
-/// The statements that make a list table hold `items` for the mission `id` (already a
-/// SQL literal), with the rows it no longer has removed.
 fn items_sql(id: &str, table: &str, items: &[Item]) -> String {
     let seqs: Vec<String> = items.iter().map(|i| i.seq.to_string()).collect();
     let mut sql = format!(
@@ -4146,8 +3773,6 @@ fn items_sql(id: &str, table: &str, items: &[Item]) -> String {
     sql
 }
 
-/// The SQL for the internal ID of the mission with the code `code` (a SQL literal): a
-/// subselect that is NULL for a code with no record. A code that is null reads as the ID.
 fn key_of_code(code: &str) -> String {
     format!(
         "(select id from missions where coalesce(code, id) = {})",
@@ -4155,14 +3780,6 @@ fn key_of_code(code: &str) -> String {
     )
 }
 
-/// The statements that make the tables hold `mission`: its row, and its outcomes, blockers
-/// and links, with the rows it no longer has removed. A mission read from the ledger names
-/// its rows by the internal ID it was read with. A new mission gets a random one from
-/// `uuid()`, and the statements after its row find it by its code. A value that did not
-/// change writes the same cell, so Dolt merges two clones that changed different fields.
-/// The `uid` of a record row being written: its own, or a new one for a record the store
-/// has not written yet. An existing row keeps its uid, because the `on duplicate key update`
-/// of the insert does not name the column.
 fn uid_sql(uid: &str) -> String {
     if uid.is_empty() {
         "uuid()".to_string()
@@ -4307,10 +3924,6 @@ fn save_sql(mission: &Mission) -> String {
             rows.join(", ")
         ));
     }
-    // Rows the mission no longer holds go first, then the rows it holds are written. A
-    // decision points at a task, so decisions are written before a task is removed and
-    // after the tasks they name are written. Blocks go last, because they point at tasks
-    // that are gone or kept.
     sql.push_str(&format!(
         "delete from task_blocks where mission_id = {};\n",
         id
@@ -4428,8 +4041,6 @@ fn save_sql(mission: &Mission) -> String {
     sql
 }
 
-/// The statement that removes the rows of `table` for the mission `id` (a SQL expression)
-/// whose number is not in `seqs`.
 fn delete_missing_sql(id: &str, table: &str, seqs: &[i64]) -> String {
     let kept: Vec<String> = seqs.iter().map(|seq| seq.to_string()).collect();
     format!(
@@ -4444,15 +4055,10 @@ fn delete_missing_sql(id: &str, table: &str, seqs: &[i64]) -> String {
     )
 }
 
-/// Read every mission with its outcomes, blockers and links, and with its tasks,
-/// decisions and questions when the layout `version` has the tables. A version 3 ledger
-/// has no task, decision or question tables.
 fn read_missions(db: &Dolt, version: i64) -> Result<Vec<Mission>, String> {
     read_missions_with(version, &mut |sql| db.rows(sql))
 }
 
-/// Read the missions with every query going through `rows`, so a caller can run the
-/// queries one by one or replay the results of a batch.
 fn read_missions_with(
     version: i64,
     rows: &mut dyn FnMut(&str) -> Result<Vec<serde_json::Value>, String>,
@@ -4469,16 +4075,12 @@ fn read_missions_with(
     if with_records {
         columns.push_str(", next_task, next_question");
     }
-    // Below version 7 the lists are two text columns, read as items by the line rule.
     let with_lists = version >= dolt::LIST_LAYOUT_VERSION;
     columns.push_str(if with_lists {
         ", next_constraint, next_out_of_scope"
     } else {
         ", constraints_text, out_of_scope"
     });
-    // From layout 10 a mission has an internal `id` that every other table names it by, and
-    // a `code`, the ID a person types. A `code` that is null reads as the `id`. Below it
-    // the two are the same.
     let with_code = version >= dolt::CODE_LAYOUT_VERSION;
     let mut keys: Vec<String> = Vec::new();
     for row in rows(&format!(
@@ -4522,7 +4124,6 @@ fn read_missions_with(
             id,
         });
     }
-    // The code of each mission by its internal ID, and each mission's place by it.
     let code_of: HashMap<String, String> = keys
         .iter()
         .cloned()
@@ -4583,7 +4184,6 @@ fn read_missions_with(
             missions[at].blocked_by.push(by);
         }
     }
-    // The blockers read in the order of their internal IDs. The model holds them sorted.
     for mission in &mut missions {
         mission.blocked_by.sort();
     }
@@ -4596,8 +4196,6 @@ fn read_missions_with(
         let id = text(&row, "mission_id").unwrap_or_default();
         if let Some(at) = slot(&mut missions, &id) {
             let stored = text(&row, "path").unwrap_or_default();
-            // A ledger below layout 14 reads as the upgrade will leave it, so a write that
-            // upgrades it does not put the old paths back.
             let (doc_id, path) = match text(&row, "doc_id").filter(|d| !d.is_empty()) {
                 Some(doc_id) => (doc_id, stored),
                 None if with_ids => (String::new(), stored),
@@ -4629,7 +4227,6 @@ fn read_missions_with(
     Ok(missions)
 }
 
-/// Read every task with its blockers, and every decision and question.
 fn read_records(
     rows: &mut dyn FnMut(&str) -> Result<Vec<serde_json::Value>, String>,
     missions: &mut [Mission],
@@ -4640,9 +4237,7 @@ fn read_records(
     bad: &dyn Fn(&str, &str) -> String,
 ) -> Result<(), String> {
     let slot = |_: &[Mission], key: &str| index.get(key).copied();
-    // A ledger below layout 13 has no `uid` column on the three tables.
     let uid = if with_uid { "uid" } else { "null as uid" };
-    // A ledger below layout 15 has no `ext_tracking_id` column on `tasks`.
     let tracking = if with_tracking {
         "ext_tracking_id"
     } else {
@@ -4678,7 +4273,6 @@ fn read_records(
             }
         }
     }
-    // A ledger below version 6 has no `adr_path` column.
     let adr = if with_adr {
         "adr_path"
     } else {
@@ -4725,13 +4319,10 @@ fn read_records(
     Ok(())
 }
 
-/// A `date` column as `YYYY-MM-DD`. Dolt's JSON output may carry a time part.
 fn date(row: &serde_json::Value, column: &str) -> Option<String> {
     text(row, column).map(|v| v.chars().take(10).collect())
 }
 
-/// A revision as the plain string literal `as of` needs, which takes no `CONVERT`. Only
-/// a branch name or a commit hash reaches here; any other character is dropped.
 pub(super) fn plain(revision: &str) -> String {
     let safe: String = revision
         .chars()
@@ -4740,8 +4331,6 @@ pub(super) fn plain(revision: &str) -> String {
     format!("'{}'", safe)
 }
 
-/// The manifest version at `revision`, or in the working set when it is `None`. `None`
-/// when the manifest cannot be read there.
 fn manifest_version_of(db: &Dolt, revision: Option<&str>) -> Option<i64> {
     version_of_rows(&db.rows(&manifest_version_query(revision)).ok()?)
 }
@@ -4757,9 +4346,6 @@ fn version_of_rows(rows: &[serde_json::Value]) -> Option<i64> {
         .and_then(|v| v.trim().parse().ok())
 }
 
-/// The rows of `table` that differ between `base` and the working set in a column the
-/// table has on both sides. A schema change makes Dolt count every row as modified; this
-/// counts only the rows whose own values changed.
 fn edited_rows(db: &Dolt, base: &str, table: &str) -> Result<i64, String> {
     let now: Vec<String> = db
         .rows(&format!(
@@ -4774,7 +4360,6 @@ fn edited_rows(db: &Dolt, base: &str, table: &str) -> Result<i64, String> {
         table.replace('`', "``"),
         plain(base)
     ));
-    // A table that did not exist at the base has no earlier columns: every row is new.
     let Ok(before) = before else {
         return Ok(0);
     };
@@ -4801,12 +4386,6 @@ fn edited_rows(db: &Dolt, base: &str, table: &str) -> Result<i64, String> {
         .count() as i64)
 }
 
-/// Merge the remote branch into the local one, after the local rows that collide with
-/// rows the remote added have taken new numbers (see [`renumber`]). When the merge fails,
-/// the renumbering commit is dropped too, so the local branch stays as it was.
-///
-/// Returns the commit `HEAD` is at after a merge with no renumbering, which the check for
-/// conflicts read in the same process; `None` when a renumbering followed the merge.
 fn merge_renumbering(
     db: &Dolt,
     remote_ref: &str,
@@ -4827,15 +4406,6 @@ fn merge_renumbering(
     Ok(None)
 }
 
-/// Merge the remote branch into the local one. A conflict aborts the merge and fails;
-/// the local commit stays. `dolt pull` exits 0 on a conflict, so the tables are read.
-/// `fixup` is SQL to run on the merged rows before the merge commit, which is then made
-/// with that SQL in it.
-///
-/// The tables are read, and `HEAD`, in one process. A merge with no `fixup` returns the
-/// commit `HEAD` is at.
-/// Merge `remote_ref` into the store as a push does, renumbering colliding task, question,
-/// decision and constraint numbers: the fold of a second copy of one ledger (ADR 0035).
 pub(crate) fn merge_renumbering_for_move(
     db: &Dolt,
     remote_ref: &str,

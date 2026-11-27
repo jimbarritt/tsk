@@ -1,9 +1,3 @@
-//! Every integration test of `tsk`, in one test binary. Each file is a module, so the
-//! harness runs all of the tests in one thread pool and the files share the template
-//! ledgers of `common`, which are built once per run. Run one file with
-//! `cargo test -p tsk-bin --test integration -- <module>::`, for example `-- ledger::`.
-//! A test is named `<module>::<test>`.
-
 mod common;
 
 mod attribution;

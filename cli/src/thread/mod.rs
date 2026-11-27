@@ -213,10 +213,6 @@ pub fn block_decision(reason: &str) -> String {
     .unwrap_or_default()
 }
 
-/// The Stop hook check. Prints a block decision when this session or worktree is unbound,
-/// has not skipped a thread and the ledger holds missions. Otherwise, when the ledger
-/// store holds changes that are not pushed, it starts a background publish and prints
-/// nothing (ADR 0020). It reads the local store and never fetches. It never fails.
 fn guard(suppress_block: bool) -> Option<String> {
     let blocked = guard_reason();
     if suppress_block {
@@ -240,8 +236,6 @@ fn guard_reason() -> Option<String> {
         return Some(reason);
     }
     if crate::ledger::background::enabled() {
-        // A failure to start is not the hook's failure: SessionEnd and the next turn
-        // publish too.
         let _ = crate::ledger::background::start(
             session.store.as_ref(),
             crate::ledger::background::DEFAULT_MESSAGE,
@@ -261,7 +255,6 @@ fn stop_hook_active(input: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// The reason to block because nothing binds this session or worktree to a thread.
 fn unbound_reason(session: &Session) -> Option<String> {
     if is_skipped(session) {
         return None;
@@ -286,8 +279,6 @@ fn unbound_reason(session: &Session) -> Option<String> {
     }
 }
 
-/// This session's title: `<mission>: <robot>`, `NO-MISSION: <robot>` with no mission, or
-/// the mission alone with no robot.
 pub fn current_title(session: &Session) -> Result<Option<String>, String> {
     let actor = crate::actor::current(session)?.map(|actor| actor.name);
     let mission = match resolve_local(session)? {
@@ -301,15 +292,11 @@ pub fn current_title(session: &Session) -> Result<Option<String>, String> {
     Ok(ops::session_title(actor.as_deref(), mission.as_deref()))
 }
 
-/// In a cloud session, the line that gives the session ID and the title for one
-/// `set_session_title` call. `None` in a terminal or with no title.
 pub fn title_line(session: &Session) -> Option<String> {
     let title = current_title(session).ok().flatten()?;
     session_start::title_context(session.cloud_session.as_deref(), Some(&title))
 }
 
-/// The text of `tsk thread next`: the binding when there is one, else what the Stop hook
-/// would ask.
 fn next_text(session: &Session) -> Result<String, String> {
     if !session.store.exists_locally()? {
         return Err(
@@ -392,7 +379,6 @@ pub fn run(action: ThreadCommands) -> Result<i32, String> {
     }
 
     let session = Session::discover()?;
-    // A command that changes the binding or its mission updates the tmux pane after it.
     let sync_tmux = matches!(
         action,
         ThreadCommands::Start { .. }
@@ -408,8 +394,6 @@ pub fn run(action: ThreadCommands) -> Result<i32, String> {
     result
 }
 
-/// The tmux pane options for this session: the actor name, the mission code of its thread,
-/// and the mission name cut short. Reads the ledger store as it is.
 pub fn pane_values(session: &Session) -> crate::tmux::PaneValues {
     let actor = crate::actor::current(session)
         .ok()
@@ -466,7 +450,6 @@ fn run_with(session: &Session, action: ThreadCommands) -> Result<i32, String> {
             legacy_whats_next,
         } => {
             let (thread_id, task_id, whats_next) = if bound {
-                // With --bound the first two positionals are the task and what's next.
                 if whats_next.is_some() || legacy_whats_next.is_some() {
                     return Err(
                         "error: --bound takes two arguments: tsk thread pause --bound <task-id> <whats-next>"
@@ -480,7 +463,6 @@ fn run_with(session: &Session, action: ThreadCommands) -> Result<i32, String> {
                 (binding.thread_id().to_string(), thread_id, task_id)
             } else {
                 let whats_next = whats_next.unwrap_or_default();
-                // The old form puts a mission link before the task. It is ignored.
                 match legacy_whats_next {
                     Some(last) => {
                         eprintln!(
@@ -506,7 +488,6 @@ fn run_with(session: &Session, action: ThreadCommands) -> Result<i32, String> {
                     none,
                 },
         } => {
-            // With --none the only positional is the thread ID.
             let (mission_id, thread_id) = if none {
                 if thread_id.is_some() {
                     return Err(
@@ -581,9 +562,6 @@ fn run_with(session: &Session, action: ThreadCommands) -> Result<i32, String> {
             match binding {
                 Some(binding) => {
                     println!("{}", binding);
-                    // The actor, on a line of its own, so the first line stays the
-                    // binding alone. The session, the instance and the session's actors
-                    // are in the session start context and `tsk session actor` (ADR 0030).
                     if let Some(actor) = crate::actor::current(session)? {
                         println!("actor: {}", actor.label());
                     }

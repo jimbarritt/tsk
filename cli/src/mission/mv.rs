@@ -1,18 +1,8 @@
-//! Rename and move: `tsk mission mv`, `tsk task mv`, `tsk decision mv`, `tsk question mv`
-//! and `tsk ledger doc mv`. The rules work on plain [`Mission`] values, like the other
-//! record rules, and each command prints one line per change, so the output is the record.
-//!
-//! A mission is renamed by changing its code. Every other table names the mission by its
-//! internal ID, so no other row changes. A task, a decision or a question moves by being
-//! removed from one mission and added to another with the next free number there. The
-//! number it had in the first mission is not used again.
-
 use crate::ledger::store::{check_docs_path, LedgerStore};
 
 use super::model::{self, Decision, Mission, Question, Task};
 use super::records::{parse_question, parse_task, question_label, task_label, task_ref};
 
-/// What a move changed: the two missions to save, and the lines that say what moved.
 pub struct Moved {
     pub source: Mission,
     pub target: Mission,
@@ -35,10 +25,6 @@ fn two<'a>(
     Ok((source, target))
 }
 
-// --- Tasks ---
-
-/// Move a task, and the decisions that name it, from mission `from` to mission `to`. A
-/// task with blocks, in either direction, is refused unless `force` drops them.
 pub fn task_mv(
     missions: &[Mission],
     from: &str,
@@ -52,7 +38,6 @@ pub fn task_mv(
     let moved = task_ref(&source, seq)?.clone();
     let label = task_label(seq);
 
-    // The blocks of a task are rows of its own mission, so they cannot follow it.
     let blocks: Vec<String> = moved
         .blocked_by
         .iter()
@@ -92,9 +77,7 @@ pub fn task_mv(
         description: moved.description,
         status: moved.status,
         blocked_by: Vec::new(),
-        // A moved record is a new row under the new mission: it gets a uid of its own.
         uid: String::new(),
-        // The ticket stays with the task.
         ext_tracking_id: moved.ext_tracking_id,
     });
     target.next_task = new_seq + 1;
@@ -106,7 +89,6 @@ pub fn task_mv(
         task_label(new_seq)
     ));
 
-    // Decisions that name the task move with it, and name it under its new number.
     let (named, kept): (Vec<Decision>, Vec<Decision>) = source
         .decisions
         .iter()
@@ -147,11 +129,6 @@ fn next_decision(mission: &Mission) -> i64 {
         .unwrap_or(1)
 }
 
-// --- Decisions ---
-
-/// Move the decision at position `n` of `tsk decision list` of mission `from` to mission
-/// `to`. It keeps its text, author, date and ADR. Its task link is cleared, because a task
-/// belongs to the mission it was made in, unless `task` names a task of the target.
 pub fn decision_mv(
     missions: &[Mission],
     from: &str,
@@ -215,10 +192,6 @@ pub fn decision_mv(
     })
 }
 
-// --- Questions ---
-
-/// Move a question from mission `from` to mission `to`. It keeps its text, status,
-/// answer and dates.
 pub fn question_mv(
     missions: &[Mission],
     from: &str,
@@ -263,7 +236,6 @@ pub fn question_mv(
     })
 }
 
-/// Save the two missions of a move in one local change, and print its lines.
 pub fn save_moved(store: &dyn LedgerStore, moved: Moved) -> Result<(), String> {
     store.missions_save(&[moved.source, moved.target])?;
     for line in moved.lines {
@@ -272,19 +244,11 @@ pub fn save_moved(store: &dyn LedgerStore, moved: Moved) -> Result<(), String> {
     Ok(())
 }
 
-// --- Missions ---
-
-/// What a rename does, before it does it.
 pub struct Rename {
-    /// The documents to rename, as `(old path, new path)`.
     pub docs: Vec<(String, String)>,
-    /// One line per change, then one per record whose text names the old ID.
     pub lines: Vec<String>,
 }
 
-/// Whether a path component belongs to the mission with the code `code`: it is the code, or
-/// starts with it and a `-` or `.` (`M-EXAMPLE-FL.md`, `M-EXAMPLE-FL-slug.md`, a directory `M-EXAMPLE-FL`). A component
-/// that starts with the code of another mission that is longer belongs to that one.
 fn names_mission(component: &str, code: &str, missions: &[Mission]) -> bool {
     let after = |component: &str, code: &str| -> bool {
         component == code
@@ -298,8 +262,6 @@ fn names_mission(component: &str, code: &str, missions: &[Mission]) -> bool {
             .any(|m| m.id.len() > code.len() && after(component, &m.id))
 }
 
-/// The path with `from` replaced by `to` in each component that names the mission, or
-/// `None` when no component does.
 pub fn renamed_path(path: &str, from: &str, to: &str, missions: &[Mission]) -> Option<String> {
     let mut changed = false;
     let parts: Vec<String> = path
@@ -316,7 +278,6 @@ pub fn renamed_path(path: &str, from: &str, to: &str, missions: &[Mission]) -> O
     changed.then(|| parts.join("/"))
 }
 
-/// Whether `text` holds `code` as a whole word: not part of a longer ID.
 fn mentions_code(text: &str, code: &str) -> bool {
     let id_char = |c: char| c.is_ascii_alphanumeric() || c == '-';
     text.match_indices(code).any(|(at, _)| {
@@ -326,8 +287,6 @@ fn mentions_code(text: &str, code: &str) -> bool {
     })
 }
 
-/// One line for each record, of any mission, whose text names the old ID. They are not
-/// changed: a person decides what a mention means.
 fn mention_lines(missions: &[Mission], code: &str) -> Vec<String> {
     let mut lines = Vec::new();
     for mission in missions {
@@ -361,8 +320,6 @@ fn mention_lines(missions: &[Mission], code: &str) -> Vec<String> {
     lines
 }
 
-/// The text with `from` replaced by `to` where it stands as a whole word, or `None` when it
-/// does not.
 fn replace_code(text: &str, from: &str, to: &str) -> Option<String> {
     let id_char = |c: char| c.is_ascii_alphanumeric() || c == '-';
     let mut out = String::with_capacity(text.len());
@@ -387,17 +344,11 @@ fn replace_code(text: &str, from: &str, to: &str) -> Option<String> {
     (out != text).then_some(out)
 }
 
-/// What a rewrite changed: the missions to save, and one `rewrote <mission> <record>` line
-/// for each text it changed.
 pub struct Rewritten {
     pub missions: Vec<Mission>,
     pub lines: Vec<String>,
 }
 
-/// Replace the ID `from` with `to`, as a whole word, in the text of every mission: its name,
-/// purpose, decision authority, objective outcomes, constraints, out-of-scope items, task
-/// descriptions, decision texts, question texts and answers. A mission with no change is
-/// not returned. The text of a document is not touched.
 pub fn rewrite_ids(missions: &[Mission], from: &str, to: &str) -> Rewritten {
     let mut changed = Vec::new();
     let mut lines = Vec::new();
@@ -449,9 +400,6 @@ pub fn rewrite_ids(missions: &[Mission], from: &str, to: &str) -> Rewritten {
     }
 }
 
-/// `tsk mission rewrite <from> <to>`: rewrite the ID `from` in the text of every mission, and
-/// print one line for each text it changed. The mission `to` has to exist. `from` may be a
-/// mission that was renamed earlier. With `dry_run` it prints the lines and changes nothing.
 pub fn rewrite(store: &dyn LedgerStore, from: &str, to: &str, dry_run: bool) -> Result<(), String> {
     let missions = store.missions_load()?;
     model::find(&missions, to)?;
@@ -475,9 +423,6 @@ pub fn rewrite(store: &dyn LedgerStore, from: &str, to: &str, dry_run: bool) -> 
     Ok(())
 }
 
-/// Plan the rename of the mission with the code `from` to `to`. `exists` says whether a
-/// document is on the documents branch. Fails when `to` is not a mission ID, is the ID of
-/// a mission, or is the path of a document that a rename would overwrite.
 pub fn plan_rename(
     missions: &[Mission],
     from: &str,
@@ -514,8 +459,6 @@ pub fn plan_rename(
     Ok(Rename { docs, lines })
 }
 
-/// Rename a mission and the documents named for it, and print one line per change. With
-/// `dry_run` it prints the same lines and changes nothing.
 pub fn mission_mv(
     store: &dyn LedgerStore,
     from: &str,
@@ -524,8 +467,6 @@ pub fn mission_mv(
     rewrite_text: bool,
 ) -> Result<(), String> {
     let missions = store.missions_load()?;
-    // With a mission prefix, the new ID gets it when it lacks it, and a numbered ID has to be
-    // a part of the mission that is the parent of the mission.
     let prefix = store.mission_prefix()?;
     let parent = model::find(&missions, from)?.parent.clone();
     let placed = super::prefix::place(
@@ -555,8 +496,6 @@ pub fn mission_mv(
     )
 }
 
-/// The ID a part takes under a new parent, or `None` when `id` is not numbered, so it keeps
-/// its ID: the new parent and the next free number there, such as `M-XXX-EXAMPLE-CN-01`.
 pub fn reparented_id(missions: &[Mission], id: &str, parent: &str) -> Option<String> {
     super::prefix::whole_of(id)?;
     let next = missions
@@ -569,9 +508,6 @@ pub fn reparented_id(missions: &[Mission], id: &str, parent: &str) -> Option<Str
     Some(format!("{}-{:02}", parent, next))
 }
 
-/// Check a move of mission `id` under `parent`: the parent exists, is not the mission, is
-/// not a part of it at any depth, and a numbered mission has no parts of its own (their IDs
-/// carry its ID).
 fn check_reparent(missions: &[Mission], id: &str, parent: &str) -> Result<(), String> {
     let mission = model::find(missions, id)?;
     model::find(missions, parent)
@@ -603,10 +539,6 @@ fn check_reparent(missions: &[Mission], id: &str, parent: &str) -> Result<(), St
     Ok(())
 }
 
-/// Move a mission under another parent: `tsk mission reparent`. A numbered part takes the
-/// next free number under the new parent and is renamed as `mission mv` does; any other
-/// mission keeps its ID. Every record follows, and the parent changes. With `dry_run` it
-/// prints the lines and changes nothing.
 pub fn mission_reparent(
     store: &dyn LedgerStore,
     id: &str,
@@ -629,8 +561,6 @@ pub fn mission_reparent(
     )
 }
 
-/// The rename and parent change shared by `mv` and `reparent`. `parent` is the old and new
-/// parent when the parent changes.
 fn apply_rename(
     store: &dyn LedgerStore,
     missions: &[Mission],
@@ -653,13 +583,11 @@ fn apply_rename(
         }
     };
     let threads = threads_to_follow(store, &plan.docs)?;
-    // The thread lines come after the document lines and before the mentions.
     let at = 1 + plan.docs.len();
     for (offset, (id, old, new)) in threads.iter().enumerate() {
         plan.lines
             .insert(at + offset, format!("thread {} {} -> {}", id, old, new));
     }
-    // A document can be linked by another mission too. Its link follows the file.
     let links = other_links(&missions, from, &plan.docs);
     let at = at + threads.len();
     for (offset, link) in links.iter().enumerate() {
@@ -672,8 +600,6 @@ fn apply_rename(
         );
     }
     if rewrite_text {
-        // The mentions lines give way to the lines of the rewrite, which names each mission
-        // by the ID it will have.
         plan.lines.retain(|line| !line.starts_with("mentions "));
         let mut view = missions.clone();
         if let Some(mission) = view.iter_mut().find(|m| m.id == from) {
@@ -688,7 +614,6 @@ fn apply_rename(
         eprintln!("note: dry run, nothing changed");
         return Ok(());
     }
-    // The documents first: a rename of the code that follows needs the paths in place.
     for (old, new) in &plan.docs {
         move_document(store, old, new)?;
     }
@@ -700,13 +625,10 @@ fn apply_rename(
         moved.parent = Some(new.to_string());
         store.missions_save(&[moved])?;
     }
-    // A thread that stores the path of its briefing, and not the internal ID of a mission,
-    // reads its mission from the file name. It now names the mission by the internal ID.
     for (id, _, new) in &threads {
         store.thread_set_mission(id, Some(to), Some(new))?;
     }
     if !plan.docs.is_empty() {
-        // Every mission that links a moved document, the renamed one and any other, follows it.
         let mut changed: Vec<Mission> = Vec::new();
         for mut mission in store.missions_load()? {
             let mut touched = false;
@@ -737,8 +659,6 @@ fn apply_rename(
     Ok(())
 }
 
-/// One `link <mission> <new path>` line for each mission other than `from` that links a
-/// document the rename moves, in mission order.
 fn other_links(missions: &[Mission], from: &str, docs: &[(String, String)]) -> Vec<String> {
     let mut lines = Vec::new();
     for mission in missions.iter().filter(|m| m.id != from) {
@@ -751,9 +671,6 @@ fn other_links(missions: &[Mission], from: &str, docs: &[(String, String)]) -> V
     lines
 }
 
-/// The threads whose briefing is a document the rename moves, as `(thread, old path, new
-/// path)`. A thread made before layout 5, or from a briefing document, stores that path.
-/// Its mission ID is the one in the file name, so it shows the old ID after a rename.
 fn threads_to_follow(
     store: &dyn LedgerStore,
     docs: &[(String, String)],
@@ -774,18 +691,11 @@ fn document_sort(mission: &mut Mission) {
     mission.documents.sort_by(|a, b| a.path.cmp(&b.path));
 }
 
-// --- Documents ---
-
-/// Rename a document, which keeps its id. The target carries the id of the old path, so a
-/// plan made from the paths of the links holds.
 fn move_document(store: &dyn LedgerStore, from: &str, to: &str) -> Result<(), String> {
     store.doc_mv(from, to)?;
     Ok(())
 }
 
-/// Rename a document, keep its id, and update the path in the link of every mission that
-/// links the id. It prints `doc FROM -> TO` and one `link` line for each mission. Fails for
-/// a document that does not exist and for a target that does.
 pub fn doc_mv(store: &dyn LedgerStore, from: &str, to: &str) -> Result<(), String> {
     check_docs_path(to)?;
     let Some(old) = store.doc_resolve(from)? else {
@@ -846,8 +756,6 @@ mod tests {
         all
     }
 
-    /// M-EXAMPLE-BA with three tasks (T-02 blocked by T-01), a decision on T-01, a decision on no
-    /// task, a decision on T-03 and two questions, and an empty M-EXAMPLE-BJ.
     fn world() -> Vec<Mission> {
         let mut all = vec![mission("M-EXAMPLE-BA"), mission("M-EXAMPLE-BJ")];
         for text in ["one", "two", "three"] {
@@ -959,7 +867,6 @@ mod tests {
         );
         assert_eq!(moved.source.tasks.len(), 2);
         assert_eq!(moved.source.decisions.len(), 2);
-        // The first mission does not reuse the number.
         assert_eq!(moved.source.next_task, 4);
         assert_eq!(moved.target.tasks[0].description, "three");
         assert_eq!(moved.target.tasks[0].seq, 1);
@@ -1083,7 +990,6 @@ mod tests {
             path("missions/M-EXAMPLE-CH/notes.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO").as_deref(),
             Some("missions/M-EXAMPLE-DO/notes.md")
         );
-        // A document of the mission with the longer code is not named for this one.
         assert_eq!(
             path("missions/M-EXAMPLE-CH-06-control.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO"),
             None
@@ -1128,7 +1034,6 @@ mod tests {
             vec![
                 "mission M-EXAMPLE-BA -> M-EXAMPLE-BP".to_string(),
                 "doc missions/M-EXAMPLE-BA-notes.md -> missions/M-EXAMPLE-BP-notes.md".to_string(),
-                // M-EXAMPLE-BA-2 is another ID, so only the first of the two in the purpose counts.
                 "mentions M-EXAMPLE-BA purpose".to_string(),
                 "mentions M-EXAMPLE-BJ T-01".to_string(),
             ]
@@ -1253,7 +1158,6 @@ mod tests {
         assert_eq!(done.missions.len(), 2);
         assert_eq!(done.missions[0].decisions[1].text, "Wait for M-XXX-EXAMPLE-BJ");
         assert_eq!(done.missions[1].name, "M-XXX-EXAMPLE-BJ itself");
-        // A mission with no text that names it is not returned.
         assert!(rewrite_ids(&all, "M-EXAMPLE-DR", "M-EXAMPLE-FL").missions.is_empty());
     }
 }

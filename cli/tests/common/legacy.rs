@@ -1,29 +1,15 @@
-//! A ledger in the state layout of tsk 0.69.0 and earlier (ADR 0035), made from a ledger that
-//! the current `tsk` built.
-//!
-//! The current binary builds a ledger in its home (`<state>/ledgers/<key>`). `make_legacy`
-//! turns that into what 0.69.0 left on a machine: `<state>/repos/<clone-id>/` with `ledger-db`,
-//! `docs` and `ledger-remote`, the last two as linked worktrees of the code repo, the ledger
-//! objects in the code repo under `refs/tsk-fetch/*`, the Dolt URL naming `ledger-remote`, and
-//! on a nexus the old ref names. The next `tsk` command has to move it all back.
-
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-/// What a legacy fixture holds that origin lacks, and where it is.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Knobs {
-    /// One Dolt commit that is not pushed, and one uncommitted row.
     pub unpushed_dolt: bool,
-    /// An uncommitted document and an unpushed documents commit.
     pub dirty_docs: bool,
-    /// The nexus refs are renamed to the old names. Off for a ledger in its repo.
     pub nexus: bool,
 }
 
-/// The names of a clone's things.
 pub struct Layout {
     pub state: PathBuf,
     pub work: PathBuf,
@@ -85,7 +71,6 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
         .to_string()
 }
 
-/// Run `dolt` in a store. A server that a command started is stopped first.
 pub fn dolt(state: &Path, home: &Path, store: &Path, args: &[&str]) -> String {
     super::stop_servers(state, true);
     let envs = [
@@ -95,9 +80,6 @@ pub fn dolt(state: &Path, home: &Path, store: &Path, args: &[&str]) -> String {
     String::from_utf8(run(store, "dolt", args, &envs).stdout).unwrap()
 }
 
-/// Turn the ledger of the clone `work`, built by the current `tsk` in a home, into the layout of
-/// tsk 0.69.0 and earlier. `user_home` is the `HOME` of the fixture (it holds the Dolt
-/// identity); `nexus_bare` is the bare nexus, when the ledger lives there.
 pub fn make_legacy(
     layout: &Layout,
     user_home: &Path,
@@ -111,7 +93,6 @@ pub fn make_legacy(
     let work = &layout.work;
     std::fs::create_dir_all(&clone_dir).unwrap();
 
-    // The Dolt store, with the unpushed work.
     std::fs::rename(home.join("ledger-db"), clone_dir.join("ledger-db")).unwrap();
     let store = clone_dir.join("ledger-db");
     if knobs.unpushed_dolt {
@@ -144,10 +125,8 @@ pub fn make_legacy(
         );
     }
 
-    // The ledger ref: the name a 0.69.0 store recorded.
     let current = std::fs::read_to_string(home.join("ledger-ref")).unwrap();
     let current = current.trim();
-    // A nexus ledger had `ledgers/<id>`; a ledger in its repo has `tsk/ledger`, as before.
     let recorded = if current.contains("/ledgers/") {
         current
             .strip_suffix("/ledger")
@@ -161,7 +140,6 @@ pub fn make_legacy(
         std::fs::rename(home.join("scratch"), clone_dir.join("scratch")).unwrap();
     }
 
-    // The two worktrees become worktrees of the code repo, with their objects fetched into it.
     let bare = home.join("git");
     let docs_sha = git(&home.join("docs"), &["rev-parse", "HEAD"]);
     let ledger_sha = git(&home.join("ledger"), &["rev-parse", "HEAD"]);
@@ -201,7 +179,6 @@ pub fn make_legacy(
             &ledger_sha,
         ],
     );
-    // What the new worktrees held beyond their commits (a push that was not published).
     copy_over(&home.join("ledger"), &remote_new);
     copy_over(&home.join("docs"), &docs_new);
     if knobs.dirty_docs {
@@ -218,7 +195,6 @@ pub fn make_legacy(
         std::fs::write(docs_new.join("uncommitted.md"), "# not committed\n").unwrap();
     }
 
-    // The store's origin names the old directory.
     let state_file = store.join(".dolt").join("repo_state.json");
     let text = std::fs::read_to_string(&state_file).unwrap();
     let old_url = format!(
@@ -234,12 +210,10 @@ pub fn make_legacy(
     assert!(text.contains(&old_url), "{}\n{}", old_url, text);
     std::fs::write(&state_file, text.replace(&old_url, &new_url)).unwrap();
 
-    // The home goes, and with it the bare clone and the code repo's name for it.
     std::fs::remove_dir_all(&home).unwrap();
     let _ = std::fs::remove_file(work.join(".git").join("tsk-ledger-home"));
 
     if let Some(nexus) = nexus_bare {
-        // The old names: the refs are renamed with plumbing, which has no D/F check to go through.
         let pairs = [("ledger", ""), ("docs", "-docs")];
         let mut moves = Vec::new();
         for (new, old) in pairs {
@@ -247,8 +221,6 @@ pub fn make_legacy(
             let old_ref = format!("{}ledgers/work-api{}", refs_prefix, old);
             moves.push((git(nexus, &["rev-parse", &new_ref]), new_ref, old_ref));
         }
-        // Both new refs go before either old one comes: git cannot hold `ledgers/x` and
-        // `ledgers/x/docs` together.
         for (_, new_ref, _) in &moves {
             git(nexus, &["update-ref", "-d", new_ref]);
         }
@@ -258,7 +230,6 @@ pub fn make_legacy(
     }
 }
 
-/// Copy every file of `from` except `.git` over `to`.
 fn copy_over(from: &Path, to: &Path) {
     let output = super::cmd("sh")
         .arg("-c")

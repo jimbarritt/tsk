@@ -1,18 +1,3 @@
-//! `tsk harness`: a harness is one code worktree, one tmux session and one `claude` process
-//! on this machine (ADR 0032, and docs/design/session-and-harness-flows.md).
-//!
-//! - `new` asks for a thread, or a robot and a mission, makes the worktree and the tmux
-//!   session, and starts `claude` with a first prompt that finishes the set-up. tsk makes no
-//!   robot and no mission itself.
-//! - `list`, `path` and `cd` find the harnesses of this clone.
-//! - `sleep` pauses the thread and stops the tmux session. `wake` starts the session again.
-//!   `delete` removes the worktree.
-//!
-//! The state of a harness is one JSON file under `<state>/harnesses/<clone-id>/`. The names
-//! ever used are in `<state>/repos/<clone-id>/harness-names`, and a name is never used twice.
-//! The worktree directory has the name of the harness, so the harness has the terminal
-//! instance key `<clone-id>/<name>`.
-
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -32,7 +17,6 @@ mod state;
 use push::{PushSource, PushWorkflow};
 use state::HarnessState;
 
-/// The tmux session option that names the harness.
 pub const TMUX_OPTION: &str = "@tsk_harness";
 
 const NO_ROOT: &str = "error: no worktrees root is set. Set the environment variable GIT_WORKTREES_ROOT, or run tsk config worktrees-root <path> to write [worktrees] root in the user config";
@@ -192,10 +176,6 @@ pub fn run(action: HarnessCommands) -> Result<i32, String> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The clone
-// ---------------------------------------------------------------------------
-
 struct Ctx {
     main_worktree: PathBuf,
     repo_name: String,
@@ -204,7 +184,6 @@ struct Ctx {
 }
 
 impl Ctx {
-    /// The clone of the current directory. `create` makes the clone ID when it has none.
     fn discover(create: bool) -> Result<Ctx, String> {
         let cwd = std::env::current_dir()
             .map_err(|e| format!("error: could not read the current directory: {}", e))?;
@@ -262,7 +241,6 @@ impl Ctx {
         state::save(&dir, harness)
     }
 
-    /// The harness with this name, or the only one whose name starts with it.
     fn find(&self, prefix: &str) -> Result<HarnessState, String> {
         let all = self.load()?;
         let names: Vec<String> = all.iter().map(|h| h.name.clone()).collect();
@@ -292,7 +270,6 @@ impl Ctx {
         }
     }
 
-    /// The instance key the harness has in the ledger: `<clone-id>/<worktree name>`.
     fn instance_key(&self, harness: &HarnessState) -> Result<String, String> {
         let clone_id = self.clone_id.as_deref().ok_or_else(no_clone_id)?;
         let repo = Repo::discover(&harness.worktree)?;
@@ -308,10 +285,6 @@ fn no_clone_id() -> String {
     "error: this clone has no clone id yet. Run tsk harness new, or tsk ledger fetch, first"
         .to_string()
 }
-
-// ---------------------------------------------------------------------------
-// tmux
-// ---------------------------------------------------------------------------
 
 fn tmux(args: &[&str]) -> Result<Output, String> {
     let bin = crate::tmux::tmux_bin();
@@ -340,8 +313,6 @@ fn has_session(session: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// The tmux session name of a harness: the mission code when it is known, else the harness
-/// name. A session of that name that exists already gives way to the harness name.
 pub fn session_name(mission: Option<&str>, name: &str, exists: impl Fn(&str) -> bool) -> String {
     match mission.filter(|m| !m.is_empty()) {
         Some(code) => {
@@ -356,7 +327,6 @@ pub fn session_name(mission: Option<&str>, name: &str, exists: impl Fn(&str) -> 
     }
 }
 
-/// Quote text for a POSIX shell: single quotes, and `'\''` for a quote inside.
 pub fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
@@ -504,10 +474,6 @@ fn attach(session: &str) -> Result<(), String> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The first prompt
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RobotChoice {
     Existing(String),
@@ -520,8 +486,6 @@ pub enum MissionChoice {
     New,
 }
 
-/// The branch step of the first prompt: the branch that was chosen, or the detached text,
-/// with the push workflow.
 pub fn branch_step(branch: Option<&str>, push: Option<PushWorkflow>) -> String {
     push::step(branch, push)
 }
@@ -530,8 +494,6 @@ fn register_step(robot: &str) -> String {
     format!("Run tsk actor attach \"{}\".", robot)
 }
 
-/// The first prompt of `claude` in a new harness: a list of plain steps. The new session
-/// finishes the set-up, and tsk makes no robot and no mission.
 pub fn first_prompt(
     thread: Option<&str>,
     robot: Option<&RobotChoice>,
@@ -563,9 +525,6 @@ pub fn first_prompt(
     steps.join(" ")
 }
 
-/// The first prompt of `tsk harness wake`: register the robot when it is known, resume the
-/// thread, then state the branch and the push workflow of the harness. Empty when the
-/// harness has no thread to resume.
 pub fn wake_prompt(
     robot: Option<&str>,
     thread: Option<&str>,
@@ -584,11 +543,6 @@ pub fn wake_prompt(
     format!("{} {}", resume, branch_step(branch, push))
 }
 
-// ---------------------------------------------------------------------------
-// Questions
-// ---------------------------------------------------------------------------
-
-/// `y` or `n`, in either case, with or without the rest of the word.
 pub fn parse_yes_no(answer: &str) -> Option<bool> {
     match answer.trim().to_ascii_lowercase().as_str() {
         "y" | "yes" => Some(true),
@@ -597,8 +551,6 @@ pub fn parse_yes_no(answer: &str) -> Option<bool> {
     }
 }
 
-/// A number from 1 to `count`, as an index from 0. With `allow_new`, `n` is the new item:
-/// `Some(None)`.
 pub fn parse_pick(answer: &str, count: usize, allow_new: bool) -> Option<Option<usize>> {
     let answer = answer.trim();
     if allow_new && answer.eq_ignore_ascii_case("n") {
@@ -646,7 +598,6 @@ fn ask_pick(prompt: &str, count: usize, allow_new: bool) -> Result<Option<usize>
     }
 }
 
-/// A paused thread, as the first question lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PausedThread {
     id: String,
@@ -654,7 +605,6 @@ struct PausedThread {
     robot: Option<String>,
 }
 
-/// The robot of a thread: the actor that wrote its latest entry, else the last robot bound.
 pub(crate) fn thread_robot(
     store: &dyn LedgerStore,
     writers: &crate::thread::writers::Writers,
@@ -684,8 +634,6 @@ fn paused_threads(store: &dyn LedgerStore) -> Result<Vec<PausedThread>, String> 
     Ok(found)
 }
 
-/// Numbered rows with each column padded to its widest cell, the number right-aligned:
-/// `   1) M-XXX-EXAMPLE-EQ  Credit Where It's Due  aaaaaaaa`. The last column is not padded.
 fn numbered(rows: &[Vec<String>]) -> Vec<String> {
     let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
     let widths: Vec<usize> = (0..cols)
@@ -751,7 +699,6 @@ fn render_missions(missions: &[&crate::mission::model::Mission]) -> Vec<String> 
     lines
 }
 
-/// The ledger of this clone, fetched when it can be.
 fn ledger(ctx: &Ctx) -> Result<Session, String> {
     let session = Session::discover_in(&ctx.main_worktree)?;
     if let Err(e) = session.refresh() {
@@ -763,15 +710,12 @@ fn ledger(ctx: &Ctx) -> Result<Session, String> {
     Ok(session)
 }
 
-/// The ticket ID of a task, as the branch question suggests it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Ticket {
     task: String,
     id: String,
 }
 
-/// The ticket ID of a task, such as `TEAM1-546`: the ID part of its `ext_tracking_id`.
-/// `None` when the mission, the task or the field is absent.
 fn ticket_of_task(store: &dyn LedgerStore, mission: &str, task: &str) -> Option<String> {
     let missions = store.missions_load().ok()?;
     let record = missions.iter().find(|m| m.id == mission)?;
@@ -782,7 +726,6 @@ fn ticket_of_task(store: &dyn LedgerStore, mission: &str, task: &str) -> Option<
     found.ext_tracking_parts().map(|(_, id)| id.to_string())
 }
 
-/// The ticket of the task of the latest pause entry of a thread.
 fn thread_ticket(
     store: &dyn LedgerStore,
     thread: &str,
@@ -799,11 +742,9 @@ fn thread_ticket(
     Ok(task.and_then(|task| ticket_of_task(store, mission, &task).map(|id| Ticket { task, id })))
 }
 
-/// What the person or the flags chose.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Selection {
     thread: Option<String>,
-    /// The current task of the thread and its ticket ID, when the task has one.
     ticket: Option<Ticket>,
     robot: Option<RobotChoice>,
     mission: Option<MissionChoice>,
@@ -921,7 +862,6 @@ fn ask_robot(store: &dyn LedgerStore) -> Result<RobotChoice, String> {
     if !ask_yes_no("Do you want to use an existing robot (recommended)? (y/n)")? {
         return Ok(RobotChoice::New);
     }
-    // Free robots first, busy ones after, each group in the order given.
     robots.sort_by_key(|r| matches!(r.state, binding::RobotState::Busy(_)));
     println!("Robots: free ones first");
     for line in render_robots(&robots) {
@@ -947,20 +887,12 @@ fn ask_mission(store: &dyn LedgerStore) -> Result<MissionChoice, String> {
     })
 }
 
-// ---------------------------------------------------------------------------
-// The branch question
-// ---------------------------------------------------------------------------
-
-/// One answer to the branch question: a branch name, or `None` for a detached HEAD.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchSuggestion {
     pub branch: Option<String>,
     pub note: String,
 }
 
-/// The suggestions of the branch question, in order and only those that apply: the ticket of
-/// the current task of the thread, the mission and the harness name, the harness name, and a
-/// detached HEAD.
 pub fn branch_suggestions(
     ticket: Option<(&str, &str)>,
     mission: Option<&str>,
@@ -990,7 +922,6 @@ pub fn branch_suggestions(
     found
 }
 
-/// The lines of the branch question, aligned like the other lists.
 pub fn render_branch_question(suggestions: &[BranchSuggestion]) -> Vec<String> {
     let rows: Vec<Vec<String>> = suggestions
         .iter()
@@ -1009,15 +940,12 @@ pub fn render_branch_question(suggestions: &[BranchSuggestion]) -> Vec<String> {
     lines
 }
 
-/// An answer to the branch question: a suggestion by index, or a typed name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BranchAnswer {
     Pick(usize),
     Typed(String),
 }
 
-/// Enter is the first suggestion, a number in range picks that suggestion, and anything else
-/// is a branch name.
 pub fn parse_branch_answer(answer: &str, count: usize) -> BranchAnswer {
     let answer = answer.trim();
     if answer.is_empty() {
@@ -1029,7 +957,6 @@ pub fn parse_branch_answer(answer: &str, count: usize) -> BranchAnswer {
     }
 }
 
-/// The worktree that has `branch` checked out, when one does.
 fn branch_worktree(git: &Git, branch: &str) -> Result<Option<String>, String> {
     let listing = git.run(["worktree", "list", "--porcelain"])?;
     let wanted = format!("branch refs/heads/{}", branch);
@@ -1044,7 +971,6 @@ fn branch_worktree(git: &Git, branch: &str) -> Result<Option<String>, String> {
     Ok(None)
 }
 
-/// A branch name that git accepts, and that no worktree has checked out.
 fn check_branch(git: &Git, branch: &str) -> Result<(), String> {
     let valid = git
         .output(["check-ref-format", "--branch", branch])
@@ -1062,8 +988,6 @@ fn check_branch(git: &Git, branch: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The branch of the new harness, or `None` for a detached HEAD. `--detach` and `--branch`
-/// answer the question. With no terminal and no flag, the first suggestion is used.
 fn choose_branch(
     git: &Git,
     args: &NewArgs,
@@ -1178,9 +1102,6 @@ fn stored_push(ctx: &Ctx) -> Result<StoredPush, String> {
     Ok((lookup, stored))
 }
 
-/// The push workflow of the new harness: the `--push` flag, else the nexus entry, else
-/// `.tsk/config.toml`, else the answer of a person on a terminal. `None` when nothing holds
-/// it and nobody can answer.
 fn choose_push(ctx: &Ctx, args: &NewArgs) -> Result<Option<PushWorkflow>, String> {
     if let Some(workflow) = args.push {
         println!(
@@ -1208,12 +1129,6 @@ fn choose_push(ctx: &Ctx, args: &NewArgs) -> Result<Option<PushWorkflow>, String
     Ok(Some(workflow))
 }
 
-// ---------------------------------------------------------------------------
-// new
-// ---------------------------------------------------------------------------
-
-/// The ref a new harness branch starts from: the default branch of origin, else `origin/main`,
-/// else `HEAD`.
 fn base_ref(git: &Git) -> String {
     for candidate in ["origin/HEAD", "origin/main"] {
         let found = git
@@ -1232,7 +1147,6 @@ fn base_ref(git: &Git) -> String {
     "HEAD".to_string()
 }
 
-/// A file name that holds local env settings: `.env`, `.env.local` or `.env.*.local`.
 pub fn is_env_file_name(name: &str) -> bool {
     name == ".env"
         || name == ".env.local"
@@ -1242,8 +1156,6 @@ pub fn is_env_file_name(name: &str) -> bool {
             .is_some_and(|middle| !middle.is_empty())
 }
 
-/// Copy the env files that git ignores from the main worktree into the new one. Returns the
-/// names it copied.
 fn copy_env_files(main: &Path, worktree: &Path) -> Vec<String> {
     let git = Git::new(main);
     let Ok(entries) = std::fs::read_dir(main) else {
@@ -1378,11 +1290,6 @@ fn new_harness(args: NewArgs) -> Result<i32, String> {
     Ok(0)
 }
 
-// ---------------------------------------------------------------------------
-// list
-// ---------------------------------------------------------------------------
-
-/// A path with the home directory as `~`.
 pub fn tilde(path: &Path, home: Option<&Path>) -> String {
     match home {
         Some(home) if !home.as_os_str().is_empty() => match path.strip_prefix(home) {
@@ -1398,8 +1305,6 @@ fn dash(value: &Option<String>) -> &str {
     value.as_deref().unwrap_or("-")
 }
 
-/// The table of `tsk harness list`: a header, then a row for each harness, in columns
-/// aligned with spaces. Each row is `[name, robot, mission, thread, state, directory]`.
 pub fn render_table(rows: &[[String; 6]]) -> Vec<String> {
     let header = ["NAME", "ROBOT", "MISSION", "THREAD", "STATE", "DIRECTORY"].map(String::from);
     let mut widths = [0usize; 6];
@@ -1496,13 +1401,6 @@ fn list(porcelain: bool, json: bool) -> Result<i32, String> {
     Ok(0)
 }
 
-// ---------------------------------------------------------------------------
-// sleep, wake, delete
-// ---------------------------------------------------------------------------
-
-/// Pause the thread this harness holds, if it holds one. Returns the thread ID. The pause
-/// runs as the harness instance: this binary, started in the worktree, so the binding that
-/// the harness made is the one it pauses.
 fn pause_if_held(
     ctx: &Ctx,
     harness: &mut HarnessState,
@@ -1681,7 +1579,6 @@ fn branch_exists(git: &Git, branch: &str) -> bool {
     .unwrap_or(false)
 }
 
-/// Why a harness cannot be deleted without `--force`, or `None`.
 fn delete_blocker(harness: &HarnessState) -> Result<Option<String>, String> {
     let git = Git::new(&harness.worktree);
     if !git.run(["status", "--porcelain"])?.trim().is_empty() {

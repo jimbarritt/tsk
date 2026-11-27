@@ -17,12 +17,6 @@ const CLONE_ID_SUFFIX_LEN: usize = 8;
 pub const REPO_ID_FILE: &str = "tsk-repo-id";
 pub const NOT_USED_FILE: &str = "tsk-not-used";
 
-/// Which names the data ref and the documents ref of a nexus ledger have (ADR 0035).
-///
-/// - `V1`: `ledgers/<id>` and `ledgers/<id>-docs`, the names of tsk 0.69.0 and earlier.
-/// - `V2`: `ledgers/<id>/ledger` and `ledgers/<id>/docs`.
-///
-/// A ledger that lives in its repo has one layout: its refs do not change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefLayout {
     V1,
@@ -37,14 +31,10 @@ pub struct LedgerLocation {
     refs: LedgerRefs,
     source: RefsSource,
     layout: RefLayout,
-    /// The layout of the documents ref. It differs from `layout` only while the move to the
-    /// new names is unfinished for one of the two refs.
     docs_layout: RefLayout,
-    /// The nexus entry carries the marker of the new ref layout (ADR 0035).
     marked: bool,
 }
 
-/// The data ref of a nexus ledger, in `refs` mode and `layout`.
 fn nexus_data_ref(refs: LedgerRefs, layout: RefLayout, id: &str) -> String {
     match layout {
         RefLayout::V1 => format!("{}{}", refs.nexus_prefix(), id),
@@ -52,7 +42,6 @@ fn nexus_data_ref(refs: LedgerRefs, layout: RefLayout, id: &str) -> String {
     }
 }
 
-/// The documents ref of a nexus ledger, in `refs` mode and `layout`.
 fn nexus_docs_ref(refs: LedgerRefs, layout: RefLayout, id: &str) -> String {
     match layout {
         RefLayout::V1 => format!("{}{}-docs", refs.nexus_prefix(), id),
@@ -60,7 +49,6 @@ fn nexus_docs_ref(refs: LedgerRefs, layout: RefLayout, id: &str) -> String {
     }
 }
 
-/// The prefix of the refs that hold a copy of a ledger while the move to the new names runs.
 pub fn backup_prefix(refs: LedgerRefs) -> &'static str {
     match refs {
         LedgerRefs::Branches => "refs/heads/ledgers-backup/",
@@ -69,8 +57,6 @@ pub fn backup_prefix(refs: LedgerRefs) -> &'static str {
 }
 
 impl LedgerLocation {
-    /// The location of a repo's own ledger on branches. Resolution builds the location in
-    /// the mode in force with [`LedgerLocation::with_refs`].
     pub fn in_repo() -> LedgerLocation {
         LedgerLocation {
             remote: IN_REPO_REMOTE.to_string(),
@@ -84,7 +70,6 @@ impl LedgerLocation {
         }
     }
 
-    /// The location of a nexus-held ledger on branches, at the current ref layout.
     pub fn nexus(nexus_url: &str, repo_id: &str) -> LedgerLocation {
         LedgerLocation {
             remote: nexus_url.to_string(),
@@ -98,8 +83,6 @@ impl LedgerLocation {
         }
     }
 
-    /// The same ledger in `refs` mode: the data ref and the documents ref change, the remote
-    /// and the repo id do not.
     pub fn with_refs(&self, refs: LedgerRefs, source: RefsSource) -> LedgerLocation {
         LedgerLocation {
             remote: self.remote.clone(),
@@ -116,8 +99,6 @@ impl LedgerLocation {
         }
     }
 
-    /// The same ledger, noting whether its nexus entry carries the marker of the new ref
-    /// layout.
     pub fn with_marked(&self, marked: bool) -> LedgerLocation {
         LedgerLocation {
             marked,
@@ -125,13 +106,10 @@ impl LedgerLocation {
         }
     }
 
-    /// True when the nexus entry of this ledger carries the marker of the new ref layout.
     pub fn marked(&self) -> bool {
         self.marked
     }
 
-    /// The same ledger under the ref names of `layout`. An in-repo ledger has one layout, so
-    /// it is returned as it is.
     pub fn with_layout(&self, layout: RefLayout) -> LedgerLocation {
         match &self.repo_id {
             Some(id) => LedgerLocation {
@@ -148,8 +126,6 @@ impl LedgerLocation {
         }
     }
 
-    /// The same ledger with the documents ref under the names of `layout`, whatever the data
-    /// ref uses.
     pub fn with_docs_layout(&self, layout: RefLayout) -> LedgerLocation {
         LedgerLocation {
             docs_layout: layout,
@@ -161,8 +137,6 @@ impl LedgerLocation {
         self.docs_layout
     }
 
-    /// A probe location whose data ref is `ref_name`, on the same remote: for asking whether
-    /// the remote holds that ref.
     pub fn named(of: &LedgerLocation, ref_name: &str) -> LedgerLocation {
         LedgerLocation {
             ref_name: ref_name.to_string(),
@@ -174,8 +148,6 @@ impl LedgerLocation {
         self.layout
     }
 
-    /// The data and documents refs a nexus ledger had before the move to the new names, or
-    /// `None` for a ledger in its repo.
     pub fn legacy_ref_names(&self) -> Option<(String, String)> {
         let id = self.repo_id.as_deref()?;
         Some((
@@ -184,8 +156,6 @@ impl LedgerLocation {
         ))
     }
 
-    /// The refs that hold a copy of the data and the documents while the move runs, or
-    /// `None` for a ledger in its repo.
     pub fn backup_ref_names(&self) -> Option<(String, String)> {
         let id = self.repo_id.as_deref()?;
         let prefix = backup_prefix(self.refs);
@@ -215,10 +185,6 @@ impl LedgerLocation {
         self.repo_id.as_deref()
     }
 
-    /// The ref that holds the ledger's documents, on the same remote. A nexus ledger at the
-    /// current layout keeps both refs under `ledgers/<id>/`: `ledger` and `docs`. The names
-    /// before ADR 0035 were `ledgers/<id>` and `ledgers/<id>-docs`, because git cannot hold
-    /// `ledgers/<id>` and `ledgers/<id>/docs` together.
     pub fn docs_ref_name(&self) -> String {
         match &self.repo_id {
             Some(id) => nexus_docs_ref(self.refs, self.docs_layout, id),
@@ -226,8 +192,6 @@ impl LedgerLocation {
         }
     }
 
-    /// The location of the documents branch: this location's remote and label, with the
-    /// docs ref in place of the ledger ref.
     pub fn docs(&self) -> LedgerLocation {
         LedgerLocation {
             remote: self.remote.clone(),
@@ -250,7 +214,6 @@ impl LedgerLocation {
     }
 }
 
-/// What every command that needs the repository says, once, when it runs outside one.
 pub const NOT_IN_REPO: &str =
     "error: not inside a git repository. Run tsk from inside the repository whose ledger you want.";
 
@@ -258,13 +221,9 @@ pub const NOT_IN_REPO: &str =
 pub struct Repo {
     pub git: Git,
     pub common_dir: PathBuf,
-    /// The git directory of this checkout: `common_dir` for the main one, a directory under
-    /// it for a linked code worktree.
     pub git_dir: PathBuf,
 }
 
-/// The repositories found in this process, by the directory asked from. A command asks
-/// for the same directory more than once, and each ask is a start of `git`.
 static DISCOVERED: Mutex<Vec<(PathBuf, Repo)>> = Mutex::new(Vec::new());
 
 impl Repo {
@@ -312,8 +271,6 @@ impl Repo {
         })
     }
 
-    /// The ledger's location in the mode in force. Resolved once per process: the nexus
-    /// index, the repo config and discovery are read the first time.
     pub fn location(&self, state_root: &Path) -> Result<LedgerLocation, String> {
         if let Some(known) = super::refs::memo_get(self, state_root) {
             return Ok(known);
@@ -415,11 +372,6 @@ impl Repo {
     }
 }
 
-/// The one git repository directly below `dir` that is not the nexus, or `None` when there
-/// is none or more than one. A Claude Code cloud session with more than one repository
-/// starts in their parent directory, so `tsk` run there (the hooks, or an agent) finds the
-/// repository whose ledger it means. A hidden directory, and a repository whose origin
-/// names `nexus_url`, do not count.
 pub fn repo_below(dir: &Path, nexus_url: Option<&str>) -> Option<PathBuf> {
     let nexus = nexus_url.and_then(super::nexus::normalise_url);
     let mut found = Vec::new();
@@ -445,9 +397,6 @@ pub fn repo_below(dir: &Path, nexus_url: Option<&str>) -> Option<PathBuf> {
     }
 }
 
-/// In a cloud session whose working directory is in no git repository, change it to the
-/// one repository below it ([`repo_below`]). Does nothing outside a cloud session, inside a
-/// repository, or when there is no single repository below.
 pub fn enter_repo_below() {
     if !crate::thread::session_start::is_remote() {
         return;
@@ -533,8 +482,6 @@ pub fn state_root_from_env() -> Result<PathBuf, String> {
     state_root(std::env::var_os("XDG_STATE_HOME"), std::env::var_os("HOME"))
 }
 
-/// Where a ledger home keeps its scratch directory: beside `ledger-db` and `docs`, outside
-/// the Dolt database and outside every git tree, so nothing commits, pushes, lists or drops it.
 pub fn scratch_path(db_path: &Path) -> PathBuf {
     db_path.with_file_name(SCRATCH_DIR_NAME)
 }
@@ -615,7 +562,6 @@ mod tests {
         assert_eq!(docs.ref_name(), "refs/heads/ledgers/work-api/docs");
         assert_eq!(docs.remote(), "https://example.test/o/nexus");
         assert_eq!(docs.label(), "the nexus");
-        // The two refs can coexist: neither is a path prefix of the other.
         assert!(!docs
             .ref_name()
             .starts_with(&format!("{}/", nexus.ref_name())));
@@ -673,7 +619,6 @@ mod tests {
         );
         assert_eq!(nexus.docs().label(), "the nexus");
         assert_eq!(nexus.repo_id(), Some("work-api"));
-        // The two refs can coexist: neither is a path prefix of the other.
         assert!(!nexus
             .docs_ref_name()
             .starts_with(&format!("{}/", nexus.ref_name())));

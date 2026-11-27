@@ -1,6 +1,3 @@
-//! `tsk config ledger-refs`: show which refs hold this repo's ledger, or set the repo
-//! config. See [`super::refs`] for the modes and the order they are read in.
-
 use super::location::{state_root_from_env, Repo};
 use super::nexus;
 use super::refs::{self, LedgerRefs, RefsSource};
@@ -12,8 +9,6 @@ fn repo_here() -> Result<Repo, String> {
     Repo::discover(&cwd)
 }
 
-/// Print the mode in force and where it came from. Exits with an error, after printing,
-/// when the mode disagrees with a ledger that already exists.
 pub fn show() -> Result<(), String> {
     let repo = repo_here()?;
     let state_root = state_root_from_env()?;
@@ -36,7 +31,6 @@ pub fn show() -> Result<(), String> {
     refs::check_store(&repo, &state_root, &location)
 }
 
-/// One line for `tsk ledger status`: the mode in force, where it came from and the refs.
 pub fn summary() -> Result<String, String> {
     let repo = repo_here()?;
     let state_root = state_root_from_env()?;
@@ -62,8 +56,6 @@ pub fn warning() -> Option<String> {
     refs::cloud_custom_warning(choice.refs, choice.source)
 }
 
-/// Write the repo config, and move a ledger store that was never published to the refs of
-/// the new mode. A ledger that origin holds cannot move.
 pub fn set(mode: LedgerRefs) -> Result<(), String> {
     let repo = repo_here()?;
     let state_root = state_root_from_env()?;
@@ -84,7 +76,6 @@ pub fn set(mode: LedgerRefs) -> Result<(), String> {
     if let Some(held_ref) = refs::store_ref(&repo, &state_root) {
         if let Some(held) = LedgerRefs::of_ref(&held_ref).filter(|held| *held != mode) {
             let held_location = placement.base.with_refs(held, RefsSource::LedgerStore);
-            // Under the current name, or under the name of tsk 0.69.0 and earlier.
             let mut names = vec![held_location.ref_name().to_string()];
             names.extend(held_location.legacy_ref_names().map(|(data, _)| data));
             let mut published = false;
@@ -117,7 +108,6 @@ pub fn set(mode: LedgerRefs) -> Result<(), String> {
     Ok(())
 }
 
-/// A sentence when a source that outranks the repo config says something else.
 fn overriding_note(placement: &nexus::Placement, mode: LedgerRefs) -> Option<String> {
     if let Some(value) = std::env::var(refs::ENV_VAR)
         .ok()

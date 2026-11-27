@@ -13,7 +13,6 @@ pub fn run(action: GuideCommands) -> Result<(), String> {
     Ok(())
 }
 
-/// The sentence the session start context adds when the ledger holds no missions.
 pub const EMPTY_LEDGER_NOTE: &str = "The ledger holds no missions yet. To bring in an existing plan, run `tsk guide import` and follow it.";
 
 pub const IMPORT: &str = r#"# Importing an existing plan into tsk
@@ -236,14 +235,12 @@ mod tests {
         assert!(!IMPORT.contains("## A mission briefing"));
     }
 
-    /// The `bash` block under "## Commands", one command per line.
     fn command_lines() -> Vec<&'static str> {
         let after = IMPORT.split("## Commands").nth(1).unwrap();
         let block = after.split("```bash\n").nth(1).unwrap();
         block.split("```").next().unwrap().lines().collect()
     }
 
-    /// Fills placeholders and drops optional parts, so a line parses as a real command.
     fn concrete(line: &str) -> Vec<String> {
         let code = line.split("  #").next().unwrap();
         let mut text = String::new();

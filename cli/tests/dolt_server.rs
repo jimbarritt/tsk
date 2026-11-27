@@ -1,9 +1,3 @@
-//! The local Dolt server (ADR 0018): its lifecycle, its recovery from a dead or hung
-//! process, and its behaviour beside the `dolt` command line. Each case drives the `tsk`
-//! binary against a bare git repo as origin. The server switch is set by the case, so the
-//! cases give the same result whatever `TSK_DOLT_SERVER` the run exports. Cases print a
-//! note and return when the `dolt` binary is not installed.
-
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -69,8 +63,6 @@ fn wait_until(limit: Duration, what: &str, mut done: impl FnMut() -> bool) {
     panic!("timed out waiting for {}", what);
 }
 
-/// A directory with a `dolt` stand-in that logs its arguments, one line per run, to the file
-/// named by `TSK_DOLT_LOG`, then runs the real `dolt`.
 fn dolt_log_shim(root: &Path) -> PathBuf {
     let dir = root.join("dolt-log-shim");
     std::fs::create_dir_all(&dir).unwrap();
@@ -89,7 +81,6 @@ fn dolt_log_shim(root: &Path) -> PathBuf {
     dir
 }
 
-/// What a pid file records, by key.
 struct Info(HashMap<String, String>);
 
 impl Info {
@@ -126,10 +117,6 @@ impl Drop for Fx {
 }
 
 impl Fx {
-    /// A bare origin with `main`, two clones `work` and `work2`, and the ledger fetched in
-    /// `work`. The build runs once per test process with the switch off (see
-    /// `common::templates`), and each test gets a copy: the first command of the case
-    /// starts its server.
     fn new(switch: &'static str) -> Fx {
         Fx {
             root: templates::instance(&common::templates::FETCHED),
@@ -172,7 +159,6 @@ impl Fx {
             .env("GIT_CEILING_DIRECTORIES", self.root.path())
             .env("TSK_DOLT_SERVER_IDLE_SECS", "60")
             .env_remove(CLOUD_VAR);
-        // "unset" leaves the variable out, so the user config or the default decides.
         if self.switch == "unset" {
             command.env_remove("TSK_DOLT_SERVER");
         } else {
@@ -191,8 +177,6 @@ impl Fx {
         out(&output)
     }
 
-    /// Run `tsk` with the `dolt` shim first on `PATH`; returns the output and the lines the
-    /// shim logged, one per `dolt` process.
     fn counted(&self, who: char, args: &[&str]) -> (Output, Vec<String>) {
         let log = self.root.path().join("dolt-log.txt");
         let _ = std::fs::remove_file(&log);
@@ -242,7 +226,6 @@ impl Fx {
         Some(Info(map))
     }
 
-    /// The running server of `who`'s store: ready, with live processes.
     fn running(&self, who: char) -> Info {
         let info = self.info(who).expect("a pid file");
         assert_eq!(info.0.get("state").map(String::as_str), Some("ready"));
@@ -251,7 +234,6 @@ impl Fx {
         info
     }
 
-    /// Run the `dolt` command line in `who`'s store.
     fn dolt(&self, who: char, args: &[&str]) -> Output {
         crate::common::cmd("dolt")
             .args(args)
@@ -263,8 +245,6 @@ impl Fx {
     }
 }
 
-/// Connect to the server's socket and log in as `root`, the way any client does, then keep
-/// the connection open until the value is dropped.
 fn hold_connection(socket: &Path, database: &str) -> std::os::unix::net::UnixStream {
     use std::io::Read;
     let mut stream = std::os::unix::net::UnixStream::connect(socket).unwrap();
@@ -276,8 +256,6 @@ fn hold_connection(socket: &Path, database: &str) -> std::os::unix::net::UnixStr
     let length = header[0] as usize | (header[1] as usize) << 8 | (header[2] as usize) << 16;
     let mut greeting = vec![0u8; length];
     stream.read_exact(&mut greeting).unwrap();
-    // CLIENT_LONG_PASSWORD | LONG_FLAG | CONNECT_WITH_DB | PROTOCOL_41 | TRANSACTIONS |
-    // SECURE_CONNECTION | PLUGIN_AUTH
     let flags: u32 = 0x1 | 0x4 | 0x8 | 0x200 | 0x2000 | 0x8000 | 0x8_0000;
     let mut body = Vec::new();
     body.extend_from_slice(&flags.to_le_bytes());
@@ -307,8 +285,6 @@ fn skip() -> bool {
     eprintln!("note: dolt is not installed; skipping");
     true
 }
-
-// --- The switch ---
 
 #[test]
 fn with_the_switch_off_no_server_starts_and_the_launches_are_those_of_0_22() {
@@ -378,7 +354,6 @@ fn the_switch_comes_from_the_user_config_when_the_environment_leaves_it_out() {
         "{}",
         out(&output)
     );
-    // The environment wins over the file.
     let output = fx.tsk('a', &["ledger", "server", "status"]);
     assert!(
         out(&output).contains("switch: off (environment)"),
@@ -424,7 +399,6 @@ fn off_in_the_environment_or_the_config_beats_the_default() {
     assert_eq!(launches.len(), 1, "{:?}", launches);
     let status = fx.ok('a', &["ledger", "server", "status"]);
     assert!(status.contains("switch: off (config)"), "{}", status);
-    // The environment wins over the file.
     let mut command = fx.command('a', &["config", "ledger-server"]);
     command.env("TSK_DOLT_SERVER", "on");
     assert_eq!(
@@ -485,7 +459,6 @@ fn a_server_that_cannot_start_falls_back_to_dolt_with_one_note() {
         return;
     }
     let fx = Fx::new("unset");
-    // A dolt whose sql-server exits at once. Every other subcommand is the real one.
     let dir = fx.root.path().join("dolt-no-server");
     std::fs::create_dir_all(&dir).unwrap();
     let real = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
@@ -519,13 +492,10 @@ fn a_server_that_cannot_start_falls_back_to_dolt_with_one_note() {
         "{}",
         err(&created)
     );
-    // The command worked without the server: the record is there.
     let listed = run(&["mission", "list", "--porcelain"]);
     assert_success(&listed);
     assert_eq!(out(&listed), "M-EXAMPLE-CG\ttodo\t-\t-\tFallback\n");
 }
-
-// --- Start, status, stop ---
 
 #[test]
 fn start_status_and_stop_report_and_clean_up() {
@@ -538,7 +508,6 @@ fn start_status_and_stop_report_and_clean_up() {
     let started = fx.ok('a', &["ledger", "server", "start"]);
     assert!(started.starts_with("server: running\n"), "{}", started);
     let info = fx.running('a');
-    // A second start finds the same server.
     fx.ok('a', &["ledger", "server", "start"]);
     assert_eq!(fx.running('a').dolt(), info.dolt());
     assert_eq!(fx.ok('a', &["ledger", "server", "stop"]), "stopped\n");
@@ -548,8 +517,6 @@ fn start_status_and_stop_report_and_clean_up() {
     assert!(!info.socket().exists(), "the socket file stayed");
     assert!(fx.info('a').is_none(), "the pid file stayed");
     assert_eq!(fx.ok('a', &["ledger", "server", "stop"]), "not running\n");
-    // A stopped server leaves a clean store: nothing staged or changed, and the Dolt
-    // command line reads it.
     assert!(!fx.store('a').join(".dolt").join("sql-server.info").exists());
     let status = fx.dolt('a', &["status"]);
     assert_success(&status);
@@ -562,8 +529,6 @@ fn start_status_and_stop_report_and_clean_up() {
     assert!(out(&fx.tsk('a', &["mission", "list"])).contains("M-EXAMPLE-EL"));
 }
 
-// --- Recovery ---
-
 #[test]
 fn a_server_killed_with_sigkill_and_its_socket_left_behind_is_replaced() {
     if skip() {
@@ -572,8 +537,6 @@ fn a_server_killed_with_sigkill_and_its_socket_left_behind_is_replaced() {
     let fx = Fx::new("on");
     fx.ok('a', &["mission", "create", "M-EXAMPLE-CV", "Kill"]);
     let before = fx.running('a');
-    // Both processes die at once, as when a container stops: the socket file, the pid file
-    // and Dolt's own record stay.
     signal(before.supervisor(), libc::SIGKILL);
     signal(before.dolt(), libc::SIGKILL);
     wait_until(Duration::from_secs(5), "the processes to die", || {
@@ -586,7 +549,6 @@ fn a_server_killed_with_sigkill_and_its_socket_left_behind_is_replaced() {
     assert_eq!(out(&listed), "M-EXAMPLE-CV\ttodo\t-\t-\tKill\n");
     let after = fx.running('a');
     assert_ne!(after.dolt(), before.dolt());
-    // Writes work, and the data from before the kill is there.
     fx.ok('a', &["task", "add", "M-EXAMPLE-CV", "After the kill"]);
     assert!(out(&fx.tsk('a', &["task", "list", "M-EXAMPLE-CV"])).contains("After the kill"));
 }
@@ -634,7 +596,6 @@ fn a_stopped_server_that_hangs_a_connection_is_replaced_after_the_probe_times_ou
         "the hung server to be killed",
         || !alive(before.dolt()),
     );
-    // The new server holds the store: a write lands and reads back.
     fx.ok('a', &["task", "add", "M-EXAMPLE-CP", "After the hang"]);
     assert!(out(&fx.tsk('a', &["task", "list", "M-EXAMPLE-CP"])).contains("After the hang"));
 }
@@ -706,17 +667,14 @@ fn the_session_start_hook_starts_the_server_and_replaces_a_dead_one() {
             .unwrap();
         child.wait_with_output().unwrap()
     };
-    // No server: the hook starts one, and it is up by the end of the hook or soon after.
     assert_success(&hook("ss-1"));
     wait_until(Duration::from_secs(20), "the server to start", || {
         fx.info('a')
             .is_some_and(|i| i.0.get("state").map(String::as_str) == Some("ready"))
     });
     let first = fx.running('a');
-    // A live server is left alone.
     assert_success(&hook("ss-2"));
     assert_eq!(fx.running('a').dolt(), first.dolt());
-    // The container hibernates: every process dies, the files stay. The hook replaces it.
     signal(first.supervisor(), libc::SIGKILL);
     signal(first.dolt(), libc::SIGKILL);
     wait_until(Duration::from_secs(5), "the processes to die", || {
@@ -767,7 +725,6 @@ fn the_session_start_hook_with_the_default_switch_prints_on_time_and_skips_a_mis
         let output = child.wait_with_output().unwrap();
         (output, start.elapsed())
     };
-    // A store exists and no server runs (a container that woke up): the hook replaces it.
     let fx = Fx::new("unset");
     fx.ok('a', &["mission", "create", "M-EXAMPLE-CQ", "Hook default"]);
     fx.ok('a', &["ledger", "server", "stop"]);
@@ -783,8 +740,6 @@ fn the_session_start_hook_with_the_default_switch_prints_on_time_and_skips_a_mis
         fx.info('a')
             .is_some_and(|i| i.0.get("state").map(String::as_str) == Some("ready"))
     });
-    // The second clone has no ledger store yet. The hook starts no server before it fetches
-    // (`store_of` finds no store), and it still prints its context.
     assert!(!fx.dir('b').join(".git").join("tsk-clone-id").exists());
     let (output, _) = hook(&fx, 'b', "hd-2");
     assert_success(&output);
@@ -794,8 +749,6 @@ fn the_session_start_hook_with_the_default_switch_prints_on_time_and_skips_a_mis
         out(&output)
     );
 }
-
-// --- Idle stop and a deleted store ---
 
 #[test]
 fn the_server_stops_when_nothing_has_used_it_and_the_next_command_starts_it_again() {
@@ -861,8 +814,6 @@ fn a_store_that_is_deleted_while_its_server_runs_stops_the_server() {
     assert!(!socket.exists());
 }
 
-// --- The command line beside a server ---
-
 #[test]
 fn the_dolt_command_line_reads_the_store_while_a_server_runs_and_a_write_fails_loudly() {
     if skip() {
@@ -871,8 +822,6 @@ fn the_dolt_command_line_reads_the_store_while_a_server_runs_and_a_write_fails_l
     let fx = Fx::new("on");
     fx.ok('a', &["mission", "create", "M-EXAMPLE-CY", "Line"]);
     let info = fx.running('a');
-    // Dolt's record of the server is gone, so the command line does not hand its queries to
-    // the server (which prints every number as a string). It opens the store read only.
     assert!(!fx.store('a').join(".dolt").join("sql-server.info").exists());
     let read = fx.dolt(
         'a',
@@ -888,14 +837,12 @@ fn the_dolt_command_line_reads_the_store_while_a_server_runs_and_a_write_fails_l
     assert!(out(&read).contains("\"c\":1"), "{}", out(&read));
     let log = fx.dolt('a', &["log", "--oneline"]);
     assert_success(&log);
-    // A change made through the server is there for the next read.
     fx.ok('a', &["task", "add", "M-EXAMPLE-CY", "From the server"]);
     let tasks = fx.dolt(
         'a',
         &["sql", "-r", "json", "-q", "select description from tasks"],
     );
     assert!(out(&tasks).contains("From the server"), "{}", out(&tasks));
-    // A write is refused and changes nothing. An older `tsk` meets exactly this.
     let write = fx.dolt(
         'a',
         &[
@@ -912,7 +859,6 @@ fn the_dolt_command_line_reads_the_store_while_a_server_runs_and_a_write_fails_l
     );
     assert!(out(&fx.tsk('a', &["mission", "list"])).contains("Line"));
     assert_eq!(fx.running('a').dolt(), info.dolt());
-    // After the server stops, the same write goes through.
     fx.ok('a', &["ledger", "server", "stop"]);
     assert_success(&fx.dolt(
         'a',
@@ -937,8 +883,6 @@ fn a_command_with_the_switch_off_works_while_a_server_runs_even_a_merge() {
     fx.ok('a', &["mission", "create", "M-EXAMPLE-CK", "From A"]);
     fx.ok('a', &["ledger", "push", "A adds"]);
     let before = fx.running('a');
-    // This is what a run with the switch off does: every `dolt` step on the command line.
-    // The first write finds the store held by the server, stops it and goes on.
     let off = |who: char, args: &[&str]| {
         let mut command = fx.command(who, args);
         command.env("TSK_DOLT_SERVER", "off");
@@ -955,8 +899,6 @@ fn a_command_with_the_switch_off_works_while_a_server_runs_even_a_merge() {
     assert!(!alive(before.dolt()), "a write did not stop the server");
     assert!(out(&fx.tsk('a', &["mission", "list"])).contains("M-EXAMPLE-DW"));
     off('a', &["ledger", "push", "A writes with the switch off"]);
-    // Clone b has its own store and server. It diverges, then publishes with the switch
-    // off while its server runs: the push merges on the command line.
     fx.ok('b', &["mission", "create", "M-EXAMPLE-CL", "From B"]);
     fx.ok('b', &["ledger", "server", "start"]);
     off('b', &["ledger", "push", "B adds"]);
@@ -968,8 +910,6 @@ fn a_command_with_the_switch_off_works_while_a_server_runs_even_a_merge() {
         listed
     );
 }
-
-// --- The ledger flows through the server ---
 
 #[test]
 fn two_clones_publish_through_their_servers() {
@@ -990,7 +930,6 @@ fn two_clones_publish_through_their_servers() {
     assert_eq!(fx.ok('a', &["mission", "list", "--porcelain"]), expected);
     fx.ok('b', &["ledger", "fetch"]);
     assert_eq!(fx.ok('b', &["mission", "list", "--porcelain"]), expected);
-    // Each clone has a server of its own.
     let (a, b) = (fx.running('a'), fx.running('b'));
     assert_ne!(a.dolt(), b.dolt());
 }
@@ -1011,7 +950,6 @@ fn a_push_that_conflicts_stops_with_the_same_message_and_leaves_origin_alone() {
         let conflict = fx.tsk('b', &["ledger", "push", "B finishes it"]);
         assert_eq!(conflict.status.code(), Some(1), "{}", err(&conflict));
         let text = err(&conflict).replace(fx.root.path().to_str().unwrap(), "<root>");
-        // The local commit stays, and a retry after the discard works.
         let status = fx.ok('b', &["ledger", "status", "--porcelain"]);
         assert!(!status.is_empty());
         (
@@ -1023,7 +961,6 @@ fn a_push_that_conflicts_stops_with_the_same_message_and_leaves_origin_alone() {
     let (on_text, on_status) = message("on");
     assert!(on_text.contains("conflicted in missions"), "{}", on_text);
     let strip = |text: &str| {
-        // The clone id names the store directory.
         text.split_whitespace()
             .filter(|word| !word.contains("/state/tsk/ledgers/"))
             .collect::<Vec<_>>()

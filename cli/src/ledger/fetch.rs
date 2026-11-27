@@ -13,7 +13,6 @@ pub struct FetchOutcome {
 
 pub const INITIAL_INDEX: &str = "# Ledger index\n";
 
-/// The message of the one commit a new documents branch starts with.
 pub const DOCS_CREATION_MESSAGE: &str = "Create the documents branch";
 
 pub fn fetch_tip(git: &Git, location: &LedgerLocation) -> Result<Option<String>, String> {
@@ -46,17 +45,13 @@ fn remote_ref_absent(git: &Git, location: &LedgerLocation) -> Result<bool, Strin
     Ok(output.status.code() == Some(2))
 }
 
-/// What a ledger ref holds, judged from the top level of its tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefKind {
-    /// `.tsk-ledger.toml` is present: the git-file layout.
     Files,
-    /// A `manifest` file and no `.tsk-ledger.toml`: a Dolt database stored in git.
     Dolt,
     Unknown,
 }
 
-/// The kind of ledger a commit holds. The commit must be in `git`'s object database.
 pub fn ref_kind(git: &Git, commit: &str) -> Result<RefKind, String> {
     let listing = git.run(["ls-tree", "--name-only", "-z", commit])?;
     let names = split_nul(&listing);
@@ -69,7 +64,6 @@ pub fn ref_kind(git: &Git, commit: &str) -> Result<RefKind, String> {
     })
 }
 
-/// Add a detached worktree at `path` to the bare clone `owner`.
 pub(crate) fn add_worktree(owner: &Git, path: &Path, commit: &str) -> Result<(), String> {
     if worktree_registered(owner, path)? {
         owner.run(["worktree", "prune"])?;
@@ -90,11 +84,6 @@ pub(crate) fn add_worktree(owner: &Git, path: &Path, commit: &str) -> Result<(),
     Ok(())
 }
 
-/// Bring the documents worktree up to `commit` and return the commits it holds that are
-/// not on it.
-///
-/// The second value is true when the worktree held only its creation commit and was reset
-/// to `commit`: such a worktree has no document to lose.
 pub(crate) fn refresh_worktree(
     owner_git_dir: &Path,
     path: &Path,
@@ -104,8 +93,6 @@ pub(crate) fn refresh_worktree(
     let wt = Git::new(path);
     ensure_worktree_of(&wt, owner_git_dir)?;
 
-    // A history rewritten by tsk ledger erase: replace a copy that holds no local work, and
-    // never keep one that does, because a later push would publish the erased commit again.
     match super::erase::stale(&wt, commit)? {
         super::erase::Stale::No => {}
         super::erase::Stale::ResetSafe { erased, command } => {
@@ -156,17 +143,12 @@ pub(crate) fn refresh_worktree(
     Ok((pending, false))
 }
 
-/// True when the one unpushed commit is the creation commit of a documents branch. The
-/// worktree is clean, so it holds the two seed files and nothing else.
 fn is_creation_only(pending: &[String]) -> bool {
     matches!(pending, [only] if only.split_once(' ').map(|(_, message)| message) == Some(DOCS_CREATION_MESSAGE))
 }
 
-/// The worktrees this process has found to belong to a ledger clone, as (worktree, git
-/// directory of the clone). A command checks the same worktree more than once.
 static CHECKED: std::sync::Mutex<Vec<(PathBuf, PathBuf)>> = std::sync::Mutex::new(Vec::new());
 
-/// Check that the directory `wt` is a worktree of the bare clone at `owner_git_dir`.
 pub fn ensure_worktree_of(wt: &Git, owner_git_dir: &Path) -> Result<(), String> {
     let known = |found: &Vec<(PathBuf, PathBuf)>| {
         found

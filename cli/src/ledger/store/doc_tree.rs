@@ -1,12 +1,7 @@
-//! File operations on the documents worktree: the checked-out `tsk/docs` branch of a
-//! ledger. Every top-level name is a document, and a file name that is not valid UTF-8
-//! is an error. The `.git` entry is not a document.
-
 use std::path::{Path, PathBuf};
 
 use crate::ledger::doc_id;
 
-/// A materialised documents worktree.
 pub struct DocTree {
     pub root: PathBuf,
 }
@@ -27,7 +22,6 @@ fn ensure_parent(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// How many times a minted document id is drawn again when the ledger already uses it.
 const MINT_ATTEMPTS: usize = 100;
 
 impl DocTree {
@@ -35,8 +29,6 @@ impl DocTree {
         self.root.join(path)
     }
 
-    /// The path of the document a reference names, or `None`. A reference is the path with
-    /// the id, the path without it, or the id alone (`docs/domain/ledger-layout.md`).
     pub(crate) fn resolve(&self, reference: &str) -> Result<Option<String>, String> {
         if self.doc_path(reference).is_file() {
             return Ok(Some(reference.to_string()));
@@ -45,12 +37,9 @@ impl DocTree {
             return Ok(self.paths_with_id(reference)?.into_iter().next());
         }
         if let (Some(id), bare) = doc_id::split_id(reference) {
-            // A document the ledger has not renamed yet (layout 13) has the name without the
-            // id, and the id its path will give it.
             let legacy = self.doc_path(&bare).is_file() && doc_id::derived_id(&bare) == id;
             return Ok(legacy.then_some(bare));
         }
-        // A path without its id names the file of that directory that has one.
         let dir = match reference.rfind('/') {
             Some(at) => &reference[..at],
             None => "",
@@ -71,8 +60,6 @@ impl DocTree {
         Ok(all)
     }
 
-    /// The files directly in `dir` (a path relative to the root, empty for the root), as
-    /// paths from the root.
     fn list_dir(&self, dir: &str) -> Result<Vec<String>, String> {
         let at = self.doc_path(dir);
         let Ok(entries) = std::fs::read_dir(&at) else {
@@ -101,13 +88,9 @@ impl DocTree {
         }
     }
 
-    /// Write a document and return its path. A reference that names a document writes that
-    /// file. A new path with an id is written as it is, when no other document has the id.
-    /// A new path without one gets a minted id.
     pub(crate) fn doc_put(&self, reference: &str, body: &str) -> Result<String, String> {
         let mut replaced = None;
         let path = match self.resolve(reference)? {
-            // A file with no id (a seed file) gets the id of its path when it is written.
             Some(path) if doc_id::id_of(&path).is_none() => {
                 let (_, named) = doc_id::upgraded(&path);
                 replaced = Some(path);
@@ -143,7 +126,6 @@ impl DocTree {
         Ok(path)
     }
 
-    /// An id no document of the tree has.
     fn mint_id(&self) -> Result<String, String> {
         let taken: std::collections::HashSet<String> = self
             .doc_list("")?
@@ -163,8 +145,6 @@ impl DocTree {
         ))
     }
 
-    /// Rename the document `from` names to `to`, which keeps the id. `to` may carry the id
-    /// or not. Returns the old and the new path.
     pub(crate) fn doc_mv(&self, from: &str, to: &str) -> Result<(String, String), String> {
         let old = self
             .resolve(from)?
@@ -210,16 +190,10 @@ impl DocTree {
         Ok(found)
     }
 
-    /// True when the file is one of the two seed files of a new documents branch, which have
-    /// no id.
     pub(crate) fn is_seed_file(&self, path: &str) -> bool {
         matches!(read_optional(&self.doc_path(path)), Ok(Some(body)) if crate::ledger::docs::is_seed(path, &body))
     }
 
-    /// Give every document that has no id the id of its path (`doc_id::derived_id`), as the
-    /// layout 14 upgrade does for the links. The two seed files of a new branch stay as they
-    /// are. A document that has an id is left alone, so the step can run again. Returns the
-    /// number of files renamed.
     pub(crate) fn heal_ids(&self) -> Result<usize, String> {
         let mut renamed = 0;
         for path in self.doc_list("")? {
@@ -294,7 +268,6 @@ mod tests {
         let b = tree.doc_put("missions/b.md", "b").unwrap();
         let a = tree.doc_put("missions/a.md", "a").unwrap();
         let i = tree.doc_put("index.md", "i").unwrap();
-        // The id is before the extension, and the path without it names the same file.
         assert!(
             a.starts_with("missions/a.")
                 && a.ends_with(".md")

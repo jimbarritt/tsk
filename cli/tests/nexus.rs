@@ -26,7 +26,6 @@ impl templates::Root for Fixture {
 }
 
 impl Drop for Fixture {
-    /// Stop the Dolt servers that the commands started (ADR 0018) before the files go.
     fn drop(&mut self) {
         common::stop_servers(self.root.path(), false);
     }
@@ -114,9 +113,6 @@ impl Fixture {
         fixture
     }
 
-    /// A fixture whose nexus holds the entry `work-api` with `ledger: nexus`, attached, with
-    /// the ledger fetched. The build runs once per test process (see `common::templates`),
-    /// and each test gets a copy. A test whose subject is the first fetch builds its own.
     fn attached_and_fetched() -> Fixture {
         Fixture::template("attached-and-fetched", |fx| {
             fx.set_nexus_json(WORK_API_ENTRY);
@@ -125,7 +121,6 @@ impl Fixture {
         })
     }
 
-    /// [`Fixture::attached_and_fetched`] with the briefing pushed to the nexus ledger.
     fn attached_and_seeded() -> Fixture {
         Fixture::template("attached-and-seeded", |fx| {
             fx.set_nexus_json(WORK_API_ENTRY);
@@ -176,7 +171,6 @@ impl Fixture {
             "{{\"version\":1,\"territories\":[{{\"id\":\"t\",\"name\":\"T\",\"repos\":[{}]}}]}}\n",
             entries
         );
-        // The nexus may have moved: tsk marks an entry at a publish.
         sync_to_origin(&self.nexus_seed());
         write(&self.nexus_seed().join("nexus.json"), &text);
         commit_all(&self.nexus_seed(), "Set nexus.json");
@@ -250,10 +244,8 @@ impl Fixture {
             .then(|| String::from_utf8(output.stdout).unwrap())
     }
 
-    /// Run SQL against the Dolt database of the work clone and return the CSV it prints.
     fn sql(&self, sql: &str) -> String {
         let path = stdout(&self.tsk(&["ledger", "path"]));
-        // A Dolt server that an earlier command started holds the store for writing.
         common::stop_servers(self.root.path(), true);
         let out = crate::common::cmd("dolt")
             .args(["sql", "-r", "csv", "-q", sql])
@@ -266,7 +258,6 @@ impl Fixture {
         stdout(&out)
     }
 
-    /// The `repo_id` row of the manifest table of the work clone's ledger.
     fn manifest_repo_id(&self) -> String {
         self.sql("select v from manifest where k = 'repo_id'")
             .lines()
@@ -275,8 +266,6 @@ impl Fixture {
             .to_string()
     }
 
-    /// Forget this clone's ledger: the home is removed, so the next fetch builds a new
-    /// database from what the remote holds.
     fn forget_local_ledger(&self) {
         let home = common::ledger_home(&self.root.path().join("state"), &self.work());
         common::stop_servers(&home, true);
@@ -284,7 +273,6 @@ impl Fixture {
         let _ = std::fs::remove_file(self.work().join(".git").join("tsk-ledger-home"));
     }
 
-    /// The head of the work clone's documents worktree.
     fn docs_head(&self) -> String {
         let ledger = PathBuf::from(stdout(&self.tsk(&["ledger", "path"])).trim_end());
         git_line(
@@ -293,8 +281,6 @@ impl Fixture {
         )
     }
 
-    /// Push a Dolt commit by hand whose manifest names another repo, so that a fetch
-    /// from a clone meets a ledger that belongs elsewhere.
     fn publish_ledger_of_another_repo(&self) {
         self.fetch_ok();
         let path = PathBuf::from(stdout(&self.tsk(&["ledger", "path"])).trim_end());
@@ -313,7 +299,6 @@ impl Fixture {
                 .unwrap();
             assert!(out.status.success(), "{:?}: {}", args, stderr(&out));
         }
-        // The ledger is a Dolt file remote carried by plain git: publish the directory.
         let remote_dir = path.parent().unwrap().join("ledger");
         git(&remote_dir, &["add", "-A"]);
         git(&remote_dir, &["commit", "--quiet", "-m", "Another repo"]);
@@ -330,7 +315,6 @@ impl Fixture {
     }
 }
 
-/// Bring a seed clone to what its origin holds, when it holds a `main`.
 fn sync_to_origin(seed: &Path) {
     if git_output(seed, &["fetch", "--quiet", "origin", "main"])
         .status
@@ -544,12 +528,10 @@ fn the_documents_worktree_belongs_to_the_ledger_clone_and_the_code_repo_lists_no
     };
     assert!(!lists(&fx.work()));
     assert!(lists(&path.parent().unwrap().join("git")));
-    // One home per repo, keyed by the nexus entry id.
     assert_eq!(
         path,
         fx.root.path().join("state/tsk/ledgers/work-api/ledger-db")
     );
-    // The code repo holds no ledger refs and no ledger objects.
     assert_eq!(git(&fx.work(), &["for-each-ref", "refs/tsk-fetch"]), "");
     assert_eq!(
         std::fs::read_to_string(fx.work().join(".git/tsk-ledger-home"))
@@ -570,7 +552,6 @@ fn a_later_push_and_fetch_round_trip_through_the_nexus_branch() {
         fx.push_ok(name);
     }
 
-    // The documents branch holds the seed commit and one commit for each push.
     assert_eq!(
         git_line(&fx.nexus(), &["rev-list", "--count", NEXUS_DOCS_REF]),
         "3"
@@ -587,7 +568,6 @@ fn a_later_push_and_fetch_round_trip_through_the_nexus_branch() {
 fn an_existing_nexus_ledger_is_fetched() {
     let fx = Fixture::attached_and_seeded();
 
-    // A new clone ID stands for a clone that has never seen the ledger.
     fx.forget_local_ledger();
     let fetch = fx.tsk(&["ledger", "fetch"]);
     assert_success(&fetch);
@@ -1233,7 +1213,6 @@ fn a_dolt_nexus_ledger_keeps_its_documents_on_the_id_docs_branch() {
     let pushed = fx.tsk(&["ledger", "push", "First commit"]);
     assert_success(&pushed);
 
-    // Both refs live under `ledgers/<id>/`, and the names of tsk 0.69.0 and earlier are absent.
     assert!(fx.ref_exists(&fx.nexus(), NEXUS_REF));
     assert!(fx.ref_exists(&fx.nexus(), NEXUS_DOCS_REF));
     assert!(!fx.ref_exists(&fx.nexus(), "refs/heads/ledgers/work-api"));
@@ -1256,8 +1235,6 @@ fn a_dolt_nexus_ledger_keeps_its_documents_on_the_id_docs_branch() {
 const IN_REPO_DOCS_REF: &str = "refs/heads/tsk/docs";
 const REPO_ENTRY: &str = r#"{"id":"work-api","url":"https://example.test/acme/work-api"}"#;
 
-/// A repo ledger on origin with one document pushed, and a nexus that lists the repo with
-/// its ledger in the repo.
 fn repo_ledger_seeded() -> Fixture {
     Fixture::template("repo-ledger-seeded", |fx| {
         fx.set_nexus_json(REPO_ENTRY);
@@ -1298,8 +1275,6 @@ fn move_ledger_copies_both_refs_and_points_the_entry_at_the_nexus() {
     assert_eq!(git_line(&fx.nexus(), &["rev-parse", NEXUS_DOCS_REF]), docs);
     let entry = &nexus_json(&fx)["territories"][0]["repos"][0];
     assert_eq!(entry["ledger"], "nexus");
-    // The entry is written at the new ref layout: the mode, then the line that makes an older
-    // tsk stop and update itself.
     let marker = entry["ledger_refs"].as_str().unwrap();
     assert!(
         marker.starts_with("branches-v2\nerror: unsupported ledger version 16 in "),
@@ -1308,8 +1283,6 @@ fn move_ledger_copies_both_refs_and_points_the_entry_at_the_nexus() {
     );
     assert_eq!(entry["prefix"], "WORK");
 
-    // The home of the ledger in the repo became the home of the ledger in the nexus, and the
-    // code repo holds no ledger worktree or ref.
     let state = fx.root.path().join("state");
     let home = state.join("tsk/ledgers/work-api");
     assert!(home.join("ledger-db/.dolt").is_dir());
@@ -1329,7 +1302,6 @@ fn move_ledger_copies_both_refs_and_points_the_entry_at_the_nexus() {
     assert_eq!(git(&fx.work(), &["worktree", "list"]).lines().count(), 1);
     assert_eq!(git(&fx.work(), &["for-each-ref", "refs/tsk-fetch"]), "");
 
-    // The same clone reads the moved ledger and publishes to the nexus.
     assert_eq!(
         stdout(&fx.tsk(&["ledger", "doc", "get", BRIEFING])),
         "# Mission: example\n"
@@ -1351,7 +1323,6 @@ fn move_ledger_copies_both_refs_and_points_the_entry_at_the_nexus() {
         docs
     );
 
-    // A clone that never saw the ledger fetches it from the nexus.
     fx.forget_local_ledger();
     fx.fetch_ok();
     assert_eq!(

@@ -1,8 +1,3 @@
-//! A command refused because the ledger layout is newer than this tsk supports updates
-//! tsk and runs again. The update is faked: `TSK_SELF_UPDATE_CMD` names a
-//! script that the update step runs instead of the real update, and the binary honours
-//! it only with `TSK_TEST_MODE=1`.
-
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -18,9 +13,6 @@ use common::templates;
 
 const RUNNING: &str = env!("CARGO_PKG_VERSION");
 
-/// Puts the built binary at `target`. A hard link leaves no write handle open, so a fork on
-/// another test thread cannot hold one and make a later spawn fail with ETXTBSY. A copy is
-/// the fallback when the link fails, for example across file systems.
 fn install_binary(target: &Path) {
     let source = env!("CARGO_BIN_EXE_tsk");
     if std::fs::hard_link(source, target).is_err() {
@@ -28,7 +20,6 @@ fn install_binary(target: &Path) {
     }
 }
 
-/// Spawns a command again for a short while when the kernel answers ETXTBSY.
 fn spawn_retry(command: &mut Command) -> std::process::Child {
     for _ in 0..200 {
         match command.spawn() {
@@ -46,16 +37,12 @@ struct Fixture {
 }
 
 impl Drop for Fixture {
-    /// Stop the Dolt servers that the commands started (ADR 0018) before the files go.
     fn drop(&mut self) {
         common::stop_servers(self.root.path(), false);
     }
 }
 
 impl Fixture {
-    /// A work clone with a fetched ledger whose manifest says layout 16, and a copy of
-    /// the built binary in `bin/` that stands for the installed tsk. The fetched ledger is
-    /// built once per test process (see `common::templates`), and each test gets a copy.
     fn new() -> Fixture {
         let fx = Fixture {
             root: templates::instance(&templates::FETCHED),
@@ -65,7 +52,6 @@ impl Fixture {
         install_binary(&fx.installed());
         let path = fx.tsk(&["ledger", "path"], "", &[]);
         assert!(path.status.success(), "{}", err(&path));
-        // A Dolt server that a command started holds the store; stop it before a write.
         common::stop_servers(root, true);
         let sql = crate::common::cmd("dolt")
             .args([
@@ -102,9 +88,6 @@ impl Fixture {
         self.root.path().join("update-ran")
     }
 
-    /// A script that stands for the update. It records that it ran and replaces the
-    /// installed tsk (`$1`) with a script that reports `version`, echoes its arguments,
-    /// the loop guard variable and its stdin, and exits 7.
     fn update_script(&self, version: &str) -> PathBuf {
         let script = self.root.path().join("update.sh");
         let body = format!(
@@ -120,7 +103,6 @@ impl Fixture {
         script
     }
 
-    /// A script that runs and changes nothing, or fails.
     fn plain_script(&self, exit: i32) -> PathBuf {
         let script = self.root.path().join("plain.sh");
         let body = format!(
@@ -188,7 +170,6 @@ impl Fixture {
         child.wait_with_output().unwrap()
     }
 
-    /// Runs with the update script wired in.
     fn with_update(
         &self,
         args: &[&str],
@@ -314,7 +295,6 @@ fn the_update_script_is_ignored_without_test_mode() {
     need_dolt!();
     let fx = Fixture::new();
     let script = fx.update_script("99.0.0");
-    // The real update looks up releases at an origin with no release tag, so it fails.
     let o = fx.tsk_with(
         &["mission", "list", "--porcelain"],
         "",
@@ -365,7 +345,6 @@ fn an_error_that_is_not_the_unsupported_layout_never_updates() {
     need_dolt!();
     let fx = Fixture::new();
     let script = fx.update_script("99.0.0");
-    // The removed files backend is an error of another kind, with the same exit code.
     let o = fx.with_update(
         &["mission", "list", "--porcelain"],
         "",

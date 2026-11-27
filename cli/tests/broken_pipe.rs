@@ -1,7 +1,3 @@
-//! A reader that closes the pipe early, as `tsk thread list | head -1` does, ends the
-//! process quietly, as other command-line tools do. Rust ignores SIGPIPE by default, so
-//! a `println!` on the closed pipe would panic with "failed printing to stdout".
-
 #![cfg(unix)]
 
 use std::process::Stdio;
@@ -9,7 +5,6 @@ use std::process::Stdio;
 #[test]
 fn a_closed_stdout_ends_the_process_without_a_panic() {
     let (reader, writer) = std::io::pipe().unwrap();
-    // The read end is closed before the process writes, so its first write fails.
     drop(reader);
     let output = crate::common::cmd(env!("CARGO_BIN_EXE_tsk"))
         .args(["guide", "import"])

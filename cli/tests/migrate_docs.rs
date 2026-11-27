@@ -1,7 +1,3 @@
-//! `tsk ledger migrate-docs` and the version 1 refusals, end to end against a bare git
-//! repo as origin. A version 1 ledger is built by hand with the `dolt` binary. Cases
-//! print a note and return when the `dolt` binary is missing.
-
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -76,12 +72,10 @@ impl Fixture {
         self.root.path().join("origin.git")
     }
 
-    /// The clone that builds the version 1 ledger and migrates it.
     fn a(&self) -> PathBuf {
         self.root.path().join("work")
     }
 
-    /// A clone that has never seen the ledger.
     fn fresh(&self) -> PathBuf {
         self.root.path().join("work3")
     }
@@ -149,7 +143,6 @@ impl Fixture {
         out.split_whitespace().next().map(str::to_string)
     }
 
-    /// The files of the docs branch on the origin.
     fn docs_files(&self) -> Vec<String> {
         git(&self.origin(), &["ls-tree", "-r", "--name-only", DOCS_REF])
             .lines()
@@ -167,10 +160,6 @@ impl Fixture {
         String::from_utf8(out.stdout).unwrap()
     }
 
-    /// Build a version 1 Dolt ledger by hand, as an older tsk wrote it: the documents are
-    /// rows of a `documents` table and the manifest says version 1 (or `version`). It is
-    /// pushed to the origin's ledger ref through a `git+file` remote. `extra_sql` runs in
-    /// the same commit.
     fn old_ledger(&self, version: &str, documents: &[(&str, &str)], extra_sql: &str) {
         let dir = self.root.path().join("v1-db");
         std::fs::create_dir_all(&dir).unwrap();
@@ -229,7 +218,6 @@ impl Fixture {
         run(&["push", "origin", "main"]);
     }
 
-    /// Run SQL against the database of a clone and return the CSV it prints.
     fn dolt_sql(&self, clone: &Path, sql: &str) -> String {
         let path = self.ok(clone, &["ledger", "path"]);
         let out = crate::common::cmd("dolt")
@@ -251,7 +239,6 @@ impl Fixture {
     }
 }
 
-/// A SQL string literal that carries any text: hex-encoded, so no byte is parsed.
 fn sql_text(text: &str) -> String {
     if text.is_empty() {
         return "''".to_string();
@@ -312,9 +299,6 @@ fn assert_fails(output: &Output, needle: &str) {
     assert!(stderr(output).contains(needle), "{}", stderr(output));
 }
 
-// --- Version 1 ledgers and `tsk ledger migrate-docs` ---
-
-/// Documents with awkward text: quotes, backslashes, newlines, emoji, an empty body.
 const OLD_DOCUMENTS: &[(&str, &str)] = &[
     ("index.md", "# Ledger index\n\nOne mission.\n"),
     (BRIEFING, "# Mission: migrate\n"),
@@ -383,7 +367,6 @@ fn a_version_one_ledger_is_refused_by_every_command_except_fetch_path_and_migrat
     put.stdin.take().unwrap().write_all(b"x").unwrap();
     assert_fails(&put.wait_with_output().unwrap(), VERSION_1_MESSAGE);
 
-    // The session start hook says why the ledger is not usable.
     let mut hook = fx
         .command(&a, &["thread", "session-start"])
         .stdin(Stdio::piped())
@@ -448,14 +431,12 @@ fn migrate_docs_dry_run_pushes_nothing_and_leaves_the_table_in_place() {
         fx.remote_ref(LEDGER_REF).as_deref(),
         Some(ledger_before.as_str())
     );
-    // Still version 1 in the database, with the table and its rows.
     assert_eq!(
         fx.dolt_sql(&a, "select count(*) as c from documents"),
         "c\n6\n"
     );
     assert_fails(&fx.tsk(&a, &["ledger", "doc", "list"]), VERSION_1_MESSAGE);
 
-    // A dry run can be repeated, and the real run follows it.
     assert_success(&fx.tsk(&a, &["ledger", "migrate-docs", "--dry-run"]));
     let run = fx.tsk(&a, &["ledger", "migrate-docs"]);
     assert_success(&run);
@@ -479,7 +460,6 @@ fn migrate_docs_moves_every_document_byte_for_byte_and_a_fresh_clone_reads_them(
         stderr(&run)
     );
 
-    // Both branches are pushed. The ledger branch holds Dolt's files and no Markdown.
     assert!(fx.remote_ref(DOCS_REF).is_some());
     assert_ne!(fx.remote_ref(LEDGER_REF).unwrap(), old_ledger);
     let names = fx.tree_names(LEDGER_REF);
@@ -497,12 +477,10 @@ fn migrate_docs_moves_every_document_byte_for_byte_and_a_fresh_clone_reads_them(
         "Documents of the tsk ledger. Written by tsk ledger doc put.\n"
     );
 
-    // The database: no table, version 9, and one Dolt commit for the change.
     assert_eq!(
         fx.dolt_sql(&a, "select v from manifest where k = 'version'"),
         "v\n15\n"
     );
-    // The migrated thread gained the mission column, still null.
     assert_eq!(
         fx.dolt_sql(&a, "select thread_id, mission_id from threads"),
         "thread_id,mission_id\naaaa1111,\n"
@@ -527,7 +505,6 @@ fn migrate_docs_moves_every_document_byte_for_byte_and_a_fresh_clone_reads_them(
         log,
         "message\nMove the documents to the tsk/docs branch\nCreate the ledger\n"
     );
-    // The migrating clone reads its documents from the worktree.
     for (path, body) in OLD_DOCUMENTS {
         assert_eq!(
             &fx.ok(&a, &["ledger", "doc", "get", path]),
@@ -537,11 +514,9 @@ fn migrate_docs_moves_every_document_byte_for_byte_and_a_fresh_clone_reads_them(
         );
     }
 
-    // A rerun is an error, not a second migration.
     let again = fx.tsk(&a, &["ledger", "migrate-docs"]);
     assert_fails(&again, "the documents are already on the tsk/docs branch");
 
-    // A fresh clone reads everything, and the thread records came across.
     let c = fx.fresh();
     assert_success(&fx.tsk(&c, &["ledger", "fetch"]));
     for (path, body) in OLD_DOCUMENTS {
@@ -554,8 +529,6 @@ fn migrate_docs_moves_every_document_byte_for_byte_and_a_fresh_clone_reads_them(
     }
     assert_eq!(
         fx.ok(&c, &["ledger", "doc", "list", "notes/"]),
-        // The migrated files have the names of an older tsk, and a read renames nothing: the
-        // first write or push gives each the id of its path.
         "notes/awkward.md     -\n\
          notes/empty.md       -\n\
          notes/no-newline.md  -\n\
@@ -568,12 +541,10 @@ fn migrate_docs_moves_every_document_byte_for_byte_and_a_fresh_clone_reads_them(
         "already on the tsk/docs branch",
     );
 
-    // And it writes: a document and a push from the new clone reach the old one.
     fx.put(&c, "after.md", "after\n");
     fx.ok(&c, &["ledger", "push", "After migration"]);
     fx.ok(&a, &["ledger", "fetch"]);
     assert_eq!(fx.ok(&a, &["ledger", "doc", "get", "after.md"]), "after\n");
-    // The write on the new clone renamed the migrated files, and the push sent the names.
     assert_eq!(
         fx.ok(&a, &["ledger", "doc", "list", "notes/"]),
         "notes/awkward.fe0113d2.md     fe0113d2\n\
@@ -587,7 +558,6 @@ fn migrate_docs_moves_every_document_byte_for_byte_and_a_fresh_clone_reads_them(
 fn an_older_tsk_stops_at_the_manifest_check_of_a_version_it_does_not_know() {
     need_dolt!();
     let fx = Fixture::new();
-    // A version this tsk does not know stands in for what this tsk meets in a later release.
     fx.old_ledger("16", &[], "");
     let out = fx.tsk(&fx.a(), &["ledger", "fetch"]);
     assert_fails(&out, "unsupported ledger version 16");
@@ -625,7 +595,6 @@ fn migrate_docs_refuses_a_path_that_cannot_be_a_file_and_names_it() {
         );
     }
 
-    // A file that is also a directory.
     let fx = Fixture::new();
     fx.old_ledger("1", &[("a", "x"), ("a/b.md", "y")], "");
     let out = fx.tsk(&fx.a(), &["ledger", "migrate-docs"]);
@@ -639,8 +608,6 @@ fn a_rerun_compares_the_files_the_docs_branch_already_holds_and_goes_on() {
     let fx = Fixture::new();
     fx.old_ledger("1", OLD_DOCUMENTS, &thread_sql());
 
-    // An earlier run pushed the documents and stopped before the Dolt data: the same
-    // files are on the docs branch, but the ledger is still version 1.
     let scratch = fx.root.path().join("scratch");
     git(fx.root.path(), &["init", "--quiet", "-b", "x", "scratch"]);
     for (path, body) in OLD_DOCUMENTS {
@@ -674,7 +641,6 @@ fn a_rerun_compares_the_files_the_docs_branch_already_holds_and_goes_on() {
         "{}",
         stderr(&run)
     );
-    // Nothing new to commit on the docs branch: the remote already held every file.
     assert_eq!(
         fx.remote_ref(DOCS_REF).as_deref(),
         Some(docs_before.as_str())

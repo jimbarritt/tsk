@@ -1,21 +1,9 @@
-//! `tsk ledger erase`: remove a commit of the documents branch, and every file it added or
-//! changed, from the whole documents history, then force-push the rewritten branch.
-//!
-//! A rewrite alone is not enough: a clone that still holds the old history would rebase its
-//! local commits onto the new tip at its next push, and the rebase replays the erased commit.
-//! So the rewritten branch carries a marker file, [`MARKER`], with one line per erase: the
-//! erased commit and the documents tip before the erase. A fetch or a push of a clone whose
-//! `HEAD` still contains an erased commit replaces its copy with the new tip when it holds
-//! no local change, and stops with an error when it does. The marker names commits only,
-//! never paths, so it repeats nothing that was erased.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::git::{failure_message, split_nul, Git};
 use super::location::LedgerLocation;
 
-/// The file on the documents branch that lists the erased commits.
 pub const MARKER: &str = ".tsk-erased";
 
 const MARKER_HEADER: &str =
@@ -23,39 +11,26 @@ const MARKER_HEADER: &str =
 
 pub const ERASE_COMMAND: &str = "erase";
 
-/// What `tsk ledger erase` removes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    /// A commit, and every file it added or changed.
     Commit(String),
-    /// One file, every version of it.
     File(String),
 }
 
-/// A file the erased commit added or changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Purged {
     pub path: String,
-    /// True when the file existed before the erased commit: the whole file leaves the
-    /// history, its earlier versions included.
     pub existed_before: bool,
 }
 
-/// What an erase does, worked out before anything is pushed. The rewritten commits are
-/// objects in the ledger clone only; no ref names them until the push.
 #[derive(Debug, Clone)]
 pub struct Plan {
-    /// The commit the marker names: the erased commit, or for a file the first commit that
-    /// added it. A clone whose history contains it holds the old history.
     pub commit: String,
-    /// What the plan erases, for the first line of its description.
     pub label: String,
     pub old_tip: String,
     pub new_tip: String,
     pub purged: Vec<Purged>,
-    /// Commits whose id changes, the marker commit not counted.
     pub rewritten: usize,
-    /// Commits that are dropped because they become empty, the erased commit included.
     pub dropped: usize,
 }
 
@@ -93,8 +68,6 @@ pub(super) fn short(commit: &str) -> &str {
     &commit[..commit.len().min(12)]
 }
 
-/// Work out the rewrite of the history that ends at `tip` without `target`. `git` is the
-/// ledger clone, where the new objects go.
 pub fn plan(git: &Git, tip: &str, target: &Target) -> Result<Plan, String> {
     match target {
         Target::Commit(commit) => plan_commit(git, tip, commit),
@@ -102,7 +75,6 @@ pub fn plan(git: &Git, tip: &str, target: &Target) -> Result<Plan, String> {
     }
 }
 
-/// Every version of one file, from the whole history.
 fn plan_file(git: &Git, tip: &str, path: &str) -> Result<Plan, String> {
     let touching = git.run(["rev-list", tip, "--", path])?;
     let Some(first) = touching.lines().last().map(str::to_string) else {
@@ -125,7 +97,6 @@ fn plan_file(git: &Git, tip: &str, path: &str) -> Result<Plan, String> {
     )
 }
 
-/// A commit and every file it added or changed.
 fn plan_commit(git: &Git, tip: &str, target: &str) -> Result<Plan, String> {
     let commit = git
         .run_line(["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", target)])
@@ -161,8 +132,6 @@ fn plan_commit(git: &Git, tip: &str, target: &str) -> Result<Plan, String> {
     rewrite(git, tip, Some(commit.clone()), commit, label, purged)
 }
 
-/// Rewrite the history that ends at `tip`: drop `drop`, and remove the purged files from
-/// every commit. `marker` is the commit the marker line names.
 fn rewrite(
     git: &Git,
     tip: &str,
@@ -231,8 +200,6 @@ fn rewrite(
     })
 }
 
-/// The files `commit` added or changed against `parent`, the marker excluded, with whether
-/// each existed before `commit`.
 fn purged_files(git: &Git, parent: &str, commit: &str) -> Result<Vec<Purged>, String> {
     let out = git.run([
         "diff-tree",
@@ -280,8 +247,6 @@ fn tree_of(git: &Git, commit: &str, cache: &mut HashMap<String, String>) -> Resu
     Ok(tree)
 }
 
-/// A new commit with the author, committer, dates and message of `old`, and the given tree
-/// and parents.
 fn copy_commit(git: &Git, old: &str, tree: &str, parents: &[String]) -> Result<String, String> {
     let fields = git.run([
         "log",
@@ -340,7 +305,6 @@ pub(super) fn marker_text(
     text
 }
 
-/// The commit on top of `base` that adds a line for this erase to the marker.
 fn marker_commit(
     git: &Git,
     index: &TempIndex,
@@ -365,8 +329,6 @@ fn marker_commit(
     crate::signing::run_signed(&git, args).map(|id| id.trim_end_matches(['\n', '\r']).to_string())
 }
 
-/// A git index file of its own, so the rewrite needs no working tree and touches no index
-/// of a worktree.
 pub(super) struct TempIndex {
     git: Git,
     path: PathBuf,
@@ -383,8 +345,6 @@ impl TempIndex {
                 .map(|d| d.as_nanos())
                 .unwrap_or_default()
         ));
-        // update-index needs a work tree, and the ledger clone is bare. An empty directory
-        // serves: the index is only ever filled from a tree, never from files.
         let work = path.with_extension("work");
         std::fs::create_dir_all(&work)
             .map_err(|e| format!("error: could not create {}: {}", work.display(), e))?;
@@ -404,7 +364,6 @@ impl TempIndex {
         })
     }
 
-    /// The tree of `commit` without `paths`.
     fn without(&self, commit: &str, paths: &[&str]) -> Result<String, String> {
         self.git.run(["read-tree", commit])?;
         let mut input = String::new();
@@ -417,7 +376,6 @@ impl TempIndex {
         self.git.run_line(["write-tree"])
     }
 
-    /// The tree of `commit` with `path` set to `body`.
     pub(super) fn with_file(&self, commit: &str, path: &str, body: &str) -> Result<String, String> {
         self.git.run(["read-tree", commit])?;
         let blob = self.git.run_stdin(["hash-object", "-w", "--stdin"], body)?;
@@ -444,15 +402,13 @@ pub(super) fn is_ancestor(git: &Git, ancestor: &str, descendant: &str) -> Result
     }
 }
 
-/// How a clone's documents worktree stands against an erase on the remote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stale {
-    /// `HEAD` contains no erased commit.
     No,
-    /// `HEAD` contains an erased commit, and the worktree holds no local commit or change:
-    /// the clone can take the new tip with nothing lost.
-    ResetSafe { erased: String, command: String },
-    /// `HEAD` contains an erased commit, and the worktree holds local work.
+    ResetSafe {
+        erased: String,
+        command: String,
+    },
     Blocked {
         erased: String,
         local: usize,
@@ -460,7 +416,6 @@ pub enum Stale {
     },
 }
 
-/// Check the worktree `wt` against the marker on `remote_tip`.
 pub fn stale(wt: &Git, remote_tip: &str) -> Result<Stale, String> {
     if is_ancestor(wt, "HEAD", remote_tip)? {
         return Ok(Stale::No);
@@ -496,8 +451,6 @@ pub fn stale(wt: &Git, remote_tip: &str) -> Result<Stale, String> {
         .filter(|tip| present(tip))
         .collect();
     if old_tips.is_empty() {
-        // The clone never fetched a tip the erase replaced, so its own commits cannot be
-        // told from the erased history.
         return Ok(Stale::Blocked {
             erased,
             local: 1,
@@ -527,7 +480,6 @@ pub struct MarkerRecord {
     pub command: String,
 }
 
-/// The records of a marker: (erased commit, documents tip before the erase).
 pub fn parse_records(text: &str) -> Vec<MarkerRecord> {
     text.lines()
         .filter(|line| !line.starts_with('#'))
@@ -544,7 +496,6 @@ pub fn parse_records(text: &str) -> Vec<MarkerRecord> {
         .collect()
 }
 
-/// The error for a clone that holds an erased commit and local work.
 pub fn blocked_message(
     label: &str,
     erased: &str,
@@ -575,7 +526,6 @@ pub fn blocked_message(
     )
 }
 
-/// The note for a clone whose copy was replaced by the rewritten history.
 pub fn replaced_note(label: &str, erased: &str, command: &str) -> String {
     format!(
         "note: the documents history on {} was rewritten by tsk ledger {} (commit {} replaced); this clone's copy is replaced by the new history",
@@ -585,8 +535,6 @@ pub fn replaced_note(label: &str, erased: &str, command: &str) -> String {
     )
 }
 
-/// Drop the objects nothing reaches any more from the git directory `git_dir`: the reflogs
-/// first, which still name the old commits, then a pruning gc.
 pub fn prune(git_dir: &Path) -> Result<(), String> {
     let git = Git::new(git_dir);
     git.run(["reflog", "expire", "--expire=now", "--all"])?;
@@ -594,7 +542,6 @@ pub fn prune(git_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The directory of a remote on this machine, for a `file://` URL or a path.
 pub fn local_remote_dir(remote: &str) -> Option<PathBuf> {
     let path = remote.strip_prefix("file://").unwrap_or(remote);
     if path.contains("://") || path.starts_with("git@") {
@@ -604,7 +551,6 @@ pub fn local_remote_dir(remote: &str) -> Option<PathBuf> {
     path.is_dir().then_some(path)
 }
 
-/// True when the commit is still an object in the git directory.
 pub fn still_present(git_dir: &Path, commit: &str) -> bool {
     Git::new(git_dir)
         .output(["cat-file", "-e", &format!("{}^{{commit}}", commit)])

@@ -1,42 +1,10 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-# Runs the cloud environment's set-up again when ops/cloud/setup-environment.sh on main
-# differs from the copy that last ran in this container.
-#
-# A cloud session starts from a disk that the platform saved after the environment's
-# setup script ran. The platform runs that script again only when it builds the
-# environment again, and a change to setup-environment.sh on main does not cause a build.
-# This script closes that gap at session start:
-#
-# - It runs only where setup-environment.sh ran: /usr/local/share/tsk-setup/last-run
-#   exists. A local machine has no such file, so the script exits with no output.
-# - It fetches setup-environment.sh from main and compares its SHA-256 with
-#   script.sha256 in the state directory.
-# - When they differ, it runs the fetched script with the options in the state directory's
-#   args file (one option per line, written by setup-environment.sh), then writes the new
-#   SHA-256. A disk saved before the args file existed has none: robot attribution in the
-#   user tsk config then gives --use-robot-attribution <email>.
-# - Then it compares the user-scope version of the tsk and swe plugins in
-#   installed_plugins.json with the version in each plugin's manifest on main, and updates
-#   an older install. A plugin release then reaches
-#   a session started from an older disk. The new version loads in the next Claude Code
-#   process, not in this one.
-#
-# It prints one line for the session context when it runs the set-up or updates a plugin,
-# and a WARNING line when a step fails. It always exits 0. A lock makes a second concurrent
-# run (the repo hook and the plugin hook) wait, then find everything current.
-#
-# TSK_SETUP_REFRESH=off switches it off. TSK_SETUP_URL overrides the script's URL, and
-# TSK_PLUGIN_MANIFEST_URL_TSK and TSK_PLUGIN_MANIFEST_URL_SWE override the manifest URLs.
 
 [ "${TSK_SETUP_REFRESH:-on}" = "off" ] && exit 0
 [ -f "${SETUP_DIR:-/usr/local/share/tsk-setup}/last-run" ] || exit 0
 
-# raw_url REPO PATH: the URL of PATH at the tip of main in REPO on GitHub. The CDN keeps a
-# file under main for up to 5 minutes (max-age=300), and a query string does not change
-# that, so the URL names the commit SHA that git ls-remote reads from github.com. With no
-# SHA, it falls back to main.
 raw_url() {
   local sha
   sha="$(GIT_TERMINAL_PROMPT=0 timeout 10 git ls-remote "https://github.com/$1" refs/heads/main 2>/dev/null | cut -f 1)"
@@ -72,13 +40,10 @@ manifest_url() {
   esac
 }
 
-# older A B: A is a lower version than B.
 older() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
 }
 
-# Updates each plugin whose user-scope install is older than its manifest on main. The
-# plugins belong at user scope only; a project-scope install is left alone.
 update_plugins() {
   command -v claude >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && [ -f "$INSTALLED" ] || return 0
   local plugin key installed latest refreshed=0
@@ -124,15 +89,11 @@ fi
 if bash "$tmp/setup-environment.sh" ${args[@]+"${args[@]}"} >"$tmp/run.log" 2>&1; then
   printf '%s\n' "$new_hash" >"$STATE_DIR/script.sha256"
   echo "The environment set-up script on main changed since this container's disk was saved, so session start ran it again (${args[*]:-no options})."
-  # Claude Code reads ~/.claude/CLAUDE.md when its process starts, which can be before
-  # this hook writes it. Print the user-level instructions so this session has them.
   if [ -f "${HOME:-/nonexistent}/.claude/AGENTS.md" ]; then
     echo "User-level instructions from ~/.claude/AGENTS.md: $(tr '\n' ' ' <"$HOME/.claude/AGENTS.md")"
   fi
 else
   echo "WARNING: running the environment set-up script again failed: $(tail -n 5 "$tmp/run.log" | tr '\n' ' ')"
 fi
-# The set-up updated the plugins when its script changed. A plugin release with no change
-# to the script still needs the check.
 update_plugins
 exit 0
