@@ -26,7 +26,6 @@ The full instructions are in [Install](#install).
 - [Four dimensions of delivery](#four-dimensions-of-delivery)
 - [How tsk works](#how-tsk-works)
 - [Install](#install)
-- [Work on tsk itself](#work-on-tsk-itself)
 - [Documentation](#documentation)
 
 ## Four dimensions of delivery
@@ -133,17 +132,6 @@ script and the hook are in
 **A repo you cannot push a ledger to.** Keep its ledger in a separate nexus repo:
 [docs/user-guide/new-nexus-on-a-clean-machine.md](docs/user-guide/new-nexus-on-a-clean-machine.md).
 
-## Work on tsk itself
-
-```bash
-git clone https://github.com/jimbarritt/tsk.git
-cd tsk
-claude
-```
-
-Then say "hi". The repo's session start script builds `tsk`, fetches the ledger and
-prints the missions. tsk tracks its own development in its own ledger.
-
 ## Documentation
 
 | Doc | Covers |
@@ -154,7 +142,7 @@ prints the missions. tsk tracks its own development in its own ledger.
 | [docs/user-guide/introducing-tsk.md](docs/user-guide/introducing-tsk.md) | The story behind why tsk exists |
 | [docs/user-guide/missions-threads-and-continuation.md](docs/user-guide/missions-threads-and-continuation.md) | How missions, threads and continuation state fit together |
 | [docs/user-guide/getting-started.md](docs/user-guide/getting-started.md) | The commands, building, publishing |
-| [docs/user-guide/checking-ledger-documents.md](docs/user-guide/checking-ledger-documents.md) | Run a check, such as a prose lint, on ledger documents, also in a repo you do not control |
+| [docs/user-guide/checking-ledger-documents.md](docs/user-guide/checking-ledger-documents.md) | Run a check, such as a prose lint, on ledger documents in any repo |
 | [docs/user-guide/installation.md](docs/user-guide/installation.md) | Prerequisites, installing, upgrading |
 | [docs/user-guide/new-cloud-environment.md](docs/user-guide/new-cloud-environment.md) | A Claude cloud environment with tsk in every session |
 | [docs/user-guide/new-nexus-on-a-clean-machine.md](docs/user-guide/new-nexus-on-a-clean-machine.md) | A nexus, with a repo's ledger in it |
