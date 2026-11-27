@@ -235,7 +235,7 @@ Today the ledger is a Dolt database synced over the branch `refs/heads/tsk/ledge
 its documents as Markdown files on a second branch, `refs/heads/tsk/docs`. A separate branch, not a directory
 committed on `main`, is itself a decision
 (`docs/adr/0010-ledger-stays-a-branch-not-a-directory-on-main.md`); a branch rather than
-a custom ref is `docs/adr/0008-bootstrap-data-on-a-detached-branch-not-a-custom-ref.md`,
+a custom ref is `docs/adr/0008-the-ledger-data-lives-on-an-ordinary-branch-not-a-custom-ref.md`,
 and a custom ref by default, with branches as the override for a repo used from Claude
 Code cloud sessions, is `docs/adr/0016-a-custom-ref-is-the-default-for-a-new-ledger.md` and is built. That is the mechanism
 in use, not the definition.
@@ -250,8 +250,8 @@ branch.
 
 Rejected: account (the mission briefing template already uses "your account" for the
 actor's own report), record (a run record uses that word), chronicle (says
-nothing ledger does not), data branch and bootstrap branch (name the mechanism, so they
-go stale when the mechanism changes, exactly as "data ref" did).
+nothing ledger does not), data branch (names the mechanism, so it
+goes stale when the mechanism changes, exactly as "data ref" did).
 
 ## Record
 
@@ -304,7 +304,7 @@ nothing opens files in it, and an agent touches it only through `tsk` commands.
 
 Supersedes "ledger worktree", the file-era term for the detached linked worktree that
 contained the `tsk/ledger` branch at `.../<clone-id>/ledger` (a path of those releases)
-(`docs/adr/0009-bootstrap-worktree-outside-the-git-directory.md` for why it is outside
+(`docs/adr/0009-the-ledger-worktree-is-checked-out-outside-the-git-directory.md` for why it is outside
 `.git/`). The `git` backend used one. Write "ledger store" in prose, never
 "worktree" alone.
 

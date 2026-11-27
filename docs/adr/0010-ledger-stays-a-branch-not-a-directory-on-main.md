@@ -4,19 +4,17 @@ Date: 2026-09-22
 
 ## Status
 
-Accepted. Refines ADR 0008 and ADR 0009, both of which stand: the ledger is still
-`refs/heads/tsk/bootstrap`, checked out at the fixed worktree path ADR 0009 sets. This
+Accepted. Refines ADR 0008 and ADR 0009, both of which stand: the ledger is a branch, checked out at the fixed worktree path ADR 0009 sets. This
 ADR records the decision between a branch and a directory.
 
 ## Context
 
 The ledger could be a `.tsk/` directory committed directly on `main`, beside the code it tracks,
-rather than a separate branch fetched and pushed through
-`ops/local/fetch-bootstrap-ref.sh` and `ops/local/push-bootstrap-ref.sh`.
+rather than a separate branch that tsk fetches and pushes.
 
 The ledger can live in these places:
 
-1. **A separate branch** (`tsk/bootstrap`, the current design, ADR 0008). The ledger's
+1. **A separate branch** (the current design, ADR 0008). The ledger's
    commit history is independent of `main`'s.
 2. **A directory on `main`** (`.tsk/`). Every ledger write is a commit on `main`,
    interleaved with the code history beside it.
@@ -26,11 +24,11 @@ The ledger can live in these places:
 
 ## Decision
 
-Keep the ledger on a separate branch. Reject option 2 for this repo. Leave
+Keep the ledger on a separate branch. Reject option 2. Leave
 option 3 open.
 
 **Why not `.tsk/` on `main`.** `.tsk/` is the simpler mechanism: no second branch, no
-fetch/push scripts, no fixed worktree. It mixes two kinds of commit on one line of history. `main`'s history is
+fetch or push step, no fixed worktree. It mixes two kinds of commit on one line of history. `main`'s history is
 meant to read as the product's development, one commit per meaningful code change. A
 mission's bookkeeping, an idea captured, a continuation state entry appended, a
 task's status flipped, is frequent, small, and not development in that sense. The
@@ -56,8 +54,7 @@ the ledger inside this one repository. The external option keeps it outside, so 
 
 ## Consequences
 
-- No change to the mechanism in place. `tsk/bootstrap`, ADR 0008 and ADR 0009's
-  worktree, and the fetch/push scripts are unaffected.
+- No change to the mechanism in place. The ledger branch, and the worktree of ADR 0008 and ADR 0009, are unaffected.
 - The ledger tree layout, manifest format, and push/pull protocol are scoped to a
   separate branch, not a directory on `main`. This ADR settles branch-versus-directory.
 - The external-substrate option is unaffected by this decision and remains open.
@@ -65,6 +62,6 @@ the ledger inside this one repository. The external option keeps it outside, so 
 ## References
 
 Refines
-[ADR 0008](0008-bootstrap-data-on-a-detached-branch-not-a-custom-ref.md) and
-[ADR 0009](0009-bootstrap-worktree-outside-the-git-directory.md). Connects to
+[ADR 0008](0008-the-ledger-data-lives-on-an-ordinary-branch-not-a-custom-ref.md) and
+[ADR 0009](0009-the-ledger-worktree-is-checked-out-outside-the-git-directory.md). Connects to
 `docs/domain/ubiquitous-language.md` under Ledger.

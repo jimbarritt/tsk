@@ -29,9 +29,7 @@ An agent that reads or writes a ref, a branch, a table file or a Dolt database b
 depends on one of these layouts. Each such dependency breaks at the next change, and a
 `tsk` test cannot see it.
 
-A by-hand command also gives wrong results without an error. Two refs share the name
-`tsk/bootstrap` on `origin`. `git fetch origin tsk/bootstrap` exits 0 and returns the
-orphaned ref. A running Dolt server opens the ledger store read only,
+A by-hand command also gives wrong results without an error. A custom ref and a branch can share a short name, and git resolves an unqualified name to the custom ref first, so a fetch by short name exits 0 and returns the wrong ref. A running Dolt server opens the ledger store read only,
 so a by-hand `dolt` write fails while the server runs.
 
 The rule already exists as an instruction in `CLAUDE.md` and `README-AGENT.md`. It has no

@@ -6,8 +6,8 @@ commands that read and write it. The files backend that kept the whole ledger as
 in a git branch was removed in 0.16.0: see [File ledger (removed)](#file-ledger-removed).
 
 Depends on: `docs/domain/session-continuation-design.md` (threads, bindings and
-continuation state), `docs/adr/0008-bootstrap-data-on-a-detached-branch-not-a-custom-ref.md`,
-`docs/adr/0009-bootstrap-worktree-outside-the-git-directory.md`,
+continuation state), `docs/adr/0008-the-ledger-data-lives-on-an-ordinary-branch-not-a-custom-ref.md`,
+`docs/adr/0009-the-ledger-worktree-is-checked-out-outside-the-git-directory.md`,
 `docs/adr/0010-ledger-stays-a-branch-not-a-directory-on-main.md`,
 `docs/adr/0016-a-custom-ref-is-the-default-for-a-new-ledger.md`,
 `docs/adr/0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md`.
@@ -933,10 +933,7 @@ documents in a `documents` table.
 ### Migration from the file ledger
 
 `tsk ledger migrate-to-dolt` was removed with the files backend. To move an old file
-ledger to Dolt, use `tsk` 0.15.1, the last release that has the command, then update. The
-command pushed the file ledger's commit to `refs/heads/archive/tsk-ledger-files` (or
-`refs/heads/archive/ledgers/<repo-id>-files` for a nexus ledger) before Dolt's first push
-replaced the branch. A `tsk` that finds a file ledger on the ledger ref stops with an
+ledger to Dolt, use `tsk` 0.15.1, the last release that has the command, then update. A `tsk` that finds a file ledger on the ledger ref stops with an
 error for this case.
 
 ### Moving the transport
@@ -1360,8 +1357,7 @@ the mission records. It was checked out as a detached linked worktree at
 `.../repos/<clone-id>/ledger` (a path of those releases) and published with a git commit and a compare-and-swap push.
 
 0.16.0 removed it (ADR 0015). Release 0.15.1 is the last that has it, and every release up
-to it is tagged. The full history of this repo's file ledger is on the branch
-`archive/tsk-ledger-files`. To read an old file ledger or to migrate it to Dolt, build `tsk`
+to it is tagged. To read an old file ledger or to migrate it to Dolt, build `tsk`
 at the tag `v0.15.1` and run `tsk ledger migrate-to-dolt`. `ledger-layout.md` no longer
 describes the file layout. Read the 0.15.1 copy of this file for it.
 
@@ -1390,11 +1386,9 @@ contain a copy of a pair of refs while that migration runs. The refs of a ledger
 change.
 
 The binary passes the full ref name to every git command, and `dolt remote add --ref` takes
-the full name too. It never passes `tsk/ledger` or any other unqualified name. On the tsk
-repo's `origin`, an orphaned custom ref `refs/tsk/bootstrap` shadows the unqualified name
-`tsk/bootstrap`, and an unqualified fetch returns that ref's content with exit status 0
-(ADR 0008, amended 2026-09-16). The full name makes the same mistake impossible for
-`tsk/ledger`. A conformance case runs a logging `git` and fails when a short name is passed to
+the full name too. It never passes `tsk/ledger` or any other unqualified name. Git resolves an unqualified
+name against `refs/<name>` before `refs/heads/<name>`, so a short name can return the wrong
+ref with exit status 0 (ADR 0008). The full name makes that mistake impossible. A conformance case runs a logging `git` and fails when a short name is passed to
 it. Git fetches a custom ref into `FETCH_HEAD`, as it does a branch, and creates no
 remote-tracking ref for either mode. Dolt 2.5.0 accepts a ref outside `refs/heads/*` for
 its remote: push, clone, fetch and merge work, and it keeps its copy of the remote under
@@ -1949,7 +1943,7 @@ Content: `<name>-<suffix>` and a trailing newline. Readers strip all whitespace.
 Example: `tsk-1234abcd`. Minted once, by the first command that needs it and finds the
 file absent or empty, and read unchanged forever after. It survives a rename or relocation of
 the clone directory, which a hash of the path would not. A failure to mint writes
-nothing. The `tsk/bootstrap` scripts and the binary share this file. It names the
+nothing. It names the
 per-clone state directory, `<state>/repos/<clone-id>`, and, for a ledger in its repo, the home
 `_<clone-id>`.
 
@@ -2011,8 +2005,7 @@ without a thread. Never in the ledger and never pushed.
 
 ## Fetching and printing the path
 
-`tsk ledger fetch` replaces `fetch-bootstrap-ref.sh`. `tsk ledger path` replaces
-`bootstrap-wt-path.sh`. Both run in the `tsk` client alone, from inside
+`tsk ledger fetch` and `tsk ledger path` run in the `tsk` client alone, from inside
 any working tree of the managed repo.
 
 ### Outside a git repository
@@ -2072,11 +2065,9 @@ Each command that writes does one push after all its changes, not one per change
 
 ## External event commands
 
-The `tsk events` commands replace `append-external-event.sh`,
-`read-new-external-events.sh` and `advance-external-events-watermark.sh`. They run in the
-`tsk` client alone. Each one runs `tsk ledger fetch`'s steps first, as the
-scripts run `fetch-bootstrap-ref.sh`. The three that write push once through
-`tsk ledger push`'s steps.
+The `tsk events` commands run in the `tsk` client alone. Each one runs the steps of
+`tsk ledger fetch` first. The three that write push once through the steps of
+`tsk ledger push`.
 
 ### `tsk events append <source> <event-type> <action> <repo> <payload-file>`
 
