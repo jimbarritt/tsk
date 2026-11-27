@@ -946,7 +946,6 @@ fn identity_statement() -> Option<String> {
             .or_else(|| from_config(key))
             .unwrap_or_else(|| fallback.to_string())
     };
-    // The robot identity of T-19 comes ahead of the environment and the Dolt config.
     let robot = crate::attribution::ledger_identity().ok().flatten();
     let name = robot
         .as_ref()

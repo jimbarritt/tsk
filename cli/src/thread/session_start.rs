@@ -662,7 +662,6 @@ fn context_after_fetch(
             push_part(&mut thread_text, &prompt);
         }
     }
-    // The signing set-up was written before the fetch (T-18): `run` passes its result.
     if let Some(line) = signing_context(signing) {
         push_part(&mut thread_text, &line);
     }
@@ -891,9 +890,6 @@ pub fn run(format: HookFormat, install_plugin: bool, plugin_version: Option<&str
         warnings.extend(install_plugin_warning());
     }
     let hook_session_id = input.session_id.clone();
-    // Robot attribution (T-15, T-18): the signing set-up is written here, in the hook, before
-    // the ledger fetch, so no tool call of the session reads the key and a failed fetch leaves
-    // the set-up in place. The `default` identity removes an earlier set-up.
     let overridden = std::env::current_dir()
         .ok()
         .and_then(|cwd| super::no_ledger::start_context(&cwd, is_remote()));

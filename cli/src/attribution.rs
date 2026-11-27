@@ -1093,8 +1093,6 @@ fn hook_path(repo: &Repo) -> Result<Option<PathBuf>, String> {
     Ok(Some(dir.join("commit-msg")))
 }
 
-/// Whether `hook` is a commit-msg hook that tsk wrote: it holds the marker line, or it is a
-/// link to the script `ops/local/git-commit-msg.sh` that tsk's own repo linked before T-15.
 fn is_tsk_hook(hook: &Path) -> bool {
     if let Ok(target) = std::fs::read_link(hook) {
         if target.ends_with("ops/local/git-commit-msg.sh") {
@@ -1128,7 +1126,6 @@ fn install_hook(repo: &Repo) -> Result<bool, String> {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("error: could not create {}: {}", parent.display(), e))?;
     }
-    // A link from before T-15 is replaced by a file.
     let _ = std::fs::remove_file(&hook);
     std::fs::write(&hook, hook_text())
         .map_err(|e| format!("error: could not write {}: {}", hook.display(), e))?;
@@ -1317,7 +1314,6 @@ pub fn update_session_env(
     update_env_file(Path::new(&file), &variables)
 }
 
-/// The robot identity of a ledger commit (T-19): the name, the email and the signing key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RobotIdentity {
     pub name: String,
