@@ -97,15 +97,13 @@ To turn on an optional feature, pass `--features <names>`, a comma separated lis
 script writes it to `[features] enabled` in the user config with `tsk config features`.
 `software-english` installs the swe pre-commit check in the session's repo and in each git
 checkout beside it, at each session start, when the swe plugin is installed at user scope.
-No feature is enabled without the option. An environment that an earlier version of this
-script set up, with the swe check, keeps `software-english` enabled on the next run.
+No feature is enabled without the option.
 
 The fetched script reads the version in the Homebrew formula and downloads the prebuilt `tsk` of
 that version for the machine. It installs `tsk` into `/usr/local/bin`, which is on `PATH`, and installs `dolt`
 2.5.0 and `just` 1.59.0 beside it. It sets a Dolt identity when none is set. It needs no
 Rust toolchain. Each file is written to a temporary name and renamed, so a running copy is
-not overwritten. Each download retries up to 3 times on a timeout or a 5xx response, such as a 504
-from GitHub.
+not overwritten. Each download retries up to 3 times on a timeout or a 5xx response.
 
 The script then installs the `tsk` and `swe` plugins at user scope, with `claude plugin
 install --scope user`, and updates each with `claude plugin update --scope user`, because
@@ -116,24 +114,18 @@ the ledger and prints the context. A failed plugin step prints a `WARNING:` line
 not stop the script. This repo's `SessionStart` script installs no plugin: it adds a
 `WARNING:` line to the context when `tsk` or `swe` has no user-scope install.
 
-An earlier version of the script wrote `~/.claude/hooks/swe-install-commit-hook.sh` and a
-`SessionStart` entry for it in `~/.claude/settings.json`. When the script finds that hook file, it
-enables the `software-english` feature with `tsk config features`, then removes the hook file and
-its settings entry. The feature replaces the hook.
-
 Every download is checked against a SHA-256 before it is installed:
 
 - **`tsk`:** the release publishes no checksum file. The Homebrew formula in
   `jimbarritt/homebrew-tap` has the SHA-256 of each archive, written by the release
   workflow, and the script reads the version and the value from there. The formula is one
-  release behind for a few minutes after a release, so the script installs that version.
+  release behind just after a release, so the script installs that version.
   A session start installs a newer `tsk` when the plugin needs one.
 - **`dolt`:** it publishes no checksum file. The SHA-256 of the 2.5.0 archive for each
   architecture is pinned in the script.
 - **`just`:** the PyPI package `rust-just` is a prebuilt wheel that contains the `just`
   binary. `pip download --require-hashes` checks the wheel against the pinned SHA-256 of
-  each architecture. This takes under a second. Building `just` with `cargo install` takes
-  about two minutes.
+  each architecture.
 
 The pinned values protect against a corrupt download and a later change to a file, and give
 no protection against a bad first download. Work out new values when you change
@@ -153,9 +145,7 @@ it fetches `setup-environment.sh` from `main` and compares its SHA-256 with
 the options in `~/.local/state/tsk/setup/args`, which `setup-environment.sh` writes, then
 stores the new SHA-256. It prints one line in the session context, and the text of
 `~/.claude/AGENTS.md` when that file exists, because Claude Code can read
-`~/.claude/CLAUDE.md` before the hook writes it. A disk saved before the `args` file existed
-takes `--use-robot-attribution <email>` from the user tsk config when it sets robot
-attribution. After that, the check compares the
+`~/.claude/CLAUDE.md` before the hook writes it. Then the check compares the
 user-scope version of the `tsk` and `swe` plugins in `~/.claude/plugins/installed_plugins.json`
 with the version in each plugin's manifest on `main`, and updates an older one. A project-scope install is left alone. A plugin release then installs in a new
 session with no rebuild. The update loads in the next Claude Code process, and the context
@@ -163,18 +153,12 @@ line names it. The check fetches each file by the commit SHA of `main`, which `g
 ls-remote` reads from `github.com`, because the CDN keeps a file under `main` for up to 5
 minutes. Each fetch retries up to 2 times on a timeout or a 5xx response.
 `TSK_SETUP_REFRESH=off` switches the check off. The first session after a build
-runs the script once more, because the build stores no SHA-256. A disk saved with a plugin older than 0.3.46 has
-no check in the plugin hook, so in a repo other than this one the check starts only after
-one rebuild.
+runs the script once more, because the build stores no SHA-256.
 
 The fetched script writes the run time to `/usr/local/share/tsk-setup/last-run`. Compare
 it in a session with the container's boot time to tell whether the setup ran for that
 session or was reused. The stamp shows reuse only when the cache keeps the container's
 filesystem.
-
-The setup script needs no Rust toolchain and runs no `cargo install`: `tsk`, `dolt` and
-`just` are prebuilt downloads. The `cargo` check and the `cargo_installed=yes|no` field of
-the earlier stamp line are gone with the build.
 
 A repo can also have a `SessionStart` hook: `tsk install-plugin claude-cli` writes
 `tsk thread session-start --install-plugin claude-cli` to `.claude/settings.json`. In a

@@ -12,12 +12,11 @@ records, typed rows in a Dolt database, written only through `tsk` commands. Fre
 the repository whose work tsk tracks. By default the ledger is a Dolt database synced over a
 git ref on its `origin`, and cloned to a local ledger store (`ledger-db`) outside the
 repository. The ref contains a Dolt file remote (a
-directory of table files) transferred by `tsk` with plain `git fetch` and `git push`; a ledger
-made before 0.21.0 converts once with `tsk ledger migrate-transport`. A new ledger uses a custom ref,
+directory of table files) transferred by `tsk` with plain `git fetch` and `git push`. A new ledger uses a custom ref,
 `refs/tsk/ledger`. A repo used from Claude Code cloud sessions uses the branch
 `refs/heads/tsk/ledger` (see Ledger
 refs below). For a repo that cannot contain a ledger ref, the ledger is
-`refs/tsk/ledgers/<repo-id>` (or `refs/heads/ledgers/<repo-id>`) in the nexus repo (see
+`refs/tsk/ledgers/<repo-id>/ledger` (or `refs/heads/ledgers/<repo-id>/ledger`) in the nexus repo (see
 Nexus ledgers below). The `ledger`, `thread` and `events` commands run in the `tsk` binary alone, with no
 daemon, from inside any working tree of the managed repo.
 
@@ -70,10 +69,7 @@ and instances.
 `tsk thread binding` and the session start context name the actor when the instance is
 registered. Registering is a local write; the next push publishes it.
 
-Older tsk versions kept the binding of a code worktree in the file `tsk-thread-id` in its
-git directory. The first tsk command that resolves such a binding writes the row from the
-file and removes the file. Do not write the file. `tsk thread skip` is still a local file
-and is never in the ledger.
+`tsk thread skip` is a local file and is never in the ledger.
 
 ## Upgrading tsk
 
@@ -101,7 +97,7 @@ with the full name, such as `refs/tsk/ledger`.
 
 `tsk nexus add <url>`, or `tsk config attach-nexus <url>`, writes the nexus URL to
 `${XDG_CONFIG_HOME:-~/.config}/tsk/config.toml`. A repo's entry in the nexus's `nexus.json`
-with `"ledger": "nexus"` has its ledger on `ledgers/<repo-id>` in the nexus (under
+with `"ledger": "nexus"` has its ledger on `ledgers/<repo-id>/ledger` and `ledgers/<repo-id>/docs` in the nexus (under
 `refs/tsk/` or `refs/heads/`, see Ledger refs), where `<repo-id>` is the entry's `id`. With no attached nexus, no matching entry or no
 `ledger` field, the ledger is in-repo. tsk finds the entry through the repo ID cached in
 `.git/tsk-repo-id`, otherwise by matching the repo's raw `remote.origin.url` against each
@@ -132,8 +128,7 @@ tsk ledger fetch                         fetch the ledger branch (creating a new
 tsk ledger path                          print the ledger store path (the Dolt database); no fetch, no writes
 tsk ledger scratch                       create if absent and print the scratch directory: a local place beside the ledger store for input documents (transcripts, chats, web pages) that stay out of Dolt, the documents branch and git; never pushed, listed or discarded
 tsk ledger push "<message>"              commit every local ledger change, pull and push; prints the ledger commit
-tsk ledger migrate-transport             convert a ledger that holds Dolt's older git blobstore to a Dolt file remote carried by plain git; run once, other clones follow on their next fetch
-tsk ledger server status|start|stop      inspect or control the local Dolt server of this clone's ledger store; it runs unless TSK_DOLT_SERVER=off or [ledger] server = "off" (on by default since 0.29.0; `tsk config ledger-server` prints and sets the switch); while it runs, `dolt` opens the store read only
+tsk ledger server status|start|stop      inspect or control the local Dolt server of this clone's ledger store; it runs unless TSK_DOLT_SERVER=off or [ledger] server = "off" (on by default; `tsk config ledger-server` prints and sets the switch); while it runs, `dolt` opens the store read only
 tsk ledger doc get <ref>                 print a document's body; <ref> is the path with or without the id, or the id alone
 tsk ledger doc put <path> [<file>]       write a document from <file>, or from stdin, and print its path; a new path gets an 8 character id before the extension; changes the local store only
 tsk ledger doc list [<prefix>] [--porcelain]  list document paths and ids, optionally under a prefix
@@ -144,7 +139,7 @@ tsk ledger doc log [<ref>]               list the documents commits, newest firs
 tsk ledger status [--local] [--porcelain]  print Local (what is not pushed) and Origin (ahead or behind); --local makes no network call and prints Origin as not checked; --porcelain prints tab-separated facts for scripts; read-only
 tsk ledger init --nexus|--repo [--prefix P] [--territory T [--territory-name N]] [--workflow main|pr]  create the ledger of a repo that has none, add the repo to the nexus when one is attached (with the territory name and the push workflow it is given), and push it
 tsk ledger not-used [--forget]           record that this repo works without tsk, so session start asks nothing and the stop guard blocks nothing: in the tsk field of its nexus entry when the attached nexus lists the repo, else in .git/tsk-not-used; run it only after the person says yes to remembering the choice; --forget removes the record
-tsk thread next                          print bound:<thread-id> for a bound session, else the robot-first question the Stop hook asks; run it on the first turn once the ledger is fetched. It lists the free robots first, then the busy ones: a robot is busy while it holds a thread, read from the ledger alone (ADR 0032). --open is accepted and ignored
+tsk thread next                          print bound:<thread-id> for a bound session, else the robot-first question the Stop hook asks; run it on the first turn once the ledger is fetched. It lists the free robots first, then the busy ones: a robot is busy while it holds a thread, read from the ledger alone (ADR 0032)
 tsk ledger discard [--yes] [--porcelain] drop every local change that is not pushed, except this session's thread binding and robot; without --yes it only prints what it would drop and exits 1
 tsk ledger erase <commit>|--file <ref> [--yes]  remove a documents commit and every file it added or changed, or with --file every version of one file, from the whole documents history, and force-push it; without --yes it only prints what it would do and exits 1. Find the commit with tsk ledger doc log. Run it only when the person asks for it
 tsk ledger emails [--porcelain]               list the author and committer emails in the history of the ledger data ref and the documents ref on origin, with the commit counts; fetches both refs
@@ -198,10 +193,7 @@ fails for an unknown ID.
 `<task-id>` can be empty. When the thread's mission has a record, `tsk thread pause`
 fails for a task that is not one of its tasks, and writes `T-5` as `T-01`. A thread started
 with no mission ID has no mission and no tasks: its task ID must be empty, and
-`tsk thread set mission <mission-id>` attaches a mission later. The old forms
-`thread start <mission-id> <briefing-path>` and
-`thread pause <thread-id> <mission-link> <task-id> <whats-next>` still work, with a note on
-stderr. The path and the link are ignored. Do not use them.
+`tsk thread set mission <mission-id>` attaches a mission later.
 
 After `tsk thread set mission`, set the session title to the output of `tsk thread title`:
 with `set_session_title` from the `claude-code-remote` MCP server in a cloud session, or
@@ -217,9 +209,7 @@ machine shares it), synced over git
 on `refs/tsk/ledger` or the branch `refs/heads/tsk/ledger` (on a nexus ledger,
 `refs/tsk/ledgers/<repo-id>/ledger` or `refs/heads/ledgers/<repo-id>/ledger`; see Ledger refs).
 `$TSK_LEDGER_WT` names it. Do not open files in it and do not
-run `dolt` against it by hand. The files backend was removed in 0.16.0: `tsk` stops with an
-error when `[ledger] backend = "git"` is set in the user config or `TSK_LEDGER_BACKEND=git`
-is set. Use `tsk` 0.15.1 to read an old file ledger.
+run `dolt` against it by hand.
 
 Documents are plain Markdown files on a second ref, `refs/tsk/docs` or `refs/heads/tsk/docs`
 (on a nexus ledger, `refs/tsk/ledgers/<repo-id>/docs` or `refs/heads/ledgers/<repo-id>/docs`). They are checked out as a worktree beside the
@@ -247,18 +237,10 @@ exits 1 and prints findings, the document is written locally: fix it and put it 
 A `tsk ledger push` that exits 1 with the same findings names a document changed earlier:
 fix that one, then push again. Do not set `TSK_SKIP_DOC_CHECK=1` to get past them.
 
-The first `tsk` write that needs a newer layout upgrades the ledger to it (layout 14 from
-0.41.0), and an older binary then stops with `unsupported ledger version`. Run `tsk self-update` to bring it up to date.
-From 0.18.0, a `tsk` that meets a newer layout prints a warning on stderr, updates itself
-and runs your command again, so the command can take a minute. The hook commands never update
-themselves, and `TSK_AUTO_UPDATE=never` switches the self-update off. A binary from before 0.18.0 cannot: run
-`tsk self-update` yourself. A tsk newer than the ledger upgrades it on its first write,
-never on a read.
-
-A ledger at version 1 still keeps its documents in a Dolt table. Every command except
-`tsk ledger fetch` fails on it with `this ledger stores its documents in Dolt (version 1)`.
-Run `tsk ledger migrate-docs` once. It migrates the documents to `tsk/docs` and prints
-`migrated-docs:<count>`. `--dry-run` checks the move and pushes nothing.
+The ledger is at layout 15, and an older binary stops with `unsupported ledger version`. Run `tsk self-update` to bring it up to date.
+A `tsk` that meets a newer layout prints a warning on stderr, updates itself
+and runs your command again. The hook commands never update
+themselves, and `TSK_AUTO_UPDATE=never` switches the self-update off.
 
 To see what is not pushed, run `tsk ledger status`. It prints a `Local` line for a person,
 `Local   nothing to push` or `Local   N changes not pushed` with a detail line per changed
@@ -267,9 +249,7 @@ on origin`, `diverged: ...`, `not published yet` or `unknown`. It fetches the re
 changes nothing else. **An agent that parses the output uses `tsk ledger status --porcelain`**,
 which prints one tab-separated fact per line with no header: `data` and `docs` each `clean`
 or `local changes`, then a line per changed table (with counts of rows added, modified and
-deleted, or `schema changed`; a write that upgraded the schema prints one
-`data<TAB>upgrade<TAB>schema upgraded to version N` line instead of the `manifest` and
-schema-only table lines) or per changed file (`A`, `M` or `D`), then
+deleted, or `schema changed`) or per changed file (`A`, `M` or `D`), then
 `data<TAB>remote<TAB>...` and `docs<TAB>remote<TAB>...`, which say `up to date`, `ahead N`,
 `behind N`, `diverged ahead N behind N`, `unknown` or `unpublished`. The default output may
 change; the porcelain output is stable.
@@ -313,8 +293,7 @@ read the tsk source code to learn the format.
 then up to 10 attempts of fetch, `dolt merge`, `dolt push` and (on a file remote) a plain `git push`. A merge conflict, such as
 two clones editing one field, stops it with exit 1 and names the conflicting tables. The local
 commit stays. `git.ledger.commit` in a
-continuation state entry is the Dolt commit hash. An older `tsk` finds no
-`.tsk-ledger.toml` on the Dolt branch and stops before writing: update `tsk`.
+continuation state entry is the Dolt commit hash.
 
 **Read the `is now` lines after a push.** Two clones that each add a task, question,
 objective outcome, constraint, out-of-scope item or decision to one mission take the same

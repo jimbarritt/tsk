@@ -9,7 +9,7 @@ nexus, or on `origin` as the ref `refs/tsk/ledger` for a new ledger, or the bran
 with no ledger, `tsk ledger status` names the next step, and `tsk ledger init` creates the
 ledger. [session-start.md](session-start.md) describes the first turn of a new Claude Code
 session. The `ledger`, `thread` and `events` commands run in the `tsk`
-client alone, with no daemon. The default ledger backend is Dolt and needs the `dolt` binary, version 2.5.0 or later (see
+client alone, with no daemon. The ledger is a Dolt database and needs the `dolt` binary, version 2.5.0 or later (see
 [installation.md](installation.md)). The ledger's tables, files and formats are in
 [ledger-layout.md](../domain/ledger-layout.md). Threads, bindings and continuation state
 are in [session-continuation-design.md](../domain/session-continuation-design.md).
@@ -78,10 +78,6 @@ document the remote lacks. If the documents push fails, the Dolt data stays unpu
 the next `tsk ledger push` runs both again. `doc path` exits 1 when the document does not
 exist.
 
-A ledger created before version 0.8.0 keeps its documents in a Dolt table. Run
-`tsk ledger migrate-docs` once to copy them to `tsk/docs`. Until then every command
-except `tsk ledger fetch` stops with an error that names it.
-
 **2. Start a thread for a mission:**
 
 ```bash
@@ -130,7 +126,7 @@ tsk thread list               # one JSON object per thread, most recently paused
 tsk actor register <name> --kind human|robot   # this session or worktree is <name>; a new name makes the actor
 tsk actor attach <name>                        # this session or worktree is the existing robot <name>; no actor is created
 tsk actor name                                 # the name this session or worktree is registered as, or "no actor registered"
-tsk actor list                                 # every actor, its kind, its state (free or taken), and the sessions and worktrees registered as it
+tsk actor list                                 # every actor, its kind, its state (free or busy), and the sessions and worktrees registered as it
 ```
 
 **6. Change the ledger:**
@@ -178,8 +174,7 @@ when the entry exists. On a nexus with no `nexus.json`, an empty repo included, 
 the file with the territory `--territory` names. Step 6 of the clean machine guide
 describes each option.
 
-`tsk` with no arguments prints the help text and exits with status 2. The TUI and the
-`tskd` daemon were retired (ADR 0012).
+`tsk` with no arguments prints the help text and exits with status 2.
 
 ## Running tests
 
@@ -187,7 +182,7 @@ describes each option.
 cargo test --workspace
 ```
 
-The tests run with the local Dolt server on, because `.cargo/config.toml` sets `TSK_DOLT_SERVER=on` unless you set it yourself. This halves the run time. The server is on by default for users too. `tsk config ledger-server` prints whether it is used and where that was decided, and `tsk config ledger-server off` writes `[ledger] server = "off"` in your user config. To test the path with the server off, run `TSK_DOLT_SERVER=off cargo test --workspace` or `just test-server-off`. Dolt 2.5.0 or later must be on `PATH`.
+The tests run with the local Dolt server on, because `.cargo/config.toml` sets `TSK_DOLT_SERVER=on` unless you set it yourself. The server is on by default for users too. `tsk config ledger-server` prints whether it is used and where that was decided, and `tsk config ledger-server off` writes `[ledger] server = "off"` in your user config. To test the path with the server off, run `TSK_DOLT_SERVER=off cargo test --workspace` or `just test-server-off`. Dolt 2.5.0 or later must be on `PATH`.
 
 The integration tests are one test binary, `integration`, and each file under `cli/tests/` is a module of it. To run one file, name its module: `cargo test -p tsk-bin --test integration -- ledger::`. To run one test, give its full name: `cargo test -p tsk-bin --test integration -- ledger::fetch_reuses_an_existing_clone_id`. The unit tests run with `cargo test -p tsk-bin --bin tsk`.
 

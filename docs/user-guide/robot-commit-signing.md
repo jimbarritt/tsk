@@ -46,7 +46,7 @@ in force and where each value came from.
 
 A robot commit is signed and shows Verified only after steps 1 to 5 are done, and a session
 reads the signing key from the environment variable `TSK_ROBOT_SIGNING_KEY`. Without the signing key, `tsk`
-prints a warning and commits keep the default author. Robot signing needs `tsk` 0.37.0 or later.
+prints a warning and commits keep the default author.
 
 ## What a robot commit looks like
 
@@ -173,8 +173,7 @@ writes no robot setting to a git config file.
 The exported variables take precedence over the cloud environment's global config, which
 names Claude and Anthropic's key. A git command a person runs in their own terminal does not
 see them. tsk stores the robot name for ledger commits in the file `tsk-robot-name`
-in the worktree git directory. Session start removes a robot set-up that an older tsk wrote
-to a worktree config. tsk never prints the private key. `tsk actor git-identity` exits 1 and names
+in the worktree git directory. tsk never prints the private key. `tsk actor git-identity` exits 1 and names
 the problem when no actor is registered or `TSK_ROBOT_SIGNING_KEY` is unset. It accepts the
 key with real line breaks, or with `\n` in place of them. `tsk actor register` and the session
 start do not fail on this: they print a warning, and commits keep the default author.
@@ -211,7 +210,7 @@ email = "<robot noreply email>"
   `TSK_ROBOT_SIGNING_KEY`. `tsk actor register` then writes `user.name` only.
 - The `commit-msg` hook runs `tsk actor commit-msg`. It removes the `Claude-Session` and
   `Co-Authored-By: Claude` trailers and writes `Agent-Session: <session URN>` (ADR 0029).
-  It exits 0 when `tsk` is not installed or older than 0.48.0, so a commit never fails because
+  It exits 0 when `tsk` is not installed or lacks the command, so a commit never fails because
   of it. tsk does not replace a `commit-msg` hook that it did not write.
 - With `identity = "default"`, or with the attribution keys removed from the settings, the next session
   start removes what an earlier robot session wrote: the signing settings, `user.name`,
@@ -248,14 +247,13 @@ co_author = "Jane Doe <1+jane@users.noreply.github.com>"
 
 ## Ledger commits
 
-With `identity = "robot"`, every commit that `tsk` makes in the ledger has the robot as author and committer (0.56.0). This covers the git commits on the ledger data ref and the documents ref. It also covers the Dolt commits in the ledger store.
+With `identity = "robot"`, every commit that `tsk` makes in the ledger has the robot as author and committer. This covers the git commits on the ledger data ref and the documents ref. It also covers the Dolt commits in the ledger store.
 
 - A git commit on the ledger refs has the robot name, the robot email and the SSH signature. GitHub shows it as Verified.
 - A Dolt commit has the robot name and email. Dolt has no SSH signing.
-- `tsk` reads the identity from the git config of the code worktree, where the session start and `tsk actor register` wrote it. It sets the same identity through `GIT_AUTHOR_*`, `GIT_COMMITTER_*` and `DOLT_AUTHOR_*`, `DOLT_COMMITTER_*`, so a value that the platform sets does not replace it.
-- Until the session has a registered robot actor, a ledger commit stops with an error that names `tsk actor register <name> --kind robot`. No commit uses a fallback name. The records stay in the local ledger store and the next commit publishes them.
-- With `identity = "default"`, ledger commits are as before.
-- The ledger history from before 0.56.0 keeps its author, `tsk <tsk@localhost>` and `Claude`.
+- `tsk` builds the identity from the `[attribution]` settings and the robot actor of the session. It sets the same identity through `GIT_AUTHOR_*`, `GIT_COMMITTER_*` and `DOLT_AUTHOR_*`, `DOLT_COMMITTER_*`, so a value that the platform sets does not replace it.
+- Until the session has a registered robot actor, a ledger commit stops with an error that names `tsk actor attach <name>` and `tsk actor register <name> --kind robot`. No commit uses a fallback name. The records stay in the local ledger store and the next commit publishes them.
+- With `identity = "default"`, ledger commits keep the author that git or the platform sets.
 
 ## 7. Check a robot commit locally
 
@@ -433,8 +431,8 @@ ref, not the Dolt commits inside the data.
 4. `tsk ledger push-rewritten --yes` force-pushes both refs in one atomic push, each with a
    lease on the old tip. When origin is ahead of the old tip, the push fails and changes nothing.
 
-Update tsk in every clone before step 4. An agent stops after step 3 until the person approves
-step 4. The old commits stay readable by their ids on a server such as GitHub until it prunes
+Update tsk in every clone before item 4 of this list. An agent stops after item 3 until the
+person approves item 4. The old commits stay readable by their ids on a server such as GitHub until it prunes
 them.
 
 ## Install ssh-keygen in the cloud environment
@@ -449,5 +447,3 @@ command -v ssh-keygen >/dev/null || { apt-get update -qq && apt-get install -y o
 A fresh container has no package lists, so `apt-get install` alone fails with `has no installation candidate`, and `apt-get update` first removes the failure. A check in a new session confirms the signature with `git log -1 --format='%an <%ae>%n%G?'`.
 
 To see the trailers as well, run `git log -1 --format='%an <%ae> %G?%n%(trailers:only,unfold)'`. A robot commit has the `Agent-Session` trailer.
-
-The platform Stop hook names an unpushed robot commit as Unverified. `~/.claude/AGENTS.md` instructs a session to push the commit regardless of the hook's advice.

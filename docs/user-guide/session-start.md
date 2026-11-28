@@ -4,24 +4,8 @@ This page describes the first turn of a new Claude Code session in a repo that u
 in a cloud session on claude.ai/code, and in a terminal. By the end of the first turn the
 session has a ledger, a robot and, when you choose one, a thread.
 
-The steps below are the steps the agent runs. Your part is to answer one question round:
-which robot this session is, and what to work on.
-
-The first question is "Do you want to use an existing robot (recommended)?". The existing
-robots are the choices, free robots first, and "Construct a new robot" is the other choice.
-A bound thread whose latest pause names a robot gives the session that robot at session
-start, with no question, unless another session has the thread.
-
-## Contents
-
-- [The parts involved](#the-parts-involved)
-- [A cloud session](#a-cloud-session)
-- [A terminal session](#a-terminal-session)
-- [A repo with no ledger](#a-repo-with-no-ledger)
-- [The question round](#the-question-round)
-- [Which robots are busy](#which-robots-are-busy)
-- [The tmux chooser](#the-tmux-chooser)
-- [Quick reference](#quick-reference)
+The agent runs the steps below. You answer one question round: which robot this session
+is, and what to work on.
 
 ## The parts involved
 
@@ -131,11 +115,11 @@ The account's GitHub connection needs read and push access to the nexus repo.
    thread that a session has. Then it prints the missions that are not done. A robot is
    busy while it has a thread: it started or resumed the thread after the thread's
    latest pause. The ledger alone shows this, so a cloud session and a terminal give the
-   same answer. A busy robot stays in the list, marked, and is not hidden (ADR 0032).
+   same answer. A busy robot stays in the list, marked (ADR 0032).
 
-7. **The agent presents one question round to you.** See [The question round](#the-question-round).
+6. **The agent presents one question round to you.** See [The question round](#the-question-round).
 
-8. **The agent runs the commands for your answers, then sets the session title.** In a
+7. **The agent runs the commands for your answers, then sets the session title.** In a
    cloud session, `tsk actor register`, `/tsk:start-thread`, `/tsk:resume-thread` and
    `tsk thread skip` each print a line such as:
 
@@ -154,8 +138,8 @@ When the session already has a binding, `tsk thread next` prints `bound:<thread-
 a line that names the thread and its mission. The agent continues with that thread.
 
 A second session start of the same session, such as the context reload after
-`register_repo_root` for another repository, prints one line: the session is bound to the
-thread, and not to run `/tsk:resume-thread`.
+`register_repo_root` for another repository, prints one line. The line states that the session is
+bound to the thread and that `/tsk:resume-thread` is not to run.
 
 ## A terminal session
 
@@ -172,9 +156,6 @@ and `git` on the machine fetches it. There is no `add_repo` step and no
    a cloud session. There is no `Session title:` line and no `set_session_title` call in
    a terminal.
 
-`tsk thread next` and `tsk actor list` accept `--open` and ignore it, so
-an older skill still runs.
-
 ### The liveness files
 
 Session start outside a cloud session writes a liveness file:
@@ -186,8 +167,8 @@ ${XDG_STATE_HOME:-~/.local/state}/tsk/live/<session id>.json
 The file contains the process ID and start time of the `claude` process above the hook, and
 the time of the last turn. The `Stop` hook updates the time after each turn. The
 `SessionEnd` hook runs `tsk session end`, which records the end. Nothing in the file is written
-to the ledger. The robot choice does not read the file: a robot is busy while it has
-a thread, not while a session of it is open.
+to the ledger. The robot choice does not read the file. A robot is busy while it has
+a thread.
 
 A thread that a session has is not offered at session start. `tsk thread resume <thread-id>`
 of such a thread exits 1 and names the holder. A holder that no longer runs (a session that ended,
@@ -195,6 +176,21 @@ crashed or was archived with no pause) still shows as the holder. The agent then
 the choice to take the thread over, and on yes runs
 `tsk thread resume <thread-id> --take-over`. See
 [missions-threads-and-continuation.md](missions-threads-and-continuation.md).
+
+## The question round
+
+The agent presents one `AskUserQuestion` with two questions: which robot this session is, and
+what to work on. A bound thread whose latest pause names a robot gives the session that
+robot at session start, with no question, unless another session has the thread.
+
+The robot question is "Do you want to use an existing robot (recommended)?". The choices
+are the existing robots, free robots first, and "Construct a new robot". The agent runs
+`tsk actor register <name> --kind robot` for an existing robot and `/tsk:construct-robot`
+for a new one.
+
+The work question has three choices: resume a paused thread with `/tsk:resume-thread <id>`,
+start a new thread on a mission with `/tsk:start-thread <mission>`, or work with no thread
+and run `tsk thread skip`.
 
 ## Which robots are busy
 
@@ -223,8 +219,7 @@ session name in 18 characters, the state, the mission name in 24 characters, the
 32 characters, and the directory. The robot and the directory line up on every line. The
 columns need tmux 3.2 or later.
 
-A tmux config written by an earlier `tsk tmux install` has the old format. Run
-`tsk tmux install` again to write the new one. See [tmux.md](tmux.md).
+See [tmux.md](tmux.md).
 
 ## Quick reference
 
@@ -263,7 +258,7 @@ question to ask.
 - After the person chooses work without tsk, the agent offers to remember the choice,
   and runs `tsk ledger not-used` only on yes. The command records the choice in the field
   `"tsk": "not-used"` of the repo's nexus entry when a nexus is attached and lists the repo,
-  so it applies on every machine. An older tsk ignores the field. With no nexus attached, or
+  so it applies on every machine. With no nexus attached, or
   a nexus that lists no entry for the repo, it writes `.git/tsk-not-used` in the clone, and
   every worktree of the clone shares the file. Session start then prints one line saying
   so, creates no ledger store, and the stop guard blocks nothing. `tsk ledger status` shows

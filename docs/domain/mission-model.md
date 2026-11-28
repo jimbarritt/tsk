@@ -1,13 +1,10 @@
 # Mission model: rationale
 
-Term definitions are in
-[docs/domain/ubiquitous-language.md](ubiquitous-language.md#mission). This file
-states the reasons for the model's structure.
-
-A mission is a record in the ledger, not a Markdown briefing. Its tasks,
-decisions and questions are records too. A briefing is a projection: a rendering
-of the records for a person or an agent. Where this
-file uses the word "briefing", read the mission record, or the projection that will render it.
+A mission is a record in the ledger, not a Markdown briefing. Its tasks, decisions and
+questions are records too. A briefing is a projection: a rendering of the records for a
+person or an agent. Term definitions are in
+[docs/domain/ubiquitous-language.md](ubiquitous-language.md#mission). This file states the
+reasons for the model's structure.
 
 ## The central tension: step vs task
 
@@ -56,8 +53,7 @@ Supporting points adopted in tsk's model:
 - Mission analysis separates specified tasks, implied tasks, and the essential task.
   tsk keeps these as flags on entries in one task list, not as separate sections.
 - Objectives relate horizontally as well as vertically, through lines of operation
-  and lines of effort. Not yet used in tsk's model; recorded for when a horizontal
-  relationship between objectives is needed.
+  and lines of effort. tsk's model does not use this.
 - **Mission command** (from the German *Auftragstaktik*) issues a commander's
   intent, the purpose and desired end state, rather than a detailed sequence,
   because reality departs from a detailed sequence of actions. This underlies why a
@@ -65,9 +61,6 @@ Supporting points adopted in tsk's model:
 - Doctrine is advisory, not directive: policy sets objectives, strategy applies ways
   and means, doctrine is codified good practice. tsk's mission model follows this
   posture, prescribing structure, not the work itself.
-
-One operations-research paper (not doctrine) models campaign objectives as **axes**,
-each a totally ordered set of objectives with precedence constraints.
 
 ## Mission categories
 
@@ -81,26 +74,19 @@ the artefacts. Administrative missions keep the work itself in order, which is w
 four examples above do. The category is a column of the mission record, and it
 changes neither a mission's structure nor how it is executed.
 
-An earlier version of this section classified missions as standing, and their objectives
-as attainable or maintained. That classification was dropped. It named no
-difference in behaviour or structure, so it added nothing. It also misused doctrine's
-word: "attainable" is used in the principle of objective, where it is a quality
-every objective must have, and doctrine has no taxonomy of objective kinds.
+Missions have no kinds, and objectives have no kinds. Doctrine has no taxonomy of objective kinds, and "attainable" is a quality every objective must have.
 
-What survives the change:
+The model has these properties:
 
 - An objective is a fixed end point, or a measure that changes over time. Both are
   objectives, and a mission does not declare which it has. A duration is independent
   of either: a measure over time can still run for a fixed period.
-- Administrative missions sit in their own subdirectory, are not blocked by anything, and
-  do not sequence.
-- A mission with no end point has no DONE, so the status column in the ledger index does
-  not apply to it unchanged.
+- An administrative mission is not blocked by anything and does not sequence.
+- A mission with no end point has no DONE, so its status stays `in-progress`.
 - Such a mission is closer to a description of an actor than to a unit of work: the
   responsibility it has, and the skills it needs. Doctrine has this as the mission
   essential task list, "a listing of tasks the unit must be able to perform", kept per
-  unit and derived from its anticipated missions rather than from any single one. Whether
-  tsk models that separately is open.
+  unit and derived from its anticipated missions rather than from any single one.
 - Doctrine's nearest terms: UK defence doctrine
   separates **standing commitments**, the enduring non-discretionary tasks, from
   **contingent commitments**, kept at readiness. **Steady-state** is doctrine's term for
@@ -108,34 +94,3 @@ What survives the change:
   the closest match for the four examples. **Role** and **function** are how doctrine
   names an enduring responsibility without calling it a mission. None of these is adopted
   as a tsk term.
-
-## The tsk and the harness boundary
-
-tsk defines the meta-structure of a mission. the harness enriches and customises it. The
-harness is the envelope; the mission briefing sits inside it.
-
-Test for placing a line: would it still make sense if a human, not an agent,
-received the mission? If yes, it is tsk domain. If it only makes sense because a
-harness executes it, it is the harness domain. The military draws the same line: an
-operations order states the mission and intent; how the unit operates lives in
-standing operating procedures, referenced rather than restated. See
-[docs/domain/ubiquitous-language.md](ubiquitous-language.md#the harness) for the current
-table, and note the harness's own domain modelling is not yet settled and is not part of
-tsk's own ubiquitous language.
-
-## Open
-
-- Missions need dependencies of their own, not only tasks. The
-  now-superseded plan format placed blockers at task level only.
-- Where standing constraints (model selection, subscription limits) live. They
-  apply to every mission in a sequence; attaching them to each one duplicates them.
-  By the tsk/the harness boundary test, and by doctrine's own practice of referencing
-  standing operating procedures instead of restating them, these belong to the harness,
-  referenced from a mission rather than written into it.
-- The mission object's full field list is not yet fixed beyond what the mission
-  briefing template already specifies.
-- What a mission with no end point reports was open, because the briefing template's
-  Report on completion applies only to a mission that completes. Settled: a mission reports once
-  or repeatedly over time, whichever suits it, with no rule fixing which, and a report
-  takes addenda rather than being replaced. The template states this. What is still
-  open is the schedule for a repeating report, which is not designed.

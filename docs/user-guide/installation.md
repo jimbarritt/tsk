@@ -23,7 +23,7 @@ With Homebrew, skip the prerequisites and the `cargo install` step, and go to
 - **Claude Code** or **GitHub Copilot CLI**, for the plugin.
 - **The Rust toolchain**, to install `tsk` with `cargo install`. Install it with one of:
 
-**rustup** (recommended: official installer, works everywhere):
+**rustup** (the official installer, recommended):
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
@@ -38,8 +38,8 @@ brew install rust
 mise use -g rust@latest
 ```
 
-**dolt** (version 2.5.0 or later): the default ledger backend stores the ledger in a Dolt
-database and runs the external `dolt` binary. Both `SessionStart` hooks install 2.5.0
+**dolt** (version 2.5.0 or later): the ledger is a Dolt database, and `tsk` runs the
+external `dolt` binary. Both `SessionStart` hooks install 2.5.0
 when no `dolt` 2.5.0 or later is installed: the plugin's hook in any repo, and the tsk
 repo's script. Each runs `plugin/hooks/install-dolt.sh`, which installs to `/usr/local/bin` when
 that directory is writable, otherwise to `$HOME/.local/bin`, and sets a Dolt identity when
@@ -52,9 +52,8 @@ dolt version
 dolt config --global --add user.name tsk
 dolt config --global --add user.email tsk@localhost
 ```
-Every ledger needs `dolt`. The files backend, which did not, was removed in 0.16.0.
 
-From 0.29.0 `tsk` starts a local `dolt sql-server` for each ledger store on first use and sends the store's SQL to it. A command runs about ten times faster than with one `dolt sql` process per command. If the server cannot start, the command runs without it and prints one `note:` line. `tsk config ledger-server` prints whether the server is used, and `tsk config ledger-server off` (or `TSK_DOLT_SERVER=off`) switches it off. A `tsk` older than 0.23.0 on the same clone fails a write with `database is read only` while the server runs: update it with `tsk self-update`, or run `tsk ledger server stop`.
+`tsk` starts a local `dolt sql-server` for each ledger store on first use and sends the store's SQL to it. If the server cannot start, the command runs without it and prints one `note:` line. `tsk config ledger-server` prints whether the server is used, and `tsk config ledger-server off` (or `TSK_DOLT_SERVER=off`) switches it off.
 
 Once the Rust toolchain is installed, verify with:
 ```bash
@@ -67,8 +66,6 @@ cargo --version
 ```bash
 cargo install tsk-bin --locked
 ```
-
-This installs the `tsk` binary. `tskd` and the TUI were retired (ADR 0012) and removed in 0.16.0.
 
 The Claude Code plugin installs from the `jimbarritt/claude-plugins` marketplace. Its
 entry points at `plugin/` in the tsk repo:
@@ -119,9 +116,9 @@ entry, and does not add a second hook when a `SessionStart` command already cont
 command does not change it. Commit `.claude/settings.json` so every clone and every
 cloud session of the repo has the hook.
 
-The hook installs the plugin, at user scope, only when `CLAUDE_CODE_REMOTE` is `true`, which is the case
-in a Claude Code cloud session. In any other session the flag does nothing. A failed
-install step does not stop the session start. It adds a warning to the session context.
+The hook installs the plugin, at user scope, only when `CLAUDE_CODE_REMOTE` is `true`, as
+it is in a Claude Code cloud session. A failed install step adds a warning to the session
+context and does not stop the session start.
 
 At user scope the command does not write the hook, because a user-scope install is not
 about one repo. `copilot-cli` does not write it either, because Copilot reads the plugin's hooks.
@@ -149,7 +146,7 @@ copilot plugin marketplace add jimbarritt/tsk
 copilot plugin install tsk@tsk
 ```
 
-With `tsk` 0.4.0 or later installed, one command runs the same steps, then refreshes the
+With `tsk` installed, one command runs the same steps, then refreshes the
 marketplace and updates the plugin:
 
 ```bash
@@ -181,9 +178,8 @@ Copilot loads plugins and hooks only in a trusted folder. Outside a Claude
 cloud session, a thread binds to the code worktree through a row of the ledger's
 `bindings` table.
 
-The Copilot hooks are untested in a live Copilot session. The install, the skills and
-the hook commands are tested on their own. The ledger guard and the stop guard now run in
-Copilot.
+The install, the skills and the hook commands are tested on their own, and the hooks are
+untested in a live Copilot session. The ledger guard and the stop guard run in Copilot.
 
 ## Upgrading
 
@@ -203,8 +199,8 @@ upgrades by the method the running binary was installed with:
 
 On Homebrew, `tsk self-update` refreshes the tap first and checks the installed version after.
 
-The release binary method, and the archive step of the Cargo method, need `curl` and `tar`. It writes the new binary next to the old
-one and renames it over the old one. When the directory is not writable, the command names
+The release binary method, and the archive step of the Cargo method, need `curl` and `tar`. Both methods write the new binary next to the old
+one and rename it over the old one. When the directory of the binary is not writable, the command names
 the path and exits with an error. Rerun it with sufficient permissions, for example with `sudo`.
 
 ### Release archive attestation
@@ -225,8 +221,7 @@ jimbarritt/tsk` when it passes.
   `TSK_REQUIRE_ATTESTATION=1` is set. A Homebrew install and a `cargo install` build take no
   attestation check.
 
-`tsk self-update --check` only reports. It prints whether a newer release exists, and never
-installs.
+`tsk self-update --check` prints whether a newer release exists.
 
 `tsk release-notes` prints the release notes embedded in the binary. With no argument it
 prints the notes of the installed version. `tsk release-notes <version>` prints the notes of
@@ -255,11 +250,11 @@ up to a day late. `tsk self-update` always queries the network.
 ### Automatic update for a newer ledger
 
 A ledger upgraded by a newer tsk stops an older tsk with `unsupported ledger version
-N`. From 0.18.0, tsk handles that itself. It prints `warning: this ledger is at layout N
+N`. On that error `tsk` prints `warning: this ledger is at layout N
 and this tsk (X) supports up to M. Updating tsk now.` to stderr, runs the update above,
 and runs the same command again with the updated binary. The command keeps its stdin and
 stdout and its exit status. A Cargo install downloads the release archive, and compiles only when the archive
-cannot be installed, which takes about a minute.
+cannot be installed.
 
 - `TSK_AUTO_UPDATED=1` marks the second run. If that run still meets an unsupported layout,
   it stops with the original error and `tsk was updated but still does not support layout
@@ -267,19 +262,16 @@ cannot be installed, which takes about a minute.
 - When the update fails, or keeps the version unchanged, tsk prints that error and then
   the original one, and exits 1.
 - `tsk thread session-start` and `tsk thread guard` never update. They keep their timeouts.
-- `TSK_AUTO_UPDATE=never` or `TSK_NO_UPDATE_CHECK=1` switches it off. `always` is the
-  default.
+- `TSK_AUTO_UPDATE=never` or `TSK_NO_UPDATE_CHECK=1` switches the automatic update off.
+  The default is `TSK_AUTO_UPDATE=always`.
 - Only the unsupported-layout error starts an update. A network error or a merge conflict
   does not.
-- A tsk newer than the ledger reads an old layout as before and upgrades it on its first
-  write. A read upgrades nothing.
-- A binary released before 0.18.0 cannot do this. Run `tsk self-update` for it.
 
 In a Claude Code cloud session, `tsk thread session-start --install-plugin claude-cli`
 runs the upgrade before it installs the plugin. A failed upgrade adds a warning to the
 context and the session still starts. The session in which tsk upgrades itself keeps
-running the old binary. The next command uses the new one. No upgrade runs outside cloud
-sessions.
+running the old binary, and the next command uses the new one. This upgrade runs only in
+cloud sessions.
 
 You can also upgrade with `cargo install tsk-bin --locked` or `brew upgrade jimbarritt/tap/tsk`
 directly. The plugin's `SessionStart` hook also upgrades `tsk` when it is older than the
@@ -288,40 +280,6 @@ version the plugin requires (`plugin/tsk-version`).
 `tsk install-plugin claude-cli` updates the plugin. Claude Code loads plugin hooks and
 skills when its process starts, so a new plugin version takes effect in the next new
 session, not after `/clear`.
-
-### Upgrading from 0.69.0 or earlier: the ledger migrates automatically
-
-0.70.0 moves the ledger out of the code repo (ADR 0035). Upgrade tsk, and the next ledger
-command migrates the state. No step by hand.
-
-- **What is migrated.** The state of each clone, `<state>/repos/<clone-id>/ledger-db`, `docs` and
-  `ledger-remote`, goes to `<state>/ledgers/<key>/`, where `<key>` is the nexus entry id (a
-  ledger in its repo: `_<clone-id>`). On a nexus, the refs `ledgers/<id>` and `ledgers/<id>-docs`
-  become `ledgers/<id>/ledger` and `ledgers/<id>/docs`, and the entry in `nexus.json` gets a
-  marker.
-- **What it keeps.** Unpushed Dolt commits, uncommitted rows, and uncommitted and unpushed
-  documents. The move checks every copied file against its source before it unregisters
-  anything. It can run twice at once, and again after an interruption.
-- **What remains.** The old directories are renamed to
-  `<state>/repos/<clone-id>/legacy-leftovers/`, and tsk prints the path and the size once. Delete
-  them when the ledger works. The code repo's object database keeps the data that older
-  versions fetched into it, until git's garbage collection drops them (two weeks after
-  they are unreachable). tsk never runs `git gc` or `git prune` in your repo.
-- **Two clones of one repo on a machine** end with one shared home. The second copy is merged
-  in, with its tasks renumbered when both clones added one to the same mission, and the copy is kept in
-  `<home>/preserved/<clone-id>/`. From then on they share one lock, one Dolt server and one
-  working set.
-- **Other machines and sessions.** A machine with an older tsk stops at its next ledger command
-  with an error about `ledger_refs` that names an unsupported ledger version, and updates
-  itself. Where updates are off (`TSK_AUTO_UPDATE=never`, the hook commands), run
-  `tsk self-update`. An older tsk never starts a new empty ledger on the old names: the server
-  rejects its push once the new refs exist.
-- **A nexus that blocks the move** (a protected branch, a cloud proxy that blocks deleting a
-  branch) keeps the ledger working on the old names, with a note and no loss. tsk retries
-  once an hour and at every `tsk ledger push`. A machine with direct access finishes the
-  move.
-- **One version per machine.** Do not run an older tsk and the new one against one ledger in a
-  repo on one machine. The older one starts a separate copy in `repos/<clone-id>`.
 
 ## Optional features
 
@@ -346,7 +304,7 @@ software-english` to `ops/cloud/setup-environment.sh`, as
    Run `tsk config ledger-refs` to see the refs in use. A repo used from Claude Code
    cloud sessions needs branches, because the cloud proxy rejects a push of a custom ref:
    run `tsk config ledger-refs branches`, commit `.tsk/config.toml`, and do it before the
-   first push. In a cloud session a new ledger takes branches by itself and prints a message.
+   first push. In a cloud session a new ledger uses branches and prints a message.
 
 ## CI
 

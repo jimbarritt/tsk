@@ -4,42 +4,29 @@ Date: 2026-10-09
 
 ## Status
 
-Accepted. Reverses the "Dolt is not adopted" decision in
-`docs/domain/persistence-and-sync.md`. Amends ADR 0012: git stays the only shared
-transport, and Dolt becomes the store that git transports. Amends ADR 0007: the markdown
+Accepted. Amends ADR 0012: git stays the only shared transport, and Dolt becomes the store
+that git transports. Amends ADR 0007: the markdown
 projection is deferred, and Dolt replaces the NDJSON event log as the source of truth.
 ADR 0010 stands: the ledger stays a branch.
 
 ## Context
 
-The ledger is a git branch of Markdown and JSONL files, edited in the ledger worktree
-and pushed by `tsk ledger push` with a compare and swap. It has no dependency beyond
-git. Agents read `index.md` and the briefings straight from the worktree.
-
-The direction is to keep the ledger in a binary store, with markdown as a
-projection published for humans, and to build tsk on platforms that already have
-momentum rather than compete at the storage layer.
+A git branch of Markdown and JSONL files merges by line, has no query and has no
+abstraction over remotes. The ledger is kept in a binary store, with markdown as a
+projection published for humans.
 
 Dolt 1.88.2 pushes a database to this repository over git from a Claude Code
 cloud session, once its data ref is a branch under `refs/heads/*`. Two writers
 merge rows and cells, a stale push is rejected, and a same-cell edit stops with a
 queryable conflict table.
 
-`persistence-and-sync.md` rejected Dolt for three reasons: a Go core
-reached from Rust, SQL tables against an append-only NDJSON design, and a per-actor
-log that avoids write contention. The first is answered by calling the `dolt` binary as
-tsk already calls `git`. The second is withdrawn, by the direction above.
-The third was a design, not a measured problem: the one recorded concurrency gap is a
-missing lock on same-clone writes, which neither design fixes.
-
-Beads was also considered as a substrate. It is a separate decision from Dolt, and it
-is not taken now.
+Dolt has a Go core, so tsk calls the `dolt` binary as it already calls `git`.
 
 ## Options considered
 
 | Option | What it is | Finding |
 |---|---|---|
-| A. Native Dolt behind a seam | A storage trait in the `tsk` binary. The git ledger stays one backend. Dolt is another, run as an external binary and synced over git on a `refs/heads/*` branch | Works from the cloud. Keeps tsk's distributed model. Reversible through the seam |
+| A. Native Dolt behind a seam | A storage trait in the `tsk` binary. Dolt is run as an external binary and synced over git on a `refs/heads/*` branch | Works from the cloud. Keeps tsk's distributed model. Reversible through the seam |
 | B. Beads for Navigation only | IDs, atomic claims and the ready queue from beads. tsk owns the rest beside it | Waits on a fork merging upstream. Two models in one store |
 | C. Propose tsk's concepts to beads and BDP | A Mission, Objective or Report Type as a BDP proposal | Costs days. Tests whether beads' users want tsk's ideas. Not a storage decision |
 | D. Run the token-saving experiment first | Test the four-dimension claim, then decide the store | The prior question. It does not block A |
@@ -52,9 +39,8 @@ is not taken now.
    external events are rows in a Dolt database. A mission briefing's body is a text
    column containing Markdown.
 2. **A storage seam in the `tsk` binary.** One trait names every read and write the
-   ledger supports. The current git-file ledger is the first implementation. Dolt is
-   the second. The seam is kept so the store can be swapped back, and so a beads
-   backend can be a third implementation later.
+   ledger supports, and the Dolt store implements it. The seam keeps the store
+   replaceable.
 3. **Dolt runs as an external binary**, as `git` does. tsk does not link Dolt.
 4. **Git stays the transport.** The Dolt database syncs to the repository's
    `tsk/ledger` branch, or a branch beside it, with `dolt remote add --ref
@@ -68,8 +54,7 @@ is not taken now.
 
 ## Consequences
 
-- The `SessionStart` hook installs the `dolt` binary as it installs `tsk`. The
-  download is 44 MB, 127 MB unpacked, and takes 2.5 seconds in a cloud session.
+- The `SessionStart` hook installs the `dolt` binary as it installs `tsk`.
 - `index.md` and the briefings stop being files an agent opens. `CLAUDE.md`, the
   skills and the user guide change to name the `tsk` commands that print them.
 - `tsk ledger push` becomes a Dolt commit and push with the same compare and swap. A
@@ -81,15 +66,11 @@ is not taken now.
 
 ## Potential future evolution: a server in place of branch storage
 
-Pi Durable's storage interface
-accepts a store the user already runs, such as Postgres.
-The same applies here: because the
-ledger sits behind the storage seam, a deployment that already runs a server could use
-it. In a corporate or enterprise setting, a Dolt server, or a tsk server, could replace
+Because the ledger sits behind the storage seam, a deployment that already runs a
+server could use it. In a corporate or enterprise setting, a Dolt server, or a tsk server, could replace
 the branch storage mechanism, so the ledger would need no `tsk/ledger` branch.
 
-This is a potential future evolution. Nothing here is decided or scheduled. Git stays the
-transport for now, because it needs no server, no account and nothing installed beyond
+Git stays the transport, because it needs no server, no account and nothing installed beyond
 `git` and `dolt`, and it works in a Claude Code cloud session. Open: Dolt's own server or
 a tsk server, whether a cloud session keeps the branch transport, and how the seam names a
 transport that is not git.

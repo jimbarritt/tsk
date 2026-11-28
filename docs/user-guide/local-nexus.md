@@ -38,7 +38,7 @@ is a bare repo that is the attached nexus, the command prints
 not. An empty bare repo keeps its folder, and the command sets its HEAD to `refs/heads/main`.
 
 The command runs the commands below, which create the local equivalent of an empty repo on
-GitHub. A machine with an older tsk runs them by hand:
+GitHub. To run them by hand:
 
 ```bash
 mkdir -p ~/.local/share/tsk
@@ -57,8 +57,7 @@ git init --bare --initial-branch=main ~/.local/share/tsk/nexus.git
 - `--initial-branch=main` sets the repo's default branch to `main`. Without the option, git
   uses the setting `init.defaultBranch` from your git config, and `master` when that is
   not set. tsk writes `nexus.json` to `main` and reads the default branch, so the two must
-  match. Set the branch here, so the result does not depend on a config setting. GitHub
-  sets `main` as the default branch of a new repo in the same way.
+  match. Set the branch here, so the result does not depend on a config setting.
 - The option needs git 2.28 or later.
 
 ## 3. Attach the nexus
@@ -69,15 +68,14 @@ git init --bare --initial-branch=main ~/.local/share/tsk/nexus.git
 tsk nexus add file://$HOME/.local/share/tsk/nexus.git
 ```
 
-This is the one command that differs from a nexus on GitHub: the address is a `file://`
-path. tsk stores the address in its user config. It keeps a bare clone of the nexus in
+The address is a `file://` path. tsk stores the address in its user config. It keeps a bare clone of the nexus in
 `~/.local/state/tsk/nexus/`, fetches into that clone on each command, and pushes ledger
 changes back to the address.
 
 ## The folders on disk
 
-This is the whole layout on a machine with a local nexus and two repos, `foo` and `bar`, after
-both have a ledger. The names `foo` and `bar` are the entry ids in `nexus.json`.
+The tree below shows a machine with a local nexus and two repos, `foo` and `bar`, that both
+have a ledger. The names `foo` and `bar` are the entry ids in `nexus.json`.
 
 ```
 ~/.local/share/tsk/                      XDG data directory: the files you keep
@@ -114,15 +112,12 @@ both have a ledger. The names `foo` and `bar` are the entry ids in `nexus.json`.
 - Each repo has one ledger home on the machine, however many clones and code worktrees of it
   you have. They share the home, its lock and its Dolt server.
 - The code repos contain no ledger data. `git worktree list` in `foo` lists no ledger folder,
-  `git for-each-ref` lists no ledger ref, and tsk adds no ledger object to its object database.
+  `git for-each-ref` lists no ledger ref, and tsk adds no ledger object to the object database of the code repo.
   The repo keeps three small files in `.git/`: `tsk-clone-id`, `tsk-repo-id` and `tsk-ledger-home`.
 - Everything under `~/.local/state/tsk/` can be rebuilt from the nexus, except a change you
   made and did not push. Run `tsk ledger push` before you delete a home.
 - `tsk ledger path` prints the `docs/` folder of the current repo. Do not edit the other
   folders by hand.
-- Before 0.70.0, tsk kept these folders in `~/.local/state/tsk/repos/<clone-id>/` and named the
-  nexus refs `ledgers/<repo-id>` and `ledgers/<repo-id>-docs`. The first ledger command of
-  0.70.0 moves them, with no step by hand (ADR 0035).
 
 ## 4. Install the plugins
 
@@ -221,22 +216,9 @@ backup copy only where you would keep the ledgers themselves.
 To move the ledgers to a nexus on a server later, push the folder's branches to the new
 nexus repo. That push also sends the ledgers off the machine.
 
-## Times
-
-Measured on the test machine, with a local nexus:
-
-| Command | Time |
-|---|---|
-| `tsk mission list` | 0.02 s |
-| `tsk task add` | 0.04 s |
-| `tsk ledger push` | 0.15 s |
-| `tsk ledger status` | 0.05 s |
-
 ## Known limits
 
-- **Concurrent writes.** Use tsk 0.69.0 or later. With an earlier release, two writes at
-  the same moment in one clone can fail with a Dolt `serialization failure`, or one can
-  replace the other with exit 0. From 0.69.0, writes in one clone run one at a time
+- **Concurrent writes.** Writes in one clone run one at a time
   (ADR 0034), and a push renumbers a task number that two clones both took.
 - **A repo with no origin.** `tsk ledger init` fetches the origin, so a repo with no
   origin is untested.

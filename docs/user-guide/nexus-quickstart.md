@@ -4,7 +4,7 @@ Use this page to give a repo a new ledger in a nexus. The full guide is
 [new-nexus-on-a-clean-machine.md](new-nexus-on-a-clean-machine.md). To copy a repo's
 existing ledger to a nexus, see [Copy an existing ledger to the nexus](#copy-an-existing-ledger-to-the-nexus).
 
-You need `tsk` 0.57.0 or later, `git` with push access to the nexus repo, and `dolt`
+You need `tsk`, `git` with push access to the nexus repo, and `dolt`
 2.5.0 or later (the plugin installs it).
 
 ## 1. Make the nexus repo, once
@@ -27,7 +27,7 @@ tsk nexus list
 
 ## 3. Create each repo's ledger
 
-You need `tsk` 0.57.0 or later for `tsk ledger init`. Run these in the repo:
+Run these in the repo:
 
 ```bash
 tsk ledger status
@@ -70,7 +70,7 @@ git ls-remote <nexus url>
 
 The status shows `refs branches (nexus)`. The nexus has the branches `ledgers/<repo-id>/ledger` and
 `ledgers/<repo-id>/docs`. The repo ID is the repo name in lower case. The ledger home on this
-machine is `~/.local/state/tsk/ledgers/<repo-id>`, one for every clone of the repo.
+machine is `~/.local/state/tsk/ledgers/<repo-id>`, shared by every clone of the repo.
 
 ## 4. Install the plugin and start
 
@@ -96,12 +96,12 @@ A cloud session finds the ledger only when both of these are set up:
 
 A new cloud session has only the opened repo attached, so the fetch of the nexus at
 session start fails. On the first turn the agent attaches the nexus with the `add_repo`
-tool, which `--nexus` pre-approves, and runs `tsk ledger fetch`, which fetches the nexus. See [session-start.md](session-start.md#a-cloud-session).
+tool, which `--nexus` pre-approves, and runs `tsk ledger fetch`. See [session-start.md](session-start.md#a-cloud-session).
 
 ## Copy an existing ledger to the nexus
 
 One command copies a ledger from a repo's own `tsk/ledger` and `tsk/docs` branches to the
-nexus (tsk 0.53.0 or later). Attach the nexus first (section 2), then in the repo:
+nexus. Attach the nexus first (section 2), then in the repo:
 
 ```bash
 tsk ledger push "Before the move"
@@ -115,8 +115,7 @@ The command:
 2. Copies origin's ledger ref and documents ref, with their full history, to
    `ledgers/<repo-id>/ledger` and `ledgers/<repo-id>/docs` in the nexus, through the bare clone
    of the clone's ledger home. It stops when either ref in the nexus points at a different
-   commit, and skips a ref that points at the same one. It also stops, with the delete command,
-   when the nexus has an old layout name or a backup ref of the same id. It pushes both refs
+   commit, and skips a ref that points at the same one. It pushes both refs
    in one atomic push, so the nexus is unchanged after a failed push. It then renames the ledger home of the
    repo to the home of the ledger in the nexus.
 3. Sets the repo's entry in `nexus.json` to `"ledger": "nexus"` with `ledger_refs` and the
@@ -156,13 +155,3 @@ tsk nexus remove-territory play
 ## Another repo
 
 Run section 3 in that repo. Run sections 1 and 2 once.
-
-## What this page was checked against
-
-An earlier section 3, with `tsk ledger fetch`, `tsk mission prefix` and
-`tsk nexus register-repo`, was run against a local bare repo as the nexus, with a repo that
-had a local origin. The ledger and its documents appeared as the branches `ledgers/app` and
-`ledgers/app-docs` in the nexus (the names of 0.69.0 and earlier; they are now
-`ledgers/app/ledger` and `ledgers/app/docs`). `tsk ledger init` in the nexus is covered by the
-integration tests of release 0.57.0. The current section 3 was not run by hand. Section 5
-and a push from a cloud session to a nexus on GitHub were not run.

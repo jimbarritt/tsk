@@ -8,14 +8,11 @@ Accepted.
 
 ## Context
 
-The ledger records its layout version. A `tsk` newer than the ledger upgrades the ledger
-on its first write. An older `tsk` then stops with `unsupported ledger version` and names
-`tsk self-update`. Several sessions share one ledger, and a session can be halfway
-through its work when another session upgrades the ledger. Before 0.18.0 that session
-stopped, and a person had to update `tsk` and run the command again.
+The ledger records its layout version. A `tsk` older than the ledger stops with
+`unsupported ledger version` and names `tsk self-update`. Several sessions share one
+ledger, and a session can be halfway through its work with a `tsk` older than the ledger.
 
-A command that fails because the ledger is newer warns and does the
-upgrade itself.
+A command that fails because the ledger is newer prints a warning and runs the update.
 
 ## Decision
 
@@ -29,15 +26,11 @@ upgrade itself.
 3. **A loop guard stops a second update** for the same command (`TSK_AUTO_UPDATED`). If
    the new binary still cannot read the layout, the command prints the error and one
    extra line, and stops.
-4. **It can be switched off.** `TSK_AUTO_UPDATE=never` or `TSK_NO_UPDATE_CHECK=1` keeps
-   the old behaviour.
-5. **A newer `tsk` upgrades the ledger on a write, never on a read.** Reading a ledger
-   never forces other sessions to update.
+4. **The update can be switched off.** With `TSK_AUTO_UPDATE=never` or
+   `TSK_NO_UPDATE_CHECK=1`, the command prints the error and stops.
 
 ## Consequences
 
-- A session in the middle of its work survives another session's upgrade of the ledger.
-- A binary released before 0.18.0 cannot update itself. Its sessions must be updated by
-  hand once.
-- A layout change can be applied in a session without a person choosing it. The warning line
-  says so, and the release notes name the change.
+- A session in the middle of its work continues when the ledger is newer than its `tsk`.
+- An update can be applied in a session without a person choosing it. The warning line
+  says so.

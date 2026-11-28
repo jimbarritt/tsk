@@ -1,20 +1,10 @@
 # Missions, threads and continuation
 
-How a session picks up work across a session boundary. Written for someone using this, not designing it. For the design
-behind it, see `docs/domain/session-continuation-design.md`; for the terms, see
+How a session picks up work across a session boundary. For the design behind it, see
+`docs/domain/session-continuation-design.md`. For the terms, see
 `docs/domain/ubiquitous-language.md`.
 
-## Contents
-
-- [Two stores, not one](#two-stores-not-one)
-- [Where each one lives](#where-each-one-lives)
-- [The commands](#the-commands)
-- [The skills](#the-skills)
-- [What happens at session start](#what-happens-at-session-start)
-- [A worked session](#a-worked-session)
-- [Rules that matter](#rules-that-matter)
-
-## Two stores, not one
+## Two stores: the artefacts and the ledger
 
 Work in a managed repo involves two separate stores, in two different places. They have names:
 see the Artefact and Ledger entries in `docs/domain/ubiquitous-language.md`.
@@ -31,12 +21,11 @@ ledger is written through the `tsk ledger` commands.
 
 The reason they are split: the ledger is data, not a line of development. Keeping it on
 its own branch means a change to what a mission records never appears in a diff of the
-artefacts, and vice versa. The artefacts are what a mission builds; the ledger is the
-account of the building.
+artefacts, and the reverse.
 
 ## Where each one lives
 
-**The artefacts**: wherever you cloned the repository. Nothing unusual.
+**The artefacts**: wherever you cloned the repository.
 
 **The ledger**: the ledger store, a Dolt database (a `dolt clone` of the ledger ref) at
 
@@ -49,9 +38,8 @@ nexus, so two clones of one repo on a machine, and its linked code worktrees, sh
 one lock and one Dolt working set: an uncommitted change in one clone is visible in the other.
 For a ledger in its repo, `<key>` is `_<clone-id>`, with `<clone-id>` minted once per clone and
 stored in that clone's `.git/tsk-clone-id`, so each clone has its own store, and renaming a
-clone directory does not orphan it. The ordinary checkout of the repository is the code worktree. The default backend
-needs the `dolt` binary, version 2.5.0 or later. The `git` backend keeps the ledger as files in a
-ledger worktree instead (see `docs/domain/ledger-layout.md`).
+clone directory does not orphan it. The ordinary checkout of the repository is the code worktree. The ledger
+needs the `dolt` binary, version 2.5.0 or later (see `docs/domain/ledger-layout.md`).
 
 The store contains records, as tables. You read and write them with the `tsk mission`,
 `tsk task`, `tsk decision` and `tsk question` commands. `tsk mission list` lists the
@@ -103,7 +91,7 @@ The `tsk` binary provides these. Use them rather than running git against
 | `tsk thread start [<mission-id>]` | Mints and binds a thread, for a mission or with none | Writes and pushes |
 | `tsk thread set mission <mission-id> [<thread-id>]` | Attaches a mission to a thread, or changes it; `--none` removes it | Local store only |
 | `tsk thread pause` | Appends a continuation state entry | Writes and pushes |
-| `tsk thread resume [--take-over]` | Loads a thread's latest continuation state entry. Fails for a thread that another session has open, and the message names the holder. `--take-over` resumes it anyway | Binds in the local store only (0.24.0) |
+| `tsk thread resume [--take-over]` | Loads a thread's latest continuation state entry. Fails for a thread that another session has open, and the message names the holder. `--take-over` resumes it anyway | Binds in the local store only |
 | `tsk thread list` | Prints one JSON object per thread. `state` is `paused` or `held`, and `holder` names the session that has the thread, or is null | None beyond a fetch |
 | `tsk thread detach` | Removes this session's binding | Local store only |
 | `tsk thread binding` | Prints the current binding, if any, and the actor this session or worktree is registered as | None beyond a fetch |
@@ -112,12 +100,12 @@ The `tsk` binary provides these. Use them rather than running git against
 | `tsk actor attach <name>` | Attaches this session or worktree to an existing robot and creates no actor. Exits 1 for an unknown name | Local store only |
 | `tsk actor name` | Prints the actor this session or worktree is registered as | None |
 | `tsk actor list` | Lists the actors with their kind, state (`free`, or `busy (holds <thread id> <mission>)` while the robot has a thread), missions, and the sessions and worktrees registered as each | None |
-| `tsk thread next [--open <id>,...]` | Prints `bound:<thread-id>` for a bound session, else the robot question. `--open` takes the cloud sessions that are not archived | None. Never fetches |
+| `tsk thread next` | Prints `bound:<thread-id>` for a bound session, else the robot question | None. Never fetches |
 | `tsk thread guard` | Stop hook check for a binding; starts a background publish when the store contains unpushed changes | None. Never fetches |
 | `tsk thread session-start` | SessionStart hook: fetches the ledger, exports `$TSK_LEDGER_WT` | Updates the ledger store |
 
-To read the path, use `tsk ledger path`. `tsk ledger fetch` also refreshes, so calling
-it merely to find out where the ledger store is counts as a write.
+To read the path, use `tsk ledger path`. `tsk ledger fetch` also refreshes the ledger
+store, so it counts as a write.
 
 ## The skills
 
@@ -127,7 +115,7 @@ Actor entries in `docs/domain/ubiquitous-language.md`.
 
 **`/start-thread <mission>`** mints a thread for a mission and binds this session or
 code worktree to it. If a binding already exists, it reports the binding and points you at
-`/resume-thread` instead, because that case is a resume, not a start.
+`/resume-thread` instead, because that case is a resume.
 
 **`/pause-thread`** runs one command, `tsk thread pause --bound`, and reads three
 verification lines it prints (`code: clean`, `code pushed: yes`, `ledger: pushed`). It
@@ -148,9 +136,8 @@ this is where we are at: <summary of the handover note>
 
 then asks whether to continue. When the session start context already shows the thread and
 its latest entry, the agent writes that summary at once and runs no command until you
-confirm. Take-over is additive: a different actor can bind to a
-thread that someone else worked. That prints a warning naming the other actors and
-proceeds, rather than failing.
+confirm. A different actor can bind to a thread that someone else worked. The command
+prints a warning that names the other actors and proceeds.
 
 ## What happens at session start
 
@@ -169,8 +156,7 @@ a session ID and source does the work, and a second run exits with no output.
    and the context gives that step.
 2. Resolves the current binding, a row of the ledger's `bindings` table: the row of the
    cloud session ID (`CLAUDE_CODE_REMOTE_SESSION_ID`) if there is one, otherwise the row
-   of the code worktree (`<clone-id>/<worktree-name>`). A `tsk-thread-id` marker file
-   from an older tsk becomes a row the first time a command resolves it.
+   of the code worktree (`<clone-id>/<worktree-name>`).
 3. Prints the next step for the agent: run `/resume-thread <id>` when a binding is
    found. With no binding, it prints the robot question: which robot this session is, from
    every robot, the free ones first, and what to work on. `tsk thread next` prints the
@@ -221,22 +207,19 @@ hidden. The session then takes a new thread or no thread. See
 [session-start.md](session-start.md).
 
 `tsk thread next` and the session start report to a bound session that another session has
-its thread open, and print an instruction not to work it. A pause entry with no timestamp (written before timestamps) counts as
-a pause at 2026-11-14T00:00:00Z, so a binding older than that does not keep the thread open.
+its thread open, and print an instruction not to work it.
 
 ## Rules that matter
 
-- **Edit mission files inside `$TSK_LEDGER_WT`, then run
+- **Write records and documents with the `tsk` commands, then run
   `tsk ledger push "<message>"`.** That is the only sanctioned way to change what a mission
   says.
 - **Do not run `git fetch`, `git push`, `git reset` or `git rebase` against
-  `tsk/ledger` by hand**, including for a read-only check. To check the branch
-  directly, spell it out: `git fetch origin refs/heads/tsk/ledger` (or
-  `refs/tsk/ledger` for a custom ref), then read `FETCH_HEAD`.
+  `tsk/ledger` by hand**, including for a read-only check (ADR 0028).
 - **To undo local ledger changes that are not pushed, run `tsk ledger status` to see
   them and `tsk ledger discard`.** Never `dolt reset` or `git reset` by hand.
 - **A script that needs to push to `tsk/ledger` calls `tsk ledger push`**
-  rather than inlining the same git sequence. One copy of that logic, in one place.
+  rather than inlining the same git sequence.
 - **Commit code work to `main` directly.** No development branch, no pull request unless
   asked.
 - **`/pause-thread` is run manually, by a human, in this operating context.** No

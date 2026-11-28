@@ -2,8 +2,7 @@
 
 Reference for the tsk ledger: the Dolt database that contains its records, the second branch
 that contains its documents, where the ledger lives, the ref that contains it, and the
-commands that read and write it. The files backend that kept the whole ledger as files
-in a git branch was removed in 0.16.0: see [File ledger (removed)](#file-ledger-removed).
+commands that read and write it.
 
 Depends on: `docs/domain/session-continuation-design.md` (threads, bindings and
 continuation state), `docs/adr/0008-the-ledger-data-lives-on-an-ordinary-branch-not-a-custom-ref.md`,
@@ -15,10 +14,8 @@ continuation state), `docs/adr/0008-the-ledger-data-lives-on-an-ordinary-branch-
 ## Contents
 
 - [Dolt backend](#dolt-backend)
-- [Moving the state](#moving-the-state)
 - [Mission commands](#mission-commands)
 - [Task, decision and question commands](#task-decision-and-question-commands)
-- [File ledger (removed)](#file-ledger-removed)
 - [Location and ref](#location-and-ref)
 - [`missions/`](#missions)
 - [Threads](#threads)
@@ -29,33 +26,19 @@ continuation state), `docs/adr/0008-the-ledger-data-lives-on-an-ordinary-branch-
 - [Writing to the ledger](#writing-to-the-ledger)
 - [External event commands](#external-event-commands)
 - [Session start command](#session-start-command)
-- [Script outputs](#script-outputs)
 
 ## Dolt backend
 
-The default ledger backend stores the ledger's data in a Dolt database and its documents
+The ledger backend stores the ledger's data in a Dolt database and its documents
 as Markdown files on a second branch, both synced over git. The decisions are in
-[ADR 0014](../adr/0014-dolt-is-the-ledger-store-behind-a-storage-seam.md) and
-[ADR 0015](../adr/0015-the-files-backend-is-removed.md). The documents are files on the
+[ADR 0014](../adr/0014-dolt-is-the-ledger-store-behind-a-storage-seam.md). The documents are files on the
 branch `tsk/docs` (see [Documents](#documents)). The ledger refs, the nexus rules and the
 local-only files are described from [Location and ref](#location-and-ref) on.
 
 ### Backend
 
 A `LedgerStore` trait in the `tsk` binary names every read and write the ledger supports.
-The Dolt store is its one implementation (ADR 0015 kept the trait and removed the second
-one). There is no backend setting. A ledger is a Dolt database.
-
-The files backend was selected by `[ledger] backend = "git"` in the user config or by
-`TSK_LEDGER_BACKEND=git`. A `tsk` that finds either set to `git` prints one line and
-exits with status 1:
-
-```
-error: the files ledger backend was removed in 0.16.0; use tsk 0.15.1 to read an old file ledger
-```
-
-The environment value wins over the config, and an empty value counts as unset. Any value
-other than `git` is ignored.
+The Dolt store is its one implementation. A ledger is a Dolt database.
 
 ### Location
 
@@ -72,17 +55,16 @@ The state directory is organised like this:
 ├── nexus/                       tsk's bare clone of the nexus
 ├── harnesses/<clone-id>/        harness instance state
 ├── repos/<clone-id>/            per-clone files: harness-names, robot-signing-key,
-│                                robot-allowed-signers, hooks/, legacy-leftovers/
-├── migrate.lock                 the lock of the move of the state of 0.69.0 and earlier
+│                                robot-allowed-signers, hooks/
 └── ledgers/
     └── <key>/                   one ledger home per repo (a ledger copy)
-        ├── .tsk-home            marker: layout, nexus identity, clones moved in
+        ├── .tsk-home            marker: layout, nexus identity
         ├── git/                 tsk's bare clone: the ledger and documents objects and refs
         ├── ledger-db/           the Dolt database
         ├── ledger/              worktree of git/ for the Dolt file remote
         ├── docs/                worktree of git/ for the documents
         ├── scratch/             input documents that stay out of the ledger
-        └── push.lock ledger-ref remote-tips dolt-server.* remote-move.last ...
+        └── push.lock ledger-ref remote-tips dolt-server.* ...
 ```
 
 - **The ledger key.** For a ledger in a nexus it is the nexus entry id. Every clone and every linked
@@ -107,12 +89,11 @@ The state directory is organised like this:
 - **A moved state directory is repaired.** When a worktree's `.git` file names a missing
   directory, `git worktree repair` runs, and the store's `origin` URL follows the new path.
 
-- `tsk ledger path` prints the path. `$TSK_LEDGER_WT` names it. It creates nothing unless
-  there is state of 0.69.0 or earlier to migrate.
-- The clone has one remote, `origin`. On the `file-remote` transport (the default from
-  0.21.0) its URL is `file://<home>/ledger`, a directory that `tsk` keeps as a worktree of
+- `tsk ledger path` prints the path. `$TSK_LEDGER_WT` names it. It creates nothing.
+- The clone has one remote, `origin`. On the `file-remote` transport (the default) its URL is
+  `file://<home>/ledger`, a directory that `tsk` keeps as a worktree of
   the home's bare clone (see [Transport](#transport)).
-  On the older `git-remote` transport it is added with `--ref refs/tsk/ledger` for an
+  On the `git-remote` transport it is added with `--ref refs/tsk/ledger` for an
   in-repo ledger, or `--ref refs/tsk/ledgers/<repo-id>` for a nexus ledger, or the
   `refs/heads/...` form of either on a ledger that uses branches (see
   [Location and ref](#location-and-ref)). Its URL is `git+<remote url>`, with the remote
@@ -157,8 +138,8 @@ gives the reasons.
 
 | Transport | What the ledger ref contains | The store's `origin` | Who talks to origin |
 |---|---|---|---|
-| `file-remote` (default from 0.21.0) | A Dolt `file://` remote directory: `manifest`, table files, `.tsk-transport`, `.gitignore`. Zero-byte `LOCK` and `oldgen/LOCK` files are ignored by git | `file://<state>/tsk/ledgers/<key>/ledger` | `tsk`, with `git fetch` and `git push`. Dolt reads and writes a local directory |
-| `git-remote` (before 0.21.0, a fallback) | Dolt's own git blobstore | `git+<remote url>` with `--ref` | Dolt, through git processes it starts |
+| `file-remote` (the default) | A Dolt `file://` remote directory: `manifest`, table files, `.tsk-transport`, `.gitignore`. Zero-byte `LOCK` and `oldgen/LOCK` files are ignored by git | `file://<state>/tsk/ledgers/<key>/ledger` | `tsk`, with `git fetch` and `git push`. Dolt reads and writes a local directory |
+| `git-remote` | Dolt's own git blobstore | `git+<remote url>` with `--ref` | Dolt, through git processes it starts |
 
 - `.tsk-transport` contains the text `file-remote`. A ref without it contains the `git-remote`
   layout. The store's transport is the URL scheme of its `origin` remote. For a
@@ -167,15 +148,9 @@ gives the reasons.
 - A new ledger uses `file-remote`. `TSK_LEDGER_TRANSPORT=git-remote` makes a new ledger use
   `git-remote`; any other value but `file-remote` is an error. The variable has no effect
   on a clone of a ledger that exists: the ref sets it.
-- The directory `ledger` (named `ledger-remote` before 0.70.0) is a detached worktree of the
+- The directory `ledger` is a detached worktree of the
   home's bare clone, as `docs` is. A fetch resets it to origin's commit, so anything in it that origin lacks is dropped. A new ledger
   starts it from an orphan commit that contains `.tsk-transport` and `.gitignore`.
-- The manifest version stays at 8. No table changed. A `tsk` older than 0.21.0 cannot read
-  a `file-remote` ref and is expected to stop with a Dolt error, not with `unsupported ledger version`.
-- `tsk ledger migrate-transport` converts a `git-remote` ledger once (see [Transport](#transport)). A store
-  on `git-remote` whose origin now contains a `file-remote` ref is moved to it on its next fetch
-  that finds the ref changed: it points `origin` at the directory and keeps its commits,
-  including those not pushed.
 
 ### Tables
 
@@ -183,30 +158,29 @@ A `mission_id` column in any table below contains the internal ID of a mission, 
 
 | Table | Columns | Content |
 |---|---|---|
-| `manifest` | `k` varchar(64), primary key; `v` text | The manifest keys as rows: `version`, `repo_id` for a nexus ledger, `mission_prefix` when set, and `ledger_id` (version 12), a UUID that names the ledger in `urn:tsk:ledger:<ledger-id>`. The `version` row is `15`. |
-| `threads` | `thread_id` varchar(64), primary key; `briefing_path` varchar(1024), null; `mission_id` varchar(64), null | One row per thread. `mission_id` is the internal ID of the mission the thread works (the code itself for a mission with no record), and is null for a thread with no mission. Every command reads it through `missions.code`, so a renamed mission shows its new ID. `briefing_path` is the mission's briefing document, stored only when the mission has no record. There is no foreign key from `mission_id` to `missions`, because a thread made before mission records names a mission with no record. A thread made before version 5 has a null `mission_id`: tsk derives it from the file name of `briefing_path` (`M-EXAMPLE-AA-04` from `M-EXAMPLE-AA-04-official-ledger.md`) and never writes it back. |
-| `continuation_entries` | `thread_id` varchar(64); `seq` int; `entry` longtext. Primary key (`thread_id`, `seq`) | One row per continuation state entry, `seq` from 1. `entry` is the JSON line, in the format of [`continuation-state.jsonl`](#threadsthread-idcontinuation-statejsonl). |
-| `thread_bindings` | `instance` varchar(255), primary key; `kind` enum(`cloud`, `worktree`); `thread_id` varchar(64); `registered_at` varchar(32) | One row per bound harness instance, of either kind (version 12, ADR 0030; `bindings`, with the column `actor`, from version 8 to 11, and `cloud_session_bindings` below 8). A cloud session has the session ID (`cse_...`) as its key. A local code worktree has `<clone-id>/<worktree-name>` as its key: the ID in `.git/tsk-clone-id`, a slash, and `main` for the main worktree or the name of the linked worktree. A bind sets or replaces the instance's row. `thread stop` deletes every row that names the stopped thread. There is no foreign key to `threads`. |
-| `actors` | `name` varchar(200), primary key; `kind` enum(`human`, `robot`); `registered_at` varchar(32); `uid` varchar(36), unique (version 12) | One row per actor: a human or a robot. The `uid` is the identity every link names (ADR 0030): minted at `tsk actor register` for a new name, and derived from the name at the upgrade to version 12, so two clones that upgrade on their own write the same value. The name can change; `actor_names` keeps the history. Nothing deletes a row. Version 9. |
-| `instances` | `instance` varchar(255), primary key; `kind` enum(`cloud`, `worktree`); `actor_name` varchar(200); `registered_at` varchar(32) | One row per harness instance that registered as an actor before version 12. Since version 12 an actor belongs to a session (`session_actors`), and `tsk actor register` still writes this row so a reader of the older link finds it; nothing else reads it except the fallback of `tsk actor name` on an instance that has no recorded session. Its key is the one `bindings.actor` contains: the session ID of a cloud session, or `<clone-id>/<worktree-name>` of a code worktree. `tsk actor register` sets or replaces the instance's row. There is no foreign key to `actors` or to `bindings`. A registration is separate from a binding: an instance may be registered and unbound, or bound and unregistered. Version 9. |
-| `sessions` | `session` varchar(255), primary key; `instance` varchar(255); `kind` enum(`cloud`, `worktree`); `started_at` varchar(32) | One row per session that ran `tsk thread session-start`. Its key is the session URN, `urn:tsk:session:<harness>:<id>` (ADR 0029): the harness that minted the ID, then the ID. A cloud session is named by the cloud session ID, which is also its instance key. Any other session is named by the ID the harness gives its hook. `instance` and `kind` are the instance key and the kind of the harness instance the session ran in, as `instances` and `bindings` contain them. A code worktree runs many sessions, one for each start and each `/clear`, so this table maps a session back to its instance. A second start of the same session changes nothing. There is no foreign key. `tsk session find` and `tsk session list` read it. Version 11. |
-| `actor_names` | `actor_uid` varchar(36); `name` varchar(200); `from_at` varchar(32); `until_at` varchar(32), null. Primary key (`actor_uid`, `from_at`) | One row per name an actor has had: from `from_at` until `until_at`, which is null for the name it has now. `tsk actor register` adds the first row of a new actor; the upgrade to version 12 adds one open row per existing actor. Version 12. |
-| `session_actors` | `session` varchar(255); `actor_uid` varchar(36); `role` enum(`primary`, `supporting`); `joined_at` varchar(32). Primary key (`session`, `actor_uid`) | The actors of a session (ADR 0030): one primary, any number supporting. `tsk actor register` makes the registering actor the primary of the current session; `tsk actor join <uid> [--primary]` adds one. The session start copies the rows of the session a new session continues from. The upgrade to version 12 gives every recorded session the actor its instance was registered as, as primary. Version 12. |
+| `manifest` | `k` varchar(64), primary key; `v` text | The manifest keys as rows: `version`, `repo_id` for a nexus ledger, `mission_prefix` when set, and `ledger_id`. `ledger_id` is a UUID that names the ledger in `urn:tsk:ledger:<ledger-id>`. The `version` row is `15`. |
+| `threads` | `thread_id` varchar(64), primary key; `briefing_path` varchar(1024), null; `mission_id` varchar(64), null | One row per thread. `mission_id` is the internal ID of the mission the thread works, or the code itself for a mission with no record. It is null for a thread with no mission. Every command reads it through `missions.code`, so a renamed mission shows its new ID. `briefing_path` is the mission's briefing document, stored only when the mission has no record. There is no foreign key from `mission_id` to `missions`, because a thread may name a mission with no record. When `mission_id` is null, tsk derives it from the file name of `briefing_path` and never writes it back. For example, `M-EXAMPLE-AA-04` comes from `M-EXAMPLE-AA-04-official-ledger.md`. |
+| `continuation_entries` | `thread_id` varchar(64); `seq` int; `entry` longtext. Primary key (`thread_id`, `seq`) | One row per continuation state entry, `seq` from 1. `entry` is the JSON line, in the format of [continuation entries](#continuation-entries). |
+| `thread_bindings` | `instance` varchar(255), primary key; `kind` enum(`cloud`, `worktree`); `thread_id` varchar(64); `registered_at` varchar(32) | One row per bound harness instance, of either kind (ADR 0030). A cloud session has the session ID (`cse_...`) as its key. A local code worktree has `<clone-id>/<worktree-name>` as its key. The clone ID is in `.git/tsk-clone-id`, and the name is `main` for the main worktree or the name of the linked worktree. A bind sets or replaces the instance's row. `thread stop` deletes every row that names the stopped thread. There is no foreign key to `threads`. |
+| `actors` | `name` varchar(200), primary key; `kind` enum(`human`, `robot`); `registered_at` varchar(32); `uid` varchar(36), unique | One row per actor: a human or a robot. The `uid` is the identity every link names (ADR 0030): minted at `tsk actor register` for a new name. The name can change; `actor_names` keeps the history. Nothing deletes a row. Version 9. |
+| `instances` | `instance` varchar(255), primary key; `kind` enum(`cloud`, `worktree`); `actor_name` varchar(200); `registered_at` varchar(32) | One row per harness instance that registered as an actor. An actor belongs to a session (`session_actors`). `tsk actor register` also writes this row. Only the fallback of `tsk actor name` on an instance that has no recorded session reads it. Its key is the instance key: the session ID of a cloud session, or `<clone-id>/<worktree-name>` of a code worktree. `tsk actor register` sets or replaces the instance's row. There is no foreign key to `actors` or to `thread_bindings`. A registration is separate from a binding: an instance may be registered and unbound, or bound and unregistered. Version 9. |
+| `sessions` | `session` varchar(255), primary key; `instance` varchar(255); `kind` enum(`cloud`, `worktree`); `started_at` varchar(32) | One row per session that ran `tsk thread session-start`. Its key is the session URN, `urn:tsk:session:<harness>:<id>` (ADR 0029). The URN names the harness that minted the ID, then the ID. A cloud session is named by the cloud session ID, which is also its instance key. Any other session is named by the ID that the harness gives its hook. `instance` and `kind` name the harness instance of the session. A code worktree runs one session for each start and each `/clear`, so this table maps a session to its instance. A second start of the same session changes nothing. There is no foreign key. `tsk session find` and `tsk session list` read it. |
+| `actor_names` | `actor_uid` varchar(36); `name` varchar(200); `from_at` varchar(32); `until_at` varchar(32), null. Primary key (`actor_uid`, `from_at`) | One row per name an actor has had, from `from_at` until `until_at`. `until_at` is null for the current name. `tsk actor register` adds the first row of a new actor. |
+| `session_actors` | `session` varchar(255); `actor_uid` varchar(36); `role` enum(`primary`, `supporting`); `joined_at` varchar(32). Primary key (`session`, `actor_uid`) | The actors of a session (ADR 0030): one primary, any number supporting. `tsk actor register` makes the registering actor the primary of the current session; `tsk actor join <uid> [--primary]` adds one. The session start copies the rows of the session a new session continues from. |
 | `external_events` | `position` bigint, primary key; `envelope` longtext | The external event queue, `position` from 1. `envelope` is the JSON line, in the format of the [event envelope](#event-envelope). |
 | `watermark` | `id` int, primary key; `processed_through` bigint; `updated_at` varchar(32) | One row, `id` 1, the processed position of the queue. No row reads as `0`. It replaces `watermark.json`. |
-| `missions` | `id` varchar(64), primary key; `code` varchar(64), null, unique; `name` varchar(255); `category` enum(`operational`, `administrative`); `status` enum(`todo`, `in-progress`, `done`), default `todo`; `parent` varchar(64), null, foreign key to `missions(id)`; `purpose`, `decision_authority` longtext, null; `next_objective`, `next_task`, `next_question`, `next_constraint`, `next_out_of_scope` int, default 1 | One row per mission. `id` is the internal ID: every other table names the mission by it, and it never changes. `code` is the mission ID a person types and sees, such as `M-EXAMPLE-BI`; a rename changes `code` and nothing else, and a `code` that is null reads as the `id`. A mission made before layout 10 has its first ID as both. A mission made from layout 10 on has a random UUID as `id`. Empty text is stored as null. Each `next_` column is the number the next objective outcome, task, question, constraint or out-of-scope item gets. It only grows, so a number is never reused. A ledger below version 7 has two more columns, `constraints_text` and `out_of_scope` (longtext, null), in place of the last two counters. |
+| `missions` | `id` varchar(64), primary key; `code` varchar(64), null, unique; `name` varchar(255); `category` enum(`operational`, `administrative`); `status` enum(`todo`, `in-progress`, `done`), default `todo`; `parent` varchar(64), null, foreign key to `missions(id)`; `purpose`, `decision_authority` longtext, null; `next_objective`, `next_task`, `next_question`, `next_constraint`, `next_out_of_scope` int, default 1 | One row per mission. `id` is the internal ID. It never changes, and every other table names the mission by it. `code` is the mission ID a person types and sees, such as `M-EXAMPLE-BI`. A rename changes `code` and nothing else. A null `code` reads as the `id`. A new mission has a random UUID as `id`. Empty text is stored as null. Each `next_` column is the number of the next item of its kind. The counter only grows, so a number is never reused. |
 | `mission_constraints` | `mission_id` varchar(64), foreign key to `missions(id)`; `seq` int; `text` longtext. Primary key (`mission_id`, `seq`) | One row per constraint of a mission, one line each. |
 | `mission_out_of_scope` | `mission_id` varchar(64), foreign key to `missions(id)`; `seq` int; `text` longtext. Primary key (`mission_id`, `seq`) | One row per out-of-scope item of a mission, one line each. |
 | `objective_outcomes` | `mission_id` varchar(64), foreign key; `seq` int; `outcome` longtext; `met` boolean, default false. Primary key (`mission_id`, `seq`) | One row per objective outcome. |
 | `mission_blocks` | `mission_id` varchar(64), foreign key; `blocked_by_id` varchar(64), foreign key to `missions(id)`. Primary key of both | One row per block. Whether a block still applies is derived, never stored. |
-| `mission_documents` | `mission_id` varchar(64), foreign key; `path` varchar(1024); `doc_id` varchar(8), null (version 14); `role` enum(`intelligence`, `report`, `design`). Primary key (`mission_id`, `path`); unique key (`mission_id`, `doc_id`) | One row per document a mission links. `doc_id` is the id in the file name of the document, and it is the link. `path` is the path the file has now, kept so an older reader still finds it, and it is refreshed when the document is renamed. |
-| `tasks` | `mission_id` varchar(64), foreign key to `missions(id)`; `seq` int; `description` longtext; `status` enum(`todo`, `in-progress`, `done`), default `todo`; `ext_tracking_id` varchar(255), null (version 15). Primary key (`mission_id`, `seq`) | One row per task. The ID `T-nn` is `seq` zero padded to two digits. `ext_tracking_id` is the URN of the task's ticket in an external tracker, `urn:tsk:ext:ticket:<system>:<id>`, or null. |
+| `mission_documents` | `mission_id` varchar(64), foreign key; `path` varchar(1024); `doc_id` varchar(8), null; `role` enum(`intelligence`, `report`, `design`). Primary key (`mission_id`, `path`); unique key (`mission_id`, `doc_id`) | One row per document a mission links. `doc_id` is the id in the file name of the document, and it is the link. `path` is the path the file has now, and it is refreshed when the document is renamed. |
+| `tasks` | `mission_id` varchar(64), foreign key to `missions(id)`; `seq` int; `description` longtext; `status` enum(`todo`, `in-progress`, `done`), default `todo`; `ext_tracking_id` varchar(255), null. Primary key (`mission_id`, `seq`) | One row per task. The ID `T-nn` is `seq` zero padded to two digits. `ext_tracking_id` is the URN of the task's ticket in an external tracker, `urn:tsk:ext:ticket:<system>:<id>`, or null. |
 | `task_blocks` | `mission_id` varchar(64); `task_seq` int; `blocked_by_seq` int. Primary key of all three. Foreign keys (`mission_id`, `task_seq`) and (`mission_id`, `blocked_by_seq`) to `tasks(mission_id, seq)` | One row per task block. Both tasks belong to one mission. Whether a block still applies is derived, never stored. |
 | `decisions` | `mission_id` varchar(64), foreign key to `missions(id)`; `seq` int; `text` longtext; `decided_by` varchar(255); `decided_on` date; `task_seq` int, null; `adr_path` varchar(1024), null. Primary key (`mission_id`, `seq`). Foreign key (`mission_id`, `task_seq`) to `tasks(mission_id, seq)` | One row per decision. `seq` orders the decisions and has no label. `decided_on` is the UTC date of the command. `adr_path` is the path of an ADR in the code repository, relative to its root, or null. It has no foreign key: the ADR is a file in another repository's tree. |
 | `questions` | `mission_id` varchar(64), foreign key to `missions(id)`; `seq` int; `text` longtext; `status` enum(`open`, `answered`), default `open`; `answer` longtext, null; `answered_by` varchar(255), null; `answered_on` date, null; `asked_on` date. Primary key (`mission_id`, `seq`) | One row per question. The ID `Q-nn` is `seq` zero padded to two digits. |
 
-There is no `documents` table. A version 1 ledger had one, and
-[`tsk ledger migrate-docs`](#moving-the-documents-out-of-dolt) moves its rows to files.
+There is no `documents` table. Documents are files on `tsk/docs`.
 
 The binary writes every text value as a hex literal, `CONVERT(X'...' USING utf8mb4)`,
 and sends SQL to `dolt sql` on stdin. It sets two environment variables on every `dolt`
@@ -216,17 +190,16 @@ call:
 - `DOLT_REMOTE_INFO_BRANCH` to an empty string. Without it, each `dolt push` to a git
   remote also writes a branch `__dolt_remote_info__` containing one file, `DOLT_REMOTE.md`,
   with the data ref, its head commit and a timestamp. No tsk command reads that branch.
-  The variable is not in Dolt's documentation. Measured with Dolt 1.88.2 and 2.5.0, with the same result: a name sets
-  the branch's name, and an empty string writes no branch. The conformance suite checks
+  The variable is not in Dolt's documentation. A name sets the branch's name, and an
+  empty string writes no branch. The conformance suite checks
   that after a push the remote has no branch other than the ledger ref.
 
 The binary also sets git protocol version 0 for every `git` process it starts, and for
 the `git` processes that `dolt` starts for it. It adds the entry `protocol.version=0`
 to `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` in the child's
 environment, after any entries the user already set. The user's own git configuration
-stays as it is. Version 2 sends two HTTP requests for a fetch with nothing new, and
-version 0 sends one; a fetch of this ledger from origin took 2.65 s on version 2 and 1.9 s on
-version 0 (median of 6 interleaved runs). The setting is not added in two cases:
+stays as it is. A fetch with nothing new then sends one HTTP request. The setting is
+not added in two cases:
 
 - `TSK_GIT_PROTOCOL=default`, for a server that rejects version 0.
 - A `protocol.version` entry in the user's own `GIT_CONFIG_COUNT` list, which is kept.
@@ -241,7 +214,7 @@ process.
 [ADR 0018](../adr/0018-a-local-dolt-server-per-ledger-store-behind-a-switch.md) adds a
 second way to read and write the same store, which `tsk` uses unless the switch is set off
 (`TSK_DOLT_SERVER=off`, or `[ledger] server = "off"` in the user config; the environment
-wins; the default is on since 0.29.0, and off in 0.23.0 to 0.28.x). Where the server cannot
+wins; the default is on). Where the server cannot
 start, the command falls back to `dolt sql` and prints one `note:` line. `tsk config
 ledger-server` prints the switch and writes it.
 
@@ -264,13 +237,12 @@ ledger-server` prints the switch and writes it.
 - **When it is replaced.** A command probes the socket with `select 1` (5 s). If the connection fails or the server is stale: the files are cleared and a server starts. Silent: the processes are killed with
   `SIGKILL` and a server starts. `tsk thread session-start` does this check first, in the
   background, so a cloud session that woke from hibernation finds a live server.
-- **When it stops.** After `TSK_DOLT_SERVER_IDLE_SECS` (1800 since 0.25.0; 120 before) with no connection, or when
+- **When it stops.** After `TSK_DOLT_SERVER_IDLE_SECS` (default 1800) with no connection, or when
   the store directory is removed, or on `tsk ledger server stop`.
 - **The command line beside it.** While the server runs, `dolt` opens the store read only:
   reads work and print typed JSON, and a write fails with `database is read only`. A
   `tsk` with the switch off stops the server of a store when its first write fails.
-  A `tsk` older than 0.23.0 does not, so it needs `tsk ledger server stop` or
-  `tsk self-update`. A person who writes with `dolt` runs `tsk ledger server stop` first.
+  A person who writes with `dolt` runs `tsk ledger server stop` first.
 - **Commands.** `tsk ledger server status|start|stop`.
 
 ### Documents
@@ -289,18 +261,13 @@ need a branch of their own. Any tool can open them: GitHub, an editor, `marq`.
 | First commit | An orphan commit containing `README.md` ("Documents of the tsk ledger. Written by tsk ledger doc put.") and the seed `index.md`, made with git plumbing |
 | Manifest | None. The documents branch has no manifest |
 
-Before 0.70.0 the nexus ref was `ledgers/<repo-id>-docs`, because git cannot contain both
-`ledgers/<repo-id>` and `ledgers/<repo-id>/docs` as refs: one would be a file and the other a
-directory. With the data ref at `ledgers/<repo-id>/ledger` the folder contains both refs, and the
-`-docs` name is gone (see [Moving the state](#moving-the-state)).
-
 The worktree, the refresh and the compare-and-swap push (`cli/src/ledger/fetch.rs` and
 `push.rs`) run with the documents ref. The path rules are those of a file in git: no
 absolute path, no `..`, no `.git` component. No name is reserved.
 
 #### The id of a document
 
-From layout 14 a document has its own identity in its file name: an id of 8 lowercase
+A document has its own identity in its file name: an id of 8 lowercase
 hexadecimal characters, unique within the ledger, at the end of the name and before the last
 extension. `missions/administrative/M-EXAMPLE-AA/report-renaming-missions-2026-10-25.3f2a9c1e.md`
 is the document with the id `3f2a9c1e`. A name with no extension ends in `.<id>`. The URN is
@@ -313,8 +280,8 @@ the file changes the path and keeps the id, so `tsk ledger doc mv` rewrites the 
 links and no link is lost. A document written without an id (`doc put missions/x/report.md`)
 gets a minted one, drawn again when the ledger already uses it. Every command that takes a
 document accepts the path with the id, the path without it, or the id alone. A path without
-the id names the file in the same directory that has the name with an id, so a second `doc put
-missions/x/report.md` rewrites `missions/x/report.<id>.md`. The two seed files of a new
+the id names the file in the same directory that has that name with an id. A second `doc put
+missions/x/report.md` therefore rewrites `missions/x/report.<id>.md`. The two seed files of a new
 branch, `README.md` and `index.md` with their seed text, have no id.
 
 Seven commands read and write the documents:
@@ -322,19 +289,19 @@ Seven commands read and write the documents:
 | Command | Effect |
 |---|---|
 | `tsk ledger doc get <ref>` | Prints the body of the document `<ref>` names. |
-| `tsk ledger doc put <path> [<file>]` | Stores the content of `<file>`, or stdin when no file is given, as the document at `<path>`, and prints the path it has, with its id. Writes the documents worktree only. |
+| `tsk ledger doc put <path> [<file>]` | Stores the content of `<file>`, or stdin when no file is given, as the document at `<path>`. It prints the path with its id. It writes the documents worktree only. |
 | `tsk ledger doc list [<prefix>]` | Prints each document path under `<prefix>` (all when omitted) and its id, aligned (`-` for a file with no id). `--porcelain` separates them with a tab. |
 | `tsk ledger doc rm <ref>` | Removes the document. Writes the documents worktree only. |
 | `tsk ledger doc mv <ref> <path>` | Renames the file, keeps the id, and updates `path` in `mission_documents` for every mission that links the id. |
 | `tsk ledger doc path <ref>` | Prints the absolute path of the document's file, for opening it in another tool. Exits 1 with `error: no such document: <ref>` when it is absent. |
-| `tsk ledger doc log [<ref>]` | Prints the commits of the local documents branch, newest first: the short id, the date, the author and the subject, tab-separated. With `<ref>`, only the commits that changed that file. Fetches nothing. |
+| `tsk ledger doc log [<ref>]` | Prints the commits of the local documents branch, newest first. Each line has the short id, the date, the author and the subject, tab-separated. With `<ref>`, only the commits that changed that file. Fetches nothing. |
 
 `tsk mission link <mission> <ref> --role <role>` links by the id the reference names.
 `tsk mission list <id> --json` prints `path`, `id`, `urn` and `role` for each linked document.
 
 `doc put` and `doc rm` do not push to the remote. `tsk ledger push "<message>"` does.
 
-`tsk thread start` takes a mission ID, or none. It fails on an ID that has no mission record. With no ID it mints a thread with no mission. `tsk thread set mission` applies the same check. A ledger from before the mission records also accepts a briefing document at `missions/<category>/<ID>-<slug>.md`.
+`tsk thread start` takes a mission ID, or none. It fails on an ID that has no mission record. With no ID it mints a thread with no mission. `tsk thread set mission` applies the same check.
 
 `tsk ledger fetch` refreshes both stores: the Dolt database, then the documents
 worktree. It creates the worktree when it is absent. It fails on a worktree with
@@ -370,7 +337,7 @@ source: user (<config>/tsk/hooks/pre-docs-commit)
 | Arguments | The changed document paths, relative to the documents worktree, one argument each. A deleted document is not passed. |
 | Current directory | The documents worktree. |
 | Environment | `TSK_DOCS_WORKTREE` is the absolute path of the documents worktree. |
-| Output | Passed through unchanged. On exit 0 stdout and stderr go to the same streams of `tsk`. On a non-zero exit both go to stderr of `tsk`, followed by one `error:` line that names the hook and the exit status. |
+| Output | Passed through unchanged. On exit 0, stdout and stderr go to the same streams of `tsk`. On a non-zero exit, both go to stderr of `tsk`. One `error:` line then names the hook and the exit status. |
 | Skip | `TSK_SKIP_DOC_CHECK=1` in the environment. `tsk` then prints `note: TSK_SKIP_DOC_CHECK is set; skipped the documents hook <path>` on stderr. |
 
 The hook runs at two points:
@@ -398,13 +365,8 @@ state directory of the clone, whatever contains the ledger.
 
 ### Git hooks in the ledger worktrees
 
-Before 0.70.0 the documents worktree and the ledger transport worktree were linked worktrees
-of the managed clone of the code repo, so `git rev-parse --git-common-dir` in them was the code
-repo's `.git`, and git would run the code repo's hooks (`pre-commit`, `commit-msg`,
-`pre-push`, `post-checkout` and the rest) for the commits, merges, checkouts and pushes
-`tsk` makes there. They are worktrees of the ledger home's bare clone now, which has no hooks,
-and the rule stays as a second guard. A hook written for the code (a lint of staged Markdown,
-say) stopped `tsk ledger push` before it pushed anything. `tsk` therefore starts every git process of
+The documents worktree and the ledger transport worktree are worktrees of the ledger home's
+bare clone, which has no hooks. As a second guard, `tsk` starts every git process of
 the ledger with `core.hooksPath` set to `/dev/null`, so no git hook runs for them. The
 setting is set in the environment (`GIT_CONFIG_COUNT` and its keys, the way `gitenv.rs` sets
 `protocol.version`), so the arguments of the command stay the plain ones and the setting
@@ -519,8 +481,8 @@ runs for a counter whose rows were renumbered, and for a counter that both clone
 without a collision. A counter never decreases, so a number that a removal freed is not
 reused.
 
-A conflict that is not a counter cell, such as both clones editing one field, keeps the
-old behaviour. The push exits 1 and names the tables. The renumbering commit is dropped
+A conflict that is not a counter cell, such as both clones editing one field, stops the
+merge. The push exits 1 and names the tables. The renumbering commit is dropped
 with the merge, so the local rows keep the numbers the clone gave them. A mission that
 both clones created is a conflict of its own, and its rows are not renumbered. There is
 no flag to turn renumbering off.
@@ -557,15 +519,6 @@ Origin  2 data commits and 1 document commit to fetch (tsk ledger fetch)
   table prints its non-zero counts as `N added`, `N modified` and `N deleted`, joined by
   `, `; `schema changed` stands alone for a table whose rows did not change and follows the
   counts when both did. A document prints `added`, `modified` or `deleted`.
-- A schema upgrade has its own detail line. A write on a ledger below the newest layout
-  upgrades it, which changes the `manifest` row and the schema of some tables. When the
-  local manifest version differs from the version on origin (as of the last fetch), the
-  first detail line is `data  upgrade  schema upgraded to version N (origin has M)`. The
-  `manifest` line and every table line whose only change is its schema go. A table whose
-  schema changed keeps its line only for rows that differ in a column the table had before,
-  so a row the upgrade touched is not counted as an edit. The upgrade line counts as one
-  change in the headline. Nothing is labelled when origin contains no ledger yet, or when the
-  versions are the same.
 - Commits made and not pushed (ahead) are counted over data and documents together. After
   the changes they print as `        plus N commits not pushed` (8 spaces); with no changes
   the headline is `Local   N commits not pushed`.
@@ -573,7 +526,11 @@ Origin  2 data commits and 1 document commit to fetch (tsk ledger fetch)
   with a zero count is left out, and one commit is singular.
 - When the fetch fails, one line is written to stderr (`note: could not fetch ...; reporting from what is local`), and `Origin` shows `unknown`.
 
-`tsk ledger status --local` makes no network call. It prints the `Local` block and `Origin  not checked (--local)`, and with `--porcelain` the two remote lines read `not checked`. A refresh, `status`, `thread list` and `thread session-start` first run one `git ls-remote` of both ledger refs and skip the fetch when both tips match the tips last fetched, which are recorded in `<home>/remote-tips` after each successful fetch. When `ls-remote` fails, they fetch as before. A clone with no ledger store, or no record of a fetch, runs one `git fetch` of both refs instead (into `refs/tsk-fetch/ledger` and `refs/tsk-fetch/docs` of the home's bare clone), because it has to fetch both whatever origin contains. `thread pause`, `thread start`, `thread binding` and `ledger push` run neither: on a store with a file remote and a record of both refs, the record stands in for the answer, and a push that finds origin moved is rejected and retried after a fetch (0.22.0).
+`tsk ledger status --local` makes no network call. It prints the `Local` block and `Origin  not checked (--local)`, and with `--porcelain` the two remote lines read `not checked`. A refresh, `status`, `thread list` and `thread session-start` first run one `git ls-remote` of both ledger refs. They skip the fetch when both tips match the tips last fetched. Each successful fetch records those tips in `<home>/remote-tips`. When `ls-remote` fails, they fetch.
+
+A clone with no ledger store, or no record of a fetch, runs one `git fetch` of both refs instead. The fetch writes `refs/tsk-fetch/ledger` and `refs/tsk-fetch/docs` in the home's bare clone, and gets both refs whatever origin contains.
+
+`thread pause`, `thread start`, `thread binding` and `ledger push` run neither command. On a store with a file remote and a record of both refs, the record stands in for the answer. A push that finds origin moved is rejected and retried after a fetch.
 
 `tsk ledger status --porcelain` prints one fact per line, tab-separated where a line has
 columns, with no header. This is the stable form for scripts and agents:
@@ -601,11 +558,9 @@ docs	remote	up to date
 
 In the porcelain form:
 
-- A schema upgrade prints `data<TAB>upgrade<TAB>schema upgraded to version N`, first among
-  the `data` lines, with no origin version.
 - `data` and `docs` each print `clean` or `local changes`, then one line per change. A
   Dolt table line is `data`, the table, and the counts of rows added, modified and
-  deleted. A table whose schema changed but whose rows did not prints `schema changed` in place of the counts (`data<TAB>missions<TAB>schema changed`); one that changed both prints the counts, then `schema changed`. A document line is
+  deleted. A table whose schema changed but whose rows did not prints `schema changed` in place of the counts, as in `data<TAB>missions<TAB>schema changed`. A table that changed in both ways prints the counts, then `schema changed`. A document line is
   `docs`, `A`, `M` or `D`, and the path, sorted by path.
 - A change (in both forms) is a difference between the working state and the merge base of the local and
   remote branches. A local commit that origin lacks is listed as well as an uncommitted
@@ -668,15 +623,12 @@ the commit ids, and `tsk ledger doc log <ref>` the commits of one file.
   it prunes it.
 - The rewritten branch has a file `.tsk-erased` at its root, with one line per erase: the
   erased commit, the documents tip before the erase, the time, and the command (`erase` or
-  `rewrite-emails`). A line of an older tsk has no command. It names commits only.
-  `tsk ledger doc list` does not list it.
+  `rewrite-emails`). `tsk ledger doc list` does not list it.
 - A fetch or a push in a clone whose documents `HEAD` contains an erased commit replaces the
   copy with the new tip when the clone has no local document commit or change, and prints a
   note. With local work it stops with an error, and pushes and rebases nothing, because a
   rebase would replay the erased commit. Save the documents, run `tsk ledger discard --yes`,
   and write them again.
-- A tsk without this check rebases onto the new tip and can push the erased commit back.
-  Update every clone before an erase.
 - A record that links a removed document keeps the link. The command names the id of each
   removed document.
 
@@ -727,420 +679,32 @@ push.
   local work, and the command exits with an error when it does.
 - The data ref needs no marker. Its checkout is reset to the fetched tip at every fetch, and
   the trees do not change.
-- A tsk without the marker check rebases local documents onto the new tip and can publish the
-  old emails again. Update every clone before the push.
 - The emails of the Dolt commits inside the data and the `Co-authored-by` lines of messages
   stay as they are.
 
 ### Manifest version
 
-The move of the ledger state and of the nexus refs (0.70.0, ADR 0035) does not change the
-manifest. The version stays `15`, `DOLT_SUPPORTED_VERSIONS` is unchanged, and no table
-changed, because the Dolt data is the same. The number 16 in the marker of a nexus entry
-(see [Moving the state](#moving-the-state)) is the generation of the ref layout of the
-entry, not a manifest version. A bump would also make every older tsk that uses a
-ledger in its repo update for no reason, and would not protect a nexus ledger,
-because an older tsk never reads the new refs.
+The `version` row of the `manifest` table is `15`. A `tsk` that finds a version above the
+highest one it supports stops with `unsupported ledger version N`.
 
-The `version` row of the `manifest` table is `15` for a ledger whose `tasks` have
-`ext_tracking_id`, `14` for a ledger whose documents have an id in
-the file name and whose `mission_documents` has `doc_id`, `13` for a ledger whose `tasks`,
-`decisions` and `questions` have a `uid` column, `12` for a ledger with `thread_bindings`,
-`actors.uid`, `actor_names`, `session_actors` and the manifest key `ledger_id` (ADR 0030),
-`11` for a ledger with the `sessions` table and the bindings still in `bindings`, `10` for a
-ledger with `missions.code` and no `sessions` table, `9` for a ledger with the `actors` and
-`instances` tables, `8` for a ledger whose bindings, of cloud sessions and of code
-worktrees, are rows of `bindings` and that has no actor tables, `7` for a ledger whose constraints
-and out of scope are tables of their own with the bindings still in `cloud_session_bindings`, `6` for a ledger whose `decisions` table has
-`adr_path`, `5` for a ledger whose `threads` table has
-`mission_id`, `4` for a ledger with the mission, task, decision and question tables and the
-older `threads` table, `3` for a ledger with the mission tables only, and `2` for a
-ledger whose documents are files on `tsk/docs` and that has no mission tables. The Dolt
-backend accepts versions 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 and 15. Version 1 is a ledger that still keeps its
-documents in a `documents` table.
+The column `tasks.ext_tracking_id` contains the external ticket of a task:
 
-- A version 1 ledger makes every command fail except `tsk ledger fetch`,
-  `tsk ledger path` and `tsk ledger migrate-docs`. The error reads: `error: this ledger stores its documents in Dolt (version 1). Run tsk ledger migrate-docs to move them to the tsk/docs branch.` `tsk ledger fetch` refreshes the database only and prints a note.
-- A version 2 ledger works for everything it did before. The mission read commands behave
-  as an empty mission set and write nothing. The first mission write command creates the
-  mission, task, decision and question tables, adds `mission_id` to `threads` and makes
-  `briefing_path` nullable, and sets the `version` row to `10` in the same local Dolt
-  change as the mission, so `tsk ledger push` publishes both. The tables are created in
-  their newest shape.
-- A version 3 ledger works for everything it did before. The task, decision and question
-  read commands behave as if the mission had none, and write nothing. The first write
-  command of any of the four kinds (`mission`, `task`, `decision` or `question`) adds the
-  columns `next_task` and `next_question` to `missions`, creates the four new tables, alters
-  `threads` as above and sets the `version` row to `10` in the same local Dolt change as the
-  record, so `tsk ledger push` publishes both. A write that fails a check upgrades nothing.
-- A version 4 ledger works for everything it did before. `thread list` derives each
-  thread's mission ID from its briefing path. The first write that needs the new column
-  alters `threads` and sets the `version` row to `10` in the same local Dolt change:
-  `tsk thread start`, `tsk thread set mission`, and a mission, task, decision or question write.
-  Reads, `thread skip` and a `thread pause` upgrade nothing, and neither does a write that fails.
-  A version 2, 3, 4, 5 or 6 ledger takes the whole chain of changes up to version 11 at its first
-  such write.
-- A version 5 ledger works for everything it did before. `decision list` prints `-` as the
-  ADR path of every decision, and `mission list --json` prints `adr` as null. The first
-  write of any of the four kinds adds `decisions.adr_path` with
-  `alter table decisions add column` and the later steps, and sets the `version` row to `10`
-  in the same local Dolt change as the record. Reads, and a write that fails (a path that is not a
-  file included), upgrade nothing. `tsk ledger status` labels the upgrade; see
-  [Status and discard](#status-and-discard).
-- A version 6 ledger works for everything it did before. `mission constraint list` and
-  `mission out-of-scope list`, and the `constraints` and `out_of_scope` arrays of
-  `mission list --json`, read the two old text columns of `missions` and split them by the
-  line rule below. Reads, and a write that fails, upgrade nothing. The first write of
-  any kind that changes a mission or a thread (`mission`, `task`, `decision`, `question`,
-  and `thread start` or `thread set mission`) does these in one local Dolt change with the
-  record:
-  1. adds `next_constraint` and `next_out_of_scope` to `missions`, and creates
-     `mission_constraints` and `mission_out_of_scope`;
-  2. turns each non-empty line of `constraints_text` into a `mission_constraints` row, and
-     of `out_of_scope` into a `mission_out_of_scope` row. The line rule: split at line
-     breaks, trim each line, skip a line that is empty, number the rest from 1 in order;
-  3. sets each counter to the number after the last item, or sets it to 1 for a mission
-     with no item;
-  4. drops `constraints_text` and `out_of_scope`;
-  5. sets the `version` row to `10`, after the bindings step and the actor step below.
-  The same step runs for a ledger at version 3, 4 or 5, in the same chain. `tsk ledger
-  status` labels the upgrade, and shows the new list rows as added rows of the two tables.
-- A version 7 ledger works for everything it did before. The bindings are read from
-  `cloud_session_bindings` as cloud rows: `thread binding`, `thread guard`,
-  `thread session-start`, `thread resume` and `thread list` see them, and a read upgrades
-  nothing. A worktree has no row there, so the older `tsk-thread-id` marker file still
-  binds it until a write. The first write that changes a binding (`thread start`,
-  `thread resume`, `thread detach`, `thread stop`, or the marker migration in
-  [`tsk-thread-id`](#tsk-thread-id)) does these in one local
-  Dolt change with the write:
-  1. creates `bindings`;
-  2. copies every `cloud_session_bindings` row into it as kind `cloud`;
-  3. drops `cloud_session_bindings`;
-  4. sets the `version` row to `10`.
-  The same step ends the chain for a ledger at version 2 to 6, and for the first write of
-  any other kind that upgrades it. A write that fails upgrades nothing. `tsk ledger
-  status` labels the upgrade and does not show the copied rows as changes.
-- A version 8 ledger works for everything it did before. It has no actor: `tsk actor name`
-  prints `no actor registered`, `tsk actor list` prints nothing, `thread list` prints
-  `null` as the `name` of every actor, and a read upgrades nothing. The first write that
-  changes a binding or a registration (`tsk actor register`, `thread start`, `thread
-  resume`, `thread detach`, `thread stop`, or the marker migration in
-  [`tsk-thread-id`](#tsk-thread-id)) creates `actors` and `instances`, both empty, and sets
-  the `version` row to `10` in the same local Dolt change as the write. The same step ends
-  the chain for a ledger at version 2 to 7, after the bindings step. `tsk ledger status`
-  labels the upgrade.
-- A version 9 ledger works for everything it did before. A mission has no `code`: every
-  command reads the `id` as the mission ID, and `mission list --json` prints it as `uid`.
-  A read upgrades nothing. The first write that changes a mission or a thread adds the column
-  `missions.code` after `id`, sets it to the `id` of every mission, adds the unique index
-  `missions_code_unique`, and sets the `version` row to `10`, in the same local Dolt change
-  as the write. The step adds a column and an index and rewrites no key, so two clones that
-  each upgrade write the same change and Dolt merges them. The same step ends the chain for
-  a ledger at version 3 to 8. `tsk ledger status` labels the upgrade.
-- A `tsk` binary from before version 11 does not support the version. It stops at its manifest
-  check with `unsupported ledger version 11`, before it writes. The binary needs updating.
-- **Automatic update (tsk 0.18.0 and later).** A command that fails with `unsupported ledger
-  version N`, where N is above the highest layout this tsk supports, prints `warning: this
-  ledger is at layout N and this tsk (X) supports up to M. Updating tsk now.` to stderr,
-  runs the update that `tsk self-update` runs, then replaces itself with the same command
-  line run by the updated binary. The re-run keeps stdin and stdout, and its exit status
-  is the command's. The update step finds the new binary by the path the command was
-  invoked by, then by the canonical path of the running binary. The re-run sets
-  `TSK_AUTO_UPDATED=1`. If the error still happens, the command stops with the original
-  error and `tsk was updated but still does not support layout N; update it by hand: tsk
-  self-update`. If the update fails, or the version does not rise, the command prints that
-  error, then the original one, and exits 1.
-  - `tsk thread session-start` and `tsk thread guard` never update. They have timeouts,
-    and a Cargo update compiles for about a minute. They behave as before.
-  - `TSK_AUTO_UPDATE=never` or `TSK_NO_UPDATE_CHECK=1` keeps today's behaviour for every
-    command. `TSK_AUTO_UPDATE=always` is the default.
-  - Only the unsupported-layout error starts an update. A network error or a merge
-    conflict never does.
-  - A tsk that is newer than the ledger reads the old layout and upgrades it on its first
-    write. Nothing upgrades on a read, and nothing here runs for that direction.
-  - A binary released before 0.18.0 does not update itself. It stops with the error, and
-    the person runs `tsk self-update`.
-  - Tests set `TSK_TEST_MODE=1` and `TSK_SELF_UPDATE_CMD=<script>`. The update step then
-    runs the script, with the installed tsk path as `$1`, instead of the real update.
+- `tsk task set <mission> <task> ext-tracking-id <value>` sets the column. The value is
+  `urn:tsk:ext:ticket:<system>:<id>` or the bare form `<system>:<id>`, which is stored as the
+  full URN. The system starts with a lower-case letter and contains lower-case letters, digits
+  and hyphens. The ID is not empty and has no whitespace and no colon. Any other value fails and nothing is written. The value `none` clears the column.
+- `tsk task list` prints the ID part of the URN (for example `TEAM1-546`) in a last column,
+  and `-` for a task with no ticket. `mission list --json` prints `ext_tracking_id` for each
+  task: the URN, or null.
 
-- A version 11 ledger (and every lower one, after the steps above) works for everything it
-  did before: the bindings are read from `bindings`, an actor has no `uid`, and `tsk ledger
-  id` exits 1. The first write of any kind that upgrades it (a record, a thread, a
-  registration, a bind) runs the version 12 step in the same local Dolt change: `actors`
-  gains `uid`, filled from the MD5 of each name; `thread_bindings` is created, every
-  `bindings` row is copied into it under the column `instance`, and `bindings` is dropped;
-  `actor_names` gets one open row per actor; `session_actors` gets a primary row for each
-  recorded session whose instance registered an actor; and the manifest gets
-  `ledger_id`, a UUID from the MD5 of the root commit hash. Every value is a function of
-  what the ledger contains, so two clones that upgrade on their own write the same change and
-  Dolt merges them. `tsk ledger status` labels the upgrade and does not show the copied
-  rows as changes. A session start never upgrades: on a ledger below 12 it records the
-  session and no actors.
+### A changed ledger key
 
-- A version 12 ledger works for everything it did before: a task, a decision and a question
-  have no uid, the JSON output has no `urn` for them, and a read upgrades nothing. The first
-  write of any kind that upgrades it adds the column `uid` varchar(36) to `tasks`,
-  `decisions` and `questions`, and fills it from the MD5 of the kind, the mission ID and the
-  number, in the same local Dolt change as the write. Every value is a function of what the
-  ledger contains, so two clones that upgrade on their own write the same change and Dolt merges
-  them. A row written later gets a uid from `uuid()` at its first insert, and an update of the
-  row does not name the column, so a renumbering (ADR 0022) keeps it. The column has no unique
-  key.
-
-- A version 13 ledger works for everything it did before: its documents have no id in the file
-  name, and `mission list --json` prints no `id` or `urn` for a linked document. A read
-  upgrades nothing, and shows each link as the upgrade will set it. The upgrade has two
-  parts, which keep two clones consistent because each is a function of the path alone:
-  1. **The Dolt change.** `mission_documents` gains `doc_id` and the unique key
-     `mission_documents_doc_unique`. Each row gets the id of its path, the first 8 hexadecimal
-     characters of the MD5 of `urn:tsk:document-path:<path>`, and its `path` gains the id
-     before the last extension. A path that already has an id keeps it. A thread whose
-     `briefing_path` is a document moves the same way. The rows are written with the schema
-     change, in the first Dolt write that upgrades the ledger, so two clones that upgrade on
-     their own write the same change and Dolt merges them.
-  2. **The files.** The renames are a change of the documents branch, which Dolt cannot contain.
-     A read of a document (`doc get|list|path`, `mission link`) renames nothing, so it never
-     leaves a dirty worktree that `tsk ledger fetch` would refuse: a file with no id keeps
-     its name, a reference to it by path, by the path with the id it will get, or by that id
-     still resolves, and `doc list` prints `-` for its id. A write of a document (`doc put`,
-     `mv`, `rm`) first upgrades a ledger still below 14 with the Dolt change, then renames
-     every file that has no id to the name with the id of its path. `tsk ledger push` on a
-     ledger at 14 does the same renames before it commits the documents. A push of a ledger
-     below 14 upgrades nothing. The step is idempotent: a file that has an id is left alone,
-     so a clone whose branch is already renamed, or whose rename was interrupted, does
-     nothing or finishes. The two seed files of a new branch (`README.md` and `index.md` with
-     their seed text) are not renamed, and a write of one gives it the id of its path. Two
-     clones that rename on their own make the same renames, so the second push rebases the
-     same change onto the first. `tsk ledger push` sends the documents first, so a link never
-     names a file the remote lacks.
-
-- A version 14 ledger works for everything it did before: its tasks have no
-  `ext_tracking_id`, and `task list` and `mission list --json` show no ticket for any task. A
-  read upgrades nothing. The first Dolt write that upgrades the ledger runs the version 15
-  step in the same local Dolt change: `tasks` gains `ext_tracking_id` (varchar(255), null),
-  with no value in any row. The step only adds a column, so two clones that upgrade on their
-  own write the same change and Dolt merges them. A `tsk` binary from before version 15 stops
-  at its manifest check with `unsupported ledger version 15`, before it writes.
-  - `tsk task set <mission> <task> ext-tracking-id <value>` sets the column. The value is
-    `urn:tsk:ext:ticket:<system>:<id>` or the bare form `<system>:<id>`, which is stored as the
-    full URN. The system starts with a lower-case letter and holds lower-case letters, digits
-    and hyphens. The ID is not empty and has no whitespace and no colon. Any other value is
-    refused and nothing is written. The value `none` clears the column.
-  - `tsk task list` prints the ID part of the URN (for example `TEAM1-546`) in a last column,
-    and `-` for a task with no ticket. `mission list --json` prints `ext_tracking_id` for each
-    task: the URN, or null.
-
-### Migration from the file ledger
-
-`tsk ledger migrate-to-dolt` was removed with the files backend. To move an old file
-ledger to Dolt, use `tsk` 0.15.1, the last release that has the command, then update. A `tsk` that finds a file ledger on the ledger ref stops with an
-error for this case.
-
-### Moving the transport
-
-`tsk ledger migrate-transport` converts a ledger whose ref contains the `git-remote` layout.
-It runs in one clone, once.
-
-1. It refreshes the store. A store whose origin already contains a `file-remote` ref is moved to
-   it and the command prints `migrated-transport:already`.
-2. It stops with exit 1 for a version 1 ledger (run `tsk ledger migrate-docs` first) and
-   for a store that contains commits origin lacks (run `tsk ledger push` first).
-3. It resets `ledger` to the ref's tip, removes the old tree, and pushes the
-   store's history into it through a temporary Dolt remote. It adds `.tsk-transport` and
-   `.gitignore` and commits.
-4. It pushes that commit to the ledger ref with a plain `git push`. The commit's parent is
-   the old tip, so the old content is replaced by a normal commit. A rejected push means
-   origin moved: nothing changed, run the command again.
-5. It points the store's `origin` at the directory, fetches, and checks that `origin/main`
-   equals the store's `HEAD`.
-
-It prints `migrated-transport:file-remote` and the commit the ref now contains. Notes go to
-stderr. Update every `tsk` first: a binary older than 0.21.0 cannot read the result.
-`tsk ledger migrate-docs` works on a store that uses `git-remote` only.
-
-### Moving the documents out of Dolt
-
-`tsk ledger migrate-docs` moves a version 1 Dolt ledger's documents from the `documents`
-table to files on `tsk/docs`. It steps through:
-
-1. Refreshes the database without the version 1 error. A version 2 ledger stops here
-   with `the documents are already on the tsk/docs branch`.
-2. Reads every row of `documents` with `select path, body`. A path that cannot be a file
-   (absolute, `..`, `.git`), two rows that name one file, a file that is also a directory
-   and a path or body that is not valid UTF-8 stop the command, naming the path. Nothing
-   is changed.
-3. Creates or refreshes the documents worktree and writes each row as a file at its path.
-   A file that already contains the body is left alone. One that contains a seed file of a new
-   branch is replaced. One that contains anything else stops the command before any file is
-   written, so a rerun after a partial failure compares and then continues.
-4. Commits on the documents branch with the message `Move the documents out of Dolt`, and
-   reads every file back from that commit to compare it with the rows. A difference stops
-   the command before any push.
-5. Checks the ledger ref has not moved. In the database, drops the `documents` table,
-   creates the mission, task, decision and question tables and sets the `version` row to `4` in one Dolt commit, `Move the documents to the tsk/docs
-   branch`.
-6. Pushes the documents branch, checks the ledger ref again, then pushes the Dolt data.
-7. Prints `migrated-docs:<count>`, with counts on stderr.
-
-`--dry-run` does steps 1 to 4, removes the documents worktree it created, prints
-`dry-run:ok`, and drops and pushes nothing. When a push fails after step 5, the drop stays
-committed locally, and `tsk ledger push` publishes both branches in the right order.
-
-### Moving the state
-
-0.70.0 (ADR 0035) migrates the ledger out of the code repo in two parts. Both run by themselves
-at the first ledger command of the new tsk. Neither needs a step by hand. The local migration
-is phase L, and the move of the refs in a nexus is phase R.
-
-#### Phase L: the state of the machine, with no network
-
-`DoltStore::open`, `tsk ledger path` and every other command that finds the home call
-`home::open`. It looks for state of 0.69.0 or earlier: a directory `ledger-db`, `docs` or
-`ledger-remote` in `<state>/repos/<clone-id>/`, the worktrees registered in the code repo and
-`refs/tsk-fetch/*`. With none, and with `.git/tsk-ledger-home` present, it makes no git call.
-
-The ledger key is read from the store's recorded ref: `ledgers/<id>` names the nexus entry,
-`tsk/ledger` names the clone. When the ref cannot be read (a store with a database and no
-recorded ref, or no store at all), a command that has no location migrates nothing, and the
-first command that has the ledger location finishes the move.
-
-Three locks, always in this order: `<state>/migrate.lock`, the push lock of the old store,
-the push lock of the home. After the first lock, a process looks again, so a second process
-that waited finds nothing to do. The steps, each probing its own state, so a run that stopped is
-finished by the next one (`TSK_TEST_MIGRATE_STOP_AFTER=<step>` stops a process after a step, for the
-tests):
-
-1. `servers`: stop the Dolt servers of the old and the new place.
-2. `git`: make the bare clone.
-3. `dolt`: `rename` the database into the home. Commits, unpushed commits and the working set
-   move as they are. When the home has a database already (a second clone of one repo), the
-   copy is folded in (below).
-4. `docs` and `ledger`: import the legacy worktree's commit into the bare
-   clone with no network (the code repo's object directory is an alternate for one `repack`,
-   which copies only what the refs of the bare clone point at, and a pin ref keeps
-   them), add a worktree of the bare clone at that commit, and copy every file over
-   it. A modified, deleted or untracked file stays so. A worktree that git cannot read (a
-   dangling `.git` link) is renamed untouched into the leftovers, and the normal fetch makes
-   the new one.
-5. `url`: rewrite `remotes.origin.url` in Dolt's `repo_state.json` to the new `ledger`
-   directory, after the directory exists, so both sides canonicalise the same way (a
-   state root reached through a symlink included). The remote-tracking branch stays, so
-   unpushed commits stay recognised.
-6. `scratch`: move `scratch` and the background log. Drop the caches that tsk rebuilds
-   (`remote-tips`, `ledger-refs`, the server files).
-7. `verify`: compare every copied worktree to its source, file by file: kind, executable
-   bit, size and bytes, `.git` apart. A difference stops the move before anything is
-   removed, with `stopped at verify`, and the next run copies again.
-8. `unregister`: rename each legacy directory into `<state>/repos/<clone-id>/legacy-leftovers/`.
-   Remove only the administrative directories under the code repo's `.git/worktrees/` whose
-   `gitdir` points into the old state directory (a global `git worktree prune` would also
-   drop a worktree of the user's own that no longer exists). Delete `refs/tsk-fetch/ledger` and
-   `refs/tsk-fetch/docs`. Print the path and the size of the leftovers once.
-9. `finish`: write `.tsk-home` (the nexus identity and the clone ids moved in), write
-   `.git/tsk-ledger-home`, and remove the journal and the file that names the home a move is
-   going to (`.legacy-key` in the clone state directory, written before the first step so a run
-   that stopped finds its way back).
-
-`repos/<clone-id>` stays: it contains the per-clone files. Nothing removes a directory
-recursively. The error of a failed step reads `error: moving the ledger state of this clone
-to <home> stopped at <step>: <cause>. Nothing was lost; run the command again.` No
-command continues over a half state: the legacy directories stay until the move ends.
-
-**A second copy of one repo's ledger.** The first clone to upgrade migrates its copy. A later
-copy is folded in under both locks, and every step can run again: commit the working set
-of both stores (Dolt fails to merge into a dirty working set, and the commit lets a failed
-merge abort with nothing lost); push the copy through a scratch Dolt file remote into the
-home's store (a database cannot be another database's remote); merge with the renumbering of
-ADR 0022; read `dolt_conflicts` and `dolt_constraint_violations`, never the exit status. A
-conflict, or a copy of a different ledger (another `ledger_id`), is set aside. In every case
-the copy is renamed into `<home>/preserved/<clone-id>/`, and tsk prints the path and the
-cause. A second copy of the documents becomes one commit that is merged into the shared
-worktree. After a conflict, the commit stays under `refs/tsk/preserved/<clone-id>` in the bare clone.
-A later copy of the documents is folded in only after the first copy there passes the
-`verify` check: a clone whose migration stopped before it (`docs.started` in its journal, no
-`docs.verified`) makes the later clone stop with `has not finished`, and a copy that passed the
-check is not compared again when its move resumes.
-
-**A changed key.** When the ledger of a clone resolves to another home than the one it used,
+When the ledger of a clone resolves to another home than the one it used,
 the old home is inspected. Unpushed Dolt commits, uncommitted rows, uncommitted documents or
 documents commits not pushed stop the command: `this clone has unpushed ledger work in <home> and the ledger now resolves to <home>. Run tsk nexus move-ledger, or tsk ledger discard there, then run the command again.` A store with no rows and only its creation commits, and a
 pushed home, are left and named in a note. `tsk nexus move-ledger` renames the home of the
 ledger in the repo to the home of the ledger in the nexus, points its store at the new
 directory and ref, and writes `.git/tsk-ledger-home`.
-
-#### Phase R: the refs in a nexus
-
-Runs for a nexus location only, in the resolution of the location. It does nothing, and starts
-no network call, when the entry has the marker, or when the store was made for the new
-names. `tsk ledger fetch` reads the remote's refs of the ledger even then, to find documents
-that an older tsk wrote to the old name. Otherwise it reads the remote with one
-`git ls-remote` of the new, old and backup names of both modes, and takes the home lock
-before it reads, so a second process waits for the first. If the ledger exists on the other refs
-only, it writes nothing and the mismatch error follows.
-
-The data pair and the documents pair are migrated one after the other, the data pair first. With `n` the
-new ref, `o` the old ref and `b` the backup ref of one pair:
-
-| n | o | b | action |
-|---|---|---|---|
-| present | absent | absent | settled |
-| present | absent | present | delete `b` when `n` contains its commit, else error naming both |
-| present | present | any | data pair: error (git cannot store both). Documents pair: a stray ref, below |
-| absent | present | absent | migrate |
-| absent | present | present, `b == o` | move |
-| absent | present | present, `b != o` | stop: error naming both tips, nothing moved or deleted |
-| absent | absent | present | resume: put `b` at `n`, then delete `b` |
-| absent | absent | absent | no ledger for this pair |
-
-A new ledger, and a first documents commit, are never made while `o` or `b` exists for the
-pair. The move:
-
-1. Fetch `o` into a pin ref of the bare clone and push `<tip>:<b>`: the backup.
-2. One push with a lease on each old tip: `git push --force-with-lease=<o>:<tip> <remote>
-   :<o> <tip>:<n>`. Git cannot hold `n` and `o` together, so the server deletes first and
-   creates after. `--atomic` is not used (git rejects it for a ref and its folder), so a
-   push can succeed for one ref and not the other, and the porcelain line of each ref is read.
-3. A server that rejects the combined push gets `:<o>` with a lease and then `<tip>:<n>`, with
-   three tries for the create. The backup is in place, so at every point one remote ref points at
-   the tip. If an older tsk recreates `o` in the gap, the table finds it (`b != o`) and nothing
-   is lost.
-4. When `n` points at the backup, push `:<b>`.
-5. The marker is written last, when both pairs are at the new names: the entry's `ledger_refs`
-   becomes `<mode>-v2`, a newline and the marker line. A machine that finds the refs moved and
-   the entry unmarked sets it at its next publish point (`tsk ledger push`, thread start,
-   pause, stop), never from a command that only reads. A failed write is a note.
-6. The store is pointed at the new names (`ledger-ref`, or the remote of a git-remote store).
-
-A rejected delete (a protected branch, the cloud proxy), an unreachable remote and a lost lease
-leave the pair on its old names for that process, with one note, and nothing is lost. The
-error and the time are in `remote-move.last` in the home. The move runs again after an hour
-and at every `tsk ledger push`. An unreachable remote uses the layout the store was made
-for. The data pair and the documents pair can differ for a process while one of them
-is stuck: each ref has its own layout.
-
-**A stray old documents ref.** An older tsk that bypassed the marker can create
-`ledgers/<id>-docs` again. Its documents are real work. `tsk ledger fetch` finds it when both
-exist. If the old ref is contained in the new one, it is deleted with a lease. Otherwise the
-commits are merged into the new documents ref in a temporary worktree, pushed with a lease,
-and then the old ref is deleted. After a conflict, the old ref stays and prints its commit.
-
-#### Older binaries
-
-An older tsk finds the marker in the entry before any ledger work. It reads the value with
-a strict parse that accepts only `branches` and `custom`, so it fails with `error:
-ledger_refs on the nexus entry "<id>" is "<mode>-v2\nerror: unsupported ledger version 16 in the
-nexus entry ...; the values are "branches" and "custom"`. The error contains a line that
-starts as the unsupported-version error of ADR 0023, so the older tsk updates itself and
-runs the command again with the new tsk. With `TSK_AUTO_UPDATE=never`, and in the hook
-commands, it stops with the error. An older tsk with no store makes no new ledger: its
-`tsk ledger status` prints `Next fetch`, and the fetch stops with that error.
-
-If an older tsk gets past the marker (`TSK_LEDGER_REFS` set in its environment returns before
-the entry is read), the server rule stops it. With `ledgers/<id>/ledger` present, no client can
-create `ledgers/<id>`, in either mode. It makes a local, unpublished ledger, and its push is
-rejected. The remote is never forked. On a ledger in its repo the refs did not change, so
-an older tsk keeps working on it. After the upgrade it starts a separate legacy copy in
-`repos/<clone-id>`, which is not supported: run one version of tsk per machine.
 
 ## Mission commands
 
@@ -1237,22 +801,28 @@ A mission is a row of `missions` and rows of the tables that depend on it. Dolt 
 
 ### Rename and relocation
 
-`tsk mission mv <old> <new> [--dry-run]` changes `missions.code` and nothing else, because every other row names the mission by `missions.id`. Concurrent writes to the mission on another clone merge with it, whatever they are. It also renames each linked document whose path names the mission. It updates the link of each. A path names the mission when a component is the old ID, or starts with it and a `-` or a `.`: `M-EXAMPLE-FL.md`, `M-EXAMPLE-FL-slug.md` and a directory `M-EXAMPLE-FL`. A component that starts with the ID of a mission with a longer ID belongs to that one. The command fails on an unknown mission, an ID that is not a mission ID, an ID that a mission has (compared without regard to case), the ID the mission has, and a new document path that exists.
+`tsk mission mv <old> <new> [--dry-run]` changes `missions.code` and nothing else, because every other row names the mission by `missions.id`. Concurrent writes to the mission on another clone merge with it. The command also renames each linked document whose path names the mission, and updates the link of each. A path names the mission when a component is the old ID, or starts with it and a `-` or a `.`. Examples are `M-EXAMPLE-FL.md`, `M-EXAMPLE-FL-slug.md` and a directory `M-EXAMPLE-FL`. A component that starts with the ID of a mission with a longer ID belongs to that one. The command fails in these cases:
+
+- The mission is unknown.
+- The new ID is not a mission ID.
+- A mission has the new ID, compared without regard to case.
+- The mission already has the new ID.
+- A new document path exists.
 
 It prints `mission <old> -> <new>`, then `doc <old> -> <new>` for each document, then `mentions <mission> <record>` for each record whose text names the old ID as a whole word. It does not change that text. `--dry-run` prints the same lines and a note on stderr, and changes nothing.
-`tsk mission rewrite <old> <new> [--dry-run]` replaces the ID `<old>` with `<new>` where it appears as a whole word, not preceded or followed by a letter, digit or `-`. It replaces in the text of every mission: `name`, `purpose`, `decision_authority`, objective outcomes, constraints, out-of-scope items, task descriptions, decision texts, question texts and the text of each answer. It changes no key and no document. `<new>` has to be a mission. `<old>` can be the ID of a mission renamed earlier, which is the use: a rename keeps the old ID in free text, and `rewrite` brings it up to date. It prints `rewrote <mission> <record>` for each text it changed. `tsk mission mv --rewrite` runs the same rewrite after the rename and prints its lines in place of the `mentions` lines.
+`tsk mission rewrite <old> <new> [--dry-run]` replaces the ID `<old>` with `<new>` where it appears as a whole word. No letter, digit or `-` precedes or follows a whole word. It replaces in the text of every mission: `name`, `purpose`, `decision_authority`, objective outcomes, constraints, out-of-scope items, task descriptions, decision texts, question texts and answer texts. It changes no key and no document. `<new>` has to be a mission. `<old>` can be the ID of a mission renamed before. A rename keeps the old ID in free text, and `rewrite` updates it. It prints `rewrote <mission> <record>` for each text it changed. `tsk mission mv --rewrite` runs the same rewrite after the rename. It prints the rewrite lines in place of the `mentions` lines.
 
 The new ID has to be a mission ID by the rule of `tsk mission create`.
 
 `tsk task mv <mission> <task> <to>`, `tsk decision mv <mission> <n> <to> [--task <task>]` and `tsk question mv <mission> <question> <to>` write a record to another mission, which gives it the next number there. The number it had is not used again. The two missions are saved in one local change.
 
-- A task keeps its description and status. The decisions that name it are moved with it and name it under its new number. A task with blocks, in either direction, fails with an error that lists them, because a block is a row of one mission. `--force` drops them and prints one `dropped block` line each.
+- A task keeps its description and status. The decisions that name it are moved with it and name it under its new number. A task with blocks in either direction fails with an error that lists them. A block is a row of one mission. `--force` drops the blocks and prints one `dropped block` line for each.
 - A decision is addressed by its place in `tsk decision list <mission>`, from 1, because the list prints no number. It keeps its text, author, date and ADR. Its task link is cleared and the output lists the cleared link, unless `--task` names a task of the target.
 - A question keeps its text, status, answer and dates.
 
 Each command prints one line per change, such as `task M-EXAMPLE-BA T-05 -> M-EXAMPLE-BJ T-12` and `decision M-EXAMPLE-BA 1 -> M-EXAMPLE-BJ 4`. A mission save removes a task, decision or question that the mission no longer contains. It writes decisions before it removes a task, because a decision points at a task.
 
-`tsk ledger doc mv <from> <to>` renames a document in the local store and updates every mission link to the old path, keeping its role. It prints `doc <from> -> <to>` and `link <mission> <role>` for each mission, and fails on a document that does not exist and on a path that exists.
+`tsk ledger doc mv <from> <to>` renames a document in the local store and updates every mission link to the old path, keeping its role. The command prints `doc <from> -> <to>` and `link <mission> <role>` for each mission. It fails on a document that does not exist and on a path that exists.
 
 `constraints` and `out_of_scope` are rows of `mission_constraints` and `mission_out_of_scope`, numbered from 1, with the counters `next_constraint` and `next_out_of_scope` on the mission row.
 
@@ -1346,21 +916,6 @@ Two decisions added at the same time by two clones get the same `seq`, as do two
 added to one mission. The second push renumbers its rows and prints each change as, for
 example, `T-03 is now T-05 in M-EXAMPLE-FL` (see [Numbers and collisions](#numbers-and-collisions)).
 
-## File ledger (removed)
-
-Up to and including 0.15.1, `tsk` could keep the whole ledger as files on one git branch,
-selected as the `git` backend. The branch contained a `.tsk-ledger.toml` manifest (`version =
-1`), `index.md`, `missions/` and `threads/` (a directory for each thread, with an
-`index.md` and a `continuation-state.jsonl`, and the cloud and worktree bindings as JSON
-files), `external-events/` and, from layout version 1 on, `records/missions/<ID>.json` for
-the mission records. It was checked out as a detached linked worktree at
-`.../repos/<clone-id>/ledger` (a path of those releases) and published with a git commit and a compare-and-swap push.
-
-0.16.0 removed it (ADR 0015). Release 0.15.1 is the last that has it, and every release up
-to it is tagged. To read an old file ledger or to migrate it to Dolt, build `tsk`
-at the tag `v0.15.1` and run `tsk ledger migrate-to-dolt`. `ledger-layout.md` no longer
-describes the file layout. Read the 0.15.1 copy of this file for it.
-
 ## Location and ref
 
 A ledger is a git ref. It is never checked out in the managed repo's main working copy.
@@ -1379,11 +934,6 @@ Two modes decide which refs contain it (ADR 0016):
 
 The documents ref is `refs/tsk/docs` or `refs/heads/tsk/docs` in-repo, and
 `refs/tsk/ledgers/<repo-id>/docs` or `refs/heads/ledgers/<repo-id>/docs` on a nexus.
-
-Before 0.70.0 a nexus contained `ledgers/<repo-id>` and `ledgers/<repo-id>-docs`. A move renamed
-them (see [Moving the state](#moving-the-state)). The names `refs/tsk/ledgers-backup/<repo-id>/...`
-contain a copy of a pair of refs while that migration runs. The refs of a ledger in its repo did not
-change.
 
 The binary passes the full ref name to every git command, and `dolt remote add --ref` takes
 the full name too. It never passes `tsk/ledger` or any other unqualified name. Git resolves an unqualified
@@ -1413,7 +963,7 @@ The mode is read from these sources. The first that has an answer wins:
       records decides the mode. This is a file read.
    2. The answer an earlier discovery cached in `ledger-refs` in the ledger home.
    3. One `git ls-remote <remote> refs/heads/tsk/ledger refs/tsk/ledger` (the nexus ref
-      names for a nexus ledger, under the new, the old and the backup names). The branch ledger wins when both exist. The answer is
+      names for a nexus ledger). The branch ledger wins when both exist. The answer is
       cached. When origin cannot be reached, nothing is cached and the next rule applies.
    4. A new ledger takes `custom`. In a Claude Code cloud session
       (`CLAUDE_CODE_REMOTE=true`) it takes `branches` instead, because the first push of a
@@ -1570,8 +1120,8 @@ not: it needs only the clone ID.
 | `url` | no | The repo's clone URL, in any form that normalises to the same name (see [Origin URL normalisation](#origin-url-normalisation)). Absent for a repo with no remote yet. |
 | `local` | no | A machine name. The entry is visible only on that machine, and is found only through the cached repo ID. Used with no `url`. |
 | `ledger` | no | `"repo"` or `"nexus"`. Absent means `"repo"`. |
-| `ledger_refs` | no | `"branches"` or `"custom"`: which refs contain the ledger (see [Which mode a repo uses](#which-mode-a-repo-uses)). `"branches-v2"` or `"custom-v2"`, then a newline and one line of marker text, marks an entry whose ledger is at the new ref names (see [Moving the state](#moving-the-state)). A tsk reads the text before the first newline. When absent, the choice is left to the repo config and discovery. Any other value stops with an error. |
-| `prefix` | no | The mission prefix of the repo's ledger (3 to 4 capital letters), written at registration. Two entries in one nexus cannot have the same prefix. Absent for an entry registered before 0.36.0; registering again records it. |
+| `ledger_refs` | no | `"branches"` or `"custom"`: which refs contain the ledger (see [Which mode a repo uses](#which-mode-a-repo-uses)). When absent, the choice is left to the repo config and discovery. Any other value stops with an error. |
+| `prefix` | no | The mission prefix of the repo's ledger (3 to 4 capital letters), written at registration. Two entries in one nexus cannot have the same prefix. |
 
 `tsk nexus register-repo`, run in the managed repo, adds its entry. It fetches the
 nexus's default branch, adds the entry to `nexus.json`, and commits and pushes it with the
@@ -1601,7 +1151,7 @@ the new entry. When the repo's entry exists without a prefix, registering again 
   it only when the branch does not exist yet. The commit message is
   `Create nexus.json and register <id> in territory <territory>`.
 - `ledger` is `--ledger`, `nexus` by default, and is always written. For a ledger in the
-  nexus, `ledger_refs` is written with the marker of the new ref layout, in the mode of
+  nexus, `ledger_refs` is written in the mode of
   `--ledger-refs`, else the mode in force (`TSK_LEDGER_REFS`, then `.tsk/config.toml`), else
   `custom` (`branches` in a Claude Code cloud session). For `--ledger repo` it is written only
   when the option is given.
@@ -1711,14 +1261,13 @@ two sides are checked on their own:
   documents branch (creation commit only, no files) with origin's documents`. It is printed
   only when the database was not replaced.
 
-Any other local commit, any row and any uncommitted change keeps the earlier behaviour: the
-note naming the commits, and no reset.
+Any other local commit, any row and any uncommitted change prints the note naming the
+commits, and no reset runs.
 
 ## `missions/`
 
 The files written for missions, as Markdown: intelligence, research, reports and designs,
-linked from the mission record by path and role. Briefings from the file era are also
-here. A mission's purpose, tasks, decisions and questions are records and not documents,
+linked from the mission record by path and role. A mission's purpose, tasks, decisions and questions are records and not documents,
 so a new mission has no briefing. The binary synchronises these files between the documents branch and the
 documents worktree without parsing them.
 
@@ -1727,24 +1276,22 @@ Layout in use:
 | Path | Content |
 |---|---|
 | `missions/administrative/`, `missions/operational/` | One directory per mission category. |
-| `missions/<category>/M-<ID>-<slug>.md` | A mission briefing from the file era. `<ID>` is the mission ID, for example `BOOT-04`. A done mission keeps its briefing here, linked from its record. |
+| `missions/<category>/M-<ID>-<slug>.md` | A mission briefing. `<ID>` is the mission ID, for example `BOOT-04`. A done mission keeps its briefing here, linked from its record. |
 | `missions/<category>/M-<ID>/` | A mission's supporting files: sub-briefings, intelligence indexes, reports. |
 | `missions/<category>/M-<ID>-<slug>-report-<YYYY-MM-DD>.md` | A dated report beside its briefing. |
 
 The one structural rule a command enforces: `thread start` and `thread set mission` take
 a mission ID (`thread start` also runs with none, and makes a thread with no mission). They
-accept the ID when the mission has a record, and, for a ledger not yet migrated, when a
-briefing document at
+accept the ID when the mission has a record, or when a briefing document at
 `missions/<category>/<ID>-<slug>.md` or `missions/<category>/<ID>.md` exists (for
 example `missions/operational/M-EXAMPLE-AA-04-official-ledger.md` for `M-EXAMPLE-AA-04`). The ID in
 a file name is `M-` and the groups of capitals and digits that follow, up to the slug.
-It fails on any other ID with `error: no such mission: <ID>`. Older skills pass a briefing
-path as a second argument: it is accepted and ignored.
+It fails on any other ID with `error: no such mission: <ID>`.
 
 ## Threads
 
 The thread store from `docs/domain/session-continuation-design.md`. A thread is a row of
-`threads` (its ID, its mission and, for a thread made before layout version 5, a briefing
+`threads` (its ID, its mission and, for a mission with no record, a briefing
 path). Its continuation entries are rows of `continuation_entries`, one compact JSON
 object for each, numbered from 1 by `seq`. Its bindings are rows of `thread_bindings`. See
 [Tables](#tables).
@@ -1763,24 +1310,19 @@ Fields, in the order written. `git` contains `ledger` then `code`; `ledger` cont
 
 | Field | Type | Source | Meaning |
 |---|---|---|---|
-| `mission_id` | string or null | command | The mission the thread works, from the thread. `null` when the thread has no mission. Entries written before version 5 do not have it. An entry keeps the mission it was written with: `thread set mission` does not rewrite earlier entries. |
-| `mission_link` | string | command | The mission briefing the thread works on, as a path relative to the ledger root. Written only for a thread whose mission has no record. Earlier entries always have it. |
+| `mission_id` | string or null | command | The mission the thread works, from the thread. `null` when the thread has no mission. An entry keeps the mission it was written with: `thread set mission` does not rewrite earlier entries. |
+| `mission_link` | string | command | The mission briefing the thread works on, as a path relative to the ledger root. Written only for a thread whose mission has no record. |
 | `task_id` | string | caller | The task in progress at pause time, for example `T-03`. Can be empty. When the mission has a record, the command checks it against the mission's tasks and writes `T-5` as `T-05`. A mission with no record has no tasks to check against. A thread with no mission has no tasks, so `task_id` is empty: the command fails on another value with `error: thread <thread-id> has no mission, so it has no tasks. Attach a mission with tsk thread set mission <mission-id>, or pass an empty task ID`. |
 | `whats_next` | string | caller | A short account of where things stand. |
 | `git` | object | command | The commits the entry records, in two nested sub-fields: `ledger` and `code`. |
-| `git.ledger.commit` | string | command | The Dolt commit hash of the ledger store's `HEAD`, after it is refreshed from the remote and before this entry is written. |
-| `git.code.ref` | string | command | Full ref of the branch the code worktree's `HEAD` is on at pause time, for example `refs/heads/feature/x`. |
+| `git.ledger.commit` | string | command | The Dolt commit hash of the ledger store's `HEAD`. It is read after the refresh from the remote and before this entry is written. |
+| `git.code.ref` | string | command | Full ref of the branch the code worktree's `HEAD` is on at pause time, such as `refs/heads/feature/x`. |
 | `git.code.commit` | string | command | Full SHA of the code worktree's `HEAD` at pause time. |
 | `timestamp` | string | command | UTC time the entry is appended. |
-| `written_by` | string | command | Who wrote the entry (ADR 0030): the session URN, `urn:tsk:session:<harness>:<id>`, when the session is known, which is every session that ran the session start; else the instance key, the session ID in a cloud session or `<clone-id>/<worktree-name>` as `thread_bindings` contains it. Entries written before 0.39.0 contain the instance key; entries written by 0.16.0 or earlier contain `urn:tsk:worktree:.git` or `urn:tsk:cloudsession:<id>`, and 0.38.0 writes `urn:tsk:instance:<kind>:<key>` as a fallback. A reader maps a session URN to its instance and its primary actor through `sessions` and `session_actors`, an instance key to the actor of its latest session, and the three older URN forms to an unknown writer. |
+| `written_by` | string | command | Who wrote the entry (ADR 0030). It is the session URN, `urn:tsk:session:<harness>:<id>`, when the session is known, which is every session that ran the session start. Otherwise it is the instance key: the session ID in a cloud session, or `<clone-id>/<worktree-name>`. A reader maps a session URN to its instance and its primary actor through `sessions` and `session_actors`. A reader maps an instance key to the actor of its latest session. |
 
 `git.ledger.commit` cannot be the commit the push creates: that commit contains this entry,
 so its hash is unknown when the entry is written.
-
-The flat fields `commit_on_bootstrap`, `commit_on_ledger` and `commit_on_main` of earlier
-entries are not read or written by the binary, and there is no fallback for them. A
-reader that passes an entry through unchanged (for example `thread resume`, which prints
-the latest entry) prints it as stored.
 
 #### Pause rule for the code worktree
 
@@ -1816,15 +1358,12 @@ latest entry's `timestamp`, newest first, with threads that have no entry last. 
 `thread resume` and the session start warn when no writer of the thread is the current
 actor: a writer is the current actor when both actors are known and equal, or when either
 is unknown and both instances are known and equal. The warning names each other writer by
-its actor's name, else by its instance key. A writer with no known instance (an old `urn:`
-form) is left out, so a thread paused before the instance key was written gives no warning
-until a pause writes one.
+its actor's name, else by its instance key. A writer with no known instance is left out.
 
 ### Bindings
 
 A binding is a row of `thread_bindings`: `instance`, `kind` (`cloud` or `worktree`),
-`thread_id` and `registered_at` (ADR 0030; `bindings` with the column `actor` before
-version 12). A cloud session's key is the `CLAUDE_CODE_REMOTE_SESSION_ID` value
+`thread_id` and `registered_at` (ADR 0030). A cloud session's key is the `CLAUDE_CODE_REMOTE_SESSION_ID` value
 (`cse_...`). A code worktree's key is `<clone-id>/<worktree-name>`. A bind sets or
 replaces the instance's row. Detach deletes that one row. Stop deletes every row whose
 `thread_id` is the stopped thread, of either kind. `thread list` shows the rows as
@@ -1916,7 +1455,7 @@ and `updated_at`, the UTC time the watermark was last advanced. Positions `1` to
 ## Local-only files
 
 Four files belong to one clone and are never committed to the ledger, in either ledger
-location. The fourth, `.git/tsk-ledger-home`, names the clone's ledger home.
+location. `.git/tsk-ledger-home` names the clone's ledger home.
 
 ### `.git/tsk-ledger-home`
 
@@ -1926,7 +1465,7 @@ name of the directory under `<state>/ledgers/`, one line: the nexus entry id, `<
 exists. A command that has no location (`tsk ledger path`) reads it, and without it uses
 `ledgers/_<clone-id>` when that exists, else prints that path and creates nothing. When
 the ledger key that the location gives differs from the one in the file, the home it names is
-inspected before the file changes (see [Moving the state](#moving-the-state)).
+inspected before the file changes (see [A changed ledger key](#a-changed-ledger-key)).
 
 ### `.git/tsk-clone-id`
 
@@ -1961,25 +1500,6 @@ has `local`), whose entry is found only through this file. It
 is read first on every later run, so a change of the repo's remote URL does not lose the
 entry. Never pushed.
 
-### `tsk-thread-id`
-
-No longer written. Before version 8 of the Dolt layout, this file was the binding of a code worktree:
-`$(git rev-parse --path-format=absolute --git-dir)/tsk-thread-id`, that is `.git/tsk-thread-id` in
-the main code worktree and `.git/worktrees/<name>/tsk-thread-id` in a linked one. Content: a
-thread ID and a trailing newline.
-
-A code worktree's binding is now a `bindings` row of kind `worktree`, keyed on
-`<clone-id>/<worktree-name>`. The first command that resolves a worktree binding, finds
-this file and finds no row for the worktree's actor key writes the row from the file and
-removes the file. The row is a local ledger change, pushed with the next push. Rules:
-
-- A command that reads the ledger store as it is and never fetches (`thread guard`,
-  `thread binding --no-fetch`) reads a marker file but does not migrate it.
-- A worktree that has a row and a marker keeps the row and loses the file.
-- When no ledger store exists yet, the file is read as it is and nothing fails.
-- When the ledger write fails, the file stays and still binds.
-- After the migration nothing writes the file again.
-
 ### `tsk-thread-skip`
 
 Path: `$(git rev-parse --path-format=absolute --git-dir)/tsk-thread-skip`, in
@@ -1999,8 +1519,8 @@ without a thread. Never in the ledger and never pushed.
 |---|---|
 | Timestamp | UTC, second precision, `YYYY-MM-DDTHH:MM:SSZ` (`date -u +%Y-%m-%dT%H:%M:%SZ`). |
 | Commit | A git commit is the full 40-character lowercase hexadecimal SHA-1. A Dolt commit is a 32-character hash. |
-| Thread ID | 8 characters, `[0-9a-z]`. Minted as 8 lowercase hexadecimal characters; IDs minted before hex minting are base36 (for example `4abc0xyz`) and stay valid. Unique among the threads of the ledger: a new ID that matches an existing thread is discarded and minted again, up to 100 attempts. |
-| Actor URN | `urn:tsk:instance:<kind>:<key>`, the URN of a harness instance (ADR 0029): `<kind>` is `cloud` or `worktree`, and `<key>` is the instance key, the cloud session ID or `<clone-id>/<worktree-name>`. A pause entry's `written_by` contains the bare instance key. The URN is its fallback for a code worktree of a clone with no clone ID, where `<key>` is the basename of `git rev-parse --git-dir` (`.git` in a main code worktree). Entries and commit messages written before ADR 0029 contain `urn:tsk:cloudsession:<id>` and `urn:tsk:worktree:<name>`, and stay valid. |
+| Thread ID | 8 characters, `[0-9a-z]`. Minted as 8 lowercase hexadecimal characters. Unique among the threads of the ledger. A new ID that matches an existing thread is discarded and minted again, up to 100 attempts. |
+| Actor URN | `urn:tsk:instance:<kind>:<key>`, the URN of a harness instance (ADR 0029). `<kind>` is `cloud` or `worktree`. `<key>` is the instance key: the cloud session ID or `<clone-id>/<worktree-name>`. A pause entry's `written_by` contains the bare instance key. For a code worktree of a clone with no clone ID, `<key>` is the basename of `git rev-parse --git-dir` (`.git` in a main code worktree). |
 | Text encoding | UTF-8. JSON strings use standard JSON escaping. |
 
 ## Fetching and printing the path
@@ -2030,14 +1550,11 @@ which mints it.
 ### `tsk ledger fetch`
 
 1. Resolve the ledger location (see [Choosing the location](#choosing-the-location)).
-2. Read `.git/tsk-clone-id`, minting it if absent or empty. Migrate the state of 0.69.0 and
-   earlier into its ledger home, and migrate the nexus refs, when that is due (see
-   [Moving the state](#moving-the-state)). Find or make the ledger home, and compute the
-   paths of the database and of the documents worktree in it.
+2. Read `.git/tsk-clone-id`, minting it if absent or empty. Find or make the ledger home,
+   and compute the paths of the database and of the documents worktree in it.
 3. Ask the remote whether the ledger ref exists, by its full name. If it is absent,
    create a new local ledger instead (see
-   [A ledger that does not exist yet](#a-ledger-that-does-not-exist-yet)). If the ref
-   contains a file ledger, stop with the error for a removed files backend.
+   [A ledger that does not exist yet](#a-ledger-that-does-not-exist-yet)).
 4. Clone the database from the remote when it does not exist locally: from the
    `ledger` directory, reset to the ref's commit, when the ref contains `file-remote`
    (see [Transport](#transport)). Otherwise fetch it
@@ -2195,7 +1712,7 @@ Standard output on success:
    resume summary from this and run no command until the person confirms the thread.`
    The mission name, the task description and the entry are read from the local ledger store,
    with no further network call. A thread with no mission, or with no entry, gets the
-   shorter text it had before.
+   shorter text without them.
 2. When the ledger store contains commits that are not on the remote ledger branch, a
    warning that starts `WARNING: the ledger worktree contains a commit that is not on
    <remote>'s <ref>, so it was left as it is rather than reset:`, lists the commits
@@ -2211,8 +1728,7 @@ Standard output on success:
    (<kind>).` follows.
    When the ledger store contains local changes that are not committed (records or documents
    written since the last push), the fetch keeps them in place and does not reset or
-   merge. The context adds ``The ledger store contains local changes that are not pushed (records or documents written since the last push). The refresh left them as they are. A thread command pushes them with its own change, or run `tsk ledger push`.`` The
-   `thread` commands refresh the same way. The merge with the remote happens at the push.
+   merge. The context adds ``The ledger store contains local changes that are not pushed (records or documents written since the last push). The refresh left them as they are. A thread command pushes them with its own change, or run `tsk ledger push`.`` The `thread` commands refresh the same way. The merge with the remote happens at the push.
 4. When the ledger has no mission records and no mission documents, the note naming
    `tsk guide import`.
 5. When the command is given `--plugin-version <semver>` and that version is lower than
@@ -2220,9 +1736,6 @@ Standard output on success:
    `The tsk plugin hooks loaded in this session are <given>; this tsk expects <expected>. Session start installed the new plugin, and Claude Code loads plugins once, when its process starts: a new session uses the new version (in a terminal, /plugin update tsk and a restart). Until then a hook or skill can describe an older command set.` An equal or higher version, an absent flag and a
    value that is not `major.minor.patch` add nothing. The plugin's `session-start.sh`
    reads its own version from `.claude-plugin/plugin.json` and passes it.
-
-When the fetch finds a version 1 ledger, the context is `The ledger at <path> (also exported as $TSK_LEDGER_WT) is at layout version 1: its documents are still in Dolt. Run `tsk ledger migrate-docs` once to move them to the tsk/docs branch. Until then every tsk command except `tsk ledger fetch` stops with an error that names this command.` Nothing
-else is added.
 
 On failure the output is the same object with the context
 `Warning: the ledger could not be fetched automatically at session start (<error>). Run
@@ -2242,36 +1755,3 @@ fetching the ledger again and repeating the context.
 `CLAUDE_ENV_FILE` is a file Claude Code creates for one session ID, under
 `~/.claude/session-env/<session-id>/`. Claude Code runs it before each Bash command in
 that session. A new session ID, such as the one `/clear` creates, gets a new, empty file.
-
-## Script outputs
-
-The skills and hooks parse these outputs. The binary commands that replace the
-thread scripts and the external event scripts print the same stdout and
-exit with the same status, so the harness switches over by changing only the command it
-calls. This table records what the harness requires.
-
-| Script | Stdout on success | Other exits | Replaced by |
-|---|---|---|---|
-| `thread-start.sh` | `started:<thread-id>` | `resume-required:<thread-id>` and exit 2 when a binding exists | `tsk thread start [<mission-id>]` |
-| `thread-append-handover.sh` | `paused:<thread-id>`, then `code: clean` or `code: dirty (N files)`, `code pushed: yes` or `no`, and `ledger: pushed` or `ledger: N changes not pushed` | | `tsk thread pause <thread-id> <task-id> <whats-next>` |
-| `thread-resume.sh` | `{"thread_id":"...","latest":{...},"warning":"...","mission":{"id","name"}|null,"task":{"id","description"}|null}` (`latest` is `{}` with no entry; `warning` is empty unless another actor wrote to the thread; `mission` is null with no mission record; `task` is null when the latest entry names no task the mission has) | | `tsk thread resume <thread-id>` |
-| `thread-detach.sh` | `detached:<thread-id>` | exit 1, nothing on stdout, with no binding | `tsk thread detach` |
-| `thread-stop.sh` | `stopped:<thread-id>` | | `tsk thread stop [<thread-id>]` |
-| `thread-list.sh` | one compact JSON object per line: `id`, `urn` (`urn:tsk:thread:<ledger-id>:<id>`, absent below layout 12), `mission_id` (`null` for a thread with no mission), `mission_link`, `latest_whats_next`, `latest_timestamp` (both `null` with no entry), `actors` (an array of `{"actor", "kind", "name"}`, one for each session or worktree bound to the thread, oldest binding first; `kind` is `cloud` or `worktree`; `name` is the actor the instance registered as, or `null`; empty when none is bound) | | `tsk thread list` |
-| `thread-resolve-binding.sh` | `cloud:<thread-id>` or `worktree:<thread-id>`, then `actor: <name> (<kind>)` on a second line when the session has a primary actor | exit 1, nothing on stdout, with no binding | `tsk thread binding`; `--no-fetch` in place of passing an already fetched ledger store |
-| (none) | `registered <name> (<kind>)` for a new name; `<name> (<kind>) is now this session's actor` or `... this worktree's actor` for a name already registered with that kind; then `urn:tsk:actor:<uid>` on a second line | exit 1 with `<name> is registered as a <kind>` for the other kind, or for a name that is empty, over 200 characters or starts with `/` | `tsk actor register <name> --kind human\|robot` |
-| (none) | the name of the session's primary actor, or `no actor registered` | | `tsk actor name` |
-| (none) | one line per actor of the session: role, name, kind, uid, tab-separated; or `no actor registered` | exit 1 with no session URN and no `--session` | `tsk session actor [--session <urn>]` |
-| (none) | `<name> (<kind>) joined <session urn> as primary|supporting` | exit 1 for an unknown uid, a value that is not a session URN, or no session | `tsk actor join <uid> [--primary] [--session <urn>]` |
-| (none) | `urn:tsk:ledger:<ledger-id>` | exit 1 below layout 12 | `tsk ledger id` |
-| (none) | one actor per line: name, kind, uid, instances (comma-separated keys, or `-`); tab-separated with `--porcelain`; the records with `urn`, `names` and `instances` with `--json` | | `tsk actor list [--porcelain\|--json]` |
-| (none) | `removed <actor> <thread-id>` per binding, then `<n> bindings removed`; `would remove ...` and `<n> bindings would be removed` with `--dry-run` | | `tsk thread prune-bindings [--older-than <days>] [--dry-run]` |
-| (none) | `mission-set:<thread-id>:<mission-id>`, or `mission-cleared:<thread-id>` with `--none` | exit 1 for an unknown mission or thread, or with no thread ID and no binding | `tsk thread set mission <mission-id> [<thread-id>]`, `tsk thread set mission --none [<thread-id>]` |
-| `thread-binding-guard.sh` | nothing when bound, after `tsk thread skip`, or when the ledger contains no missions; `{"decision":"block","reason":"..."}` otherwise | | `tsk thread guard` |
-| `claude-session-start.sh` (the tsk parts) | one JSON object, `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"..."}}` | exit 0 in every case, including a failed fetch, which prints a warning context | `tsk thread session-start` (see [Session start command](#session-start-command)) |
-| `thread-scaffold.sh` | nothing | exit 1 when `threads/<thread-id>` exists | internal to `tsk thread start` |
-| `thread-mint-id.sh` | `<thread-id>` | | internal to `tsk thread start` |
-| `append-external-event.sh` | `queued` | | `tsk events append <source> <event-type> <action> <repo> <payload-file>` |
-| `poll-security-alerts.sh` | `queued:<count>`, or `no open alerts queued` | | not replaced: stays a script, calling `tsk events append-batch`, which prints `queued:0` for zero events (see [External event commands](#external-event-commands)) |
-| `read-new-external-events.sh` | `{"new_count":N,"total_count":M,"events":[...]}` | | `tsk events read-new` |
-| `advance-external-events-watermark.sh` | `watermark:<count>` | exit 0 and no stdout when already at the count; exit 1 when the count is lower | `tsk events advance-watermark <count>` |

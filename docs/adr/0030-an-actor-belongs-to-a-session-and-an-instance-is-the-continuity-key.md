@@ -10,33 +10,27 @@ stand; this ADR states how the two relate to an actor.
 
 ## Context
 
-The ledger at layout 11 contains five items that take part in continuing work across sessions:
-an actor (`actors`, keyed by name), a harness instance (`instances`, keyed by the cloud
-session ID or `<clone-id>/<worktree-name>`), a session (`sessions`, keyed by its URN), a
-thread (`threads`) and a binding (`bindings`, keyed by the instance key in a column named
-`actor`). A continuation entry records a pause and names its writer by the instance key.
+The ledger contains five items that take part in continuing work across sessions: an actor
+(`actors`), a harness instance (`instances`, keyed by the cloud session ID or
+`<clone-id>/<worktree-name>`), a session (`sessions`, keyed by its URN), a thread
+(`threads`) and a binding (`thread_bindings`, keyed by the instance key). A continuation
+entry records a pause and names its writer.
 
 Two links keep the work across a `/clear` or a regenerated cloud session, and both are on
 the instance: the binding to the thread, and the registration as an actor. That works
 because the instance key is the one thing a new session has that it did not mint itself. A
 terminal session has a new ID at every `/clear`, so it can find nothing by it.
 
-It also has three unclear points:
+Three points need settling:
 
-- Who the actor is in a supervised session. One earlier answer names the person. The code
-  registers the robot. Commit attribution names the robot, with the person as a co-author.
-- What an instance is. It has the actor, so it is more than a place where a harness runs.
-  An instance is infrastructure, the harness, the environment and
-  its capabilities, and has no direct connection to an actor.
-- What a thread is to its sessions. The thread is the context that binds
-  several sessions. Its timeline is a sequence of sessions, each one a unit of execution.
-  The thread is the coordination point for the work. The ledger cannot show that timeline,
-  because the ledger has no link from a pause to the session that wrote it.
-
-The data shows the cost. One thread has 41 bound instances and no actor: one scheduled
-task, one firing per day, each a fresh session that never registered. Another thread has
-three instances, all the same robot across three regenerations, which the model records
-only because each regeneration registers the name again.
+- Who the actor is in a supervised session. Commit attribution names the robot, with the
+  person as a co-author.
+- What an instance is. An instance is infrastructure: the harness, the environment and its
+  capabilities. It has no direct connection to an actor.
+- What a thread is to its sessions. The thread is the context that binds several sessions,
+  and the coordination point for the work. Its timeline is a sequence of sessions, each one
+  a unit of execution. The ledger shows that timeline only when a pause links to the
+  session that wrote it.
 
 ## Decision
 
@@ -61,9 +55,8 @@ only because each regeneration registers the name again.
 
 4. **The harness instance is the continuity key.** A binding links an instance to the
    thread it works, and its identifier is the instance key. The column is named `instance`, not
-   `actor`. The rename is made as a new table, as layout 8 did for `cloud_session_bindings`:
-   a renamed primary key column does not merge in Dolt (ADR 0026), and a new table that
-   each clone creates and fills the same way does.
+   `actor`. A renamed primary key column does not merge in Dolt (ADR 0026), so the bindings
+   are a table of their own, `thread_bindings`.
 
 5. **A pause names the session that wrote it.** `written_by` of a new continuation entry
    contains the session URN, `urn:tsk:session:<harness>:<id>`. A reader accepts the instance
@@ -80,33 +73,29 @@ only because each regeneration registers the name again.
 7. **A new session with no binding is handled by who started it.** A session a human
    started shows a question, with suggestions from a lookup: this is a fresh session, or a thread was
    not recorded. A session an agent spawned gets the thread and the actors in its initial
-   prompt, as the regenerate skill already passes them.
+   prompt, as the regenerate skill passes them.
 
 8. **The session start context prints the current bindings:** the thread, the session URN,
    the instance URN, and the primary and supporting actors.
 
 ## Consequences
 
-- **Layout 12**, all additive except the binding table:
-  - `thread_bindings` (`instance`, `kind`, `thread_id`, `registered_at`) replaces `bindings`.
-    The upgrade creates it, copies every row, and drops `bindings`.
-  - `actors` gains `uid`, filled at upgrade. `actor_names` (`actor_uid`, `name`, `from`,
-    `until`) holds the name history; the upgrade adds one open row per actor.
+- **Tables.**
+  - `thread_bindings` (`instance`, `kind`, `thread_id`, `registered_at`) contains the bindings.
+  - `actors` has a `uid`. `actor_names` (`actor_uid`, `name`, `from`, `until`) contains the
+    name history, with one open row for the current name.
   - `session_actors` (`session`, `actor_uid`, `role` in `primary`, `supporting`) contains a
-    session's actors. The upgrade gives each recorded session the actor its instance was
-    registered as, as primary, so no session loses its actor.
-  - `instances.actor_name` stays until the next layout that rebuilds the table, and nothing
-    reads it.
+    session's actors.
+  - `instances.actor_name` is not read.
 - **Commands.** `tsk actor register` prints the uid and joins the current session as its
   primary actor. `tsk actor join <uid> [--session <urn>] [--primary]` adds an actor to a
   session; with no flag, the current one. `tsk session actor` prints the primary actor and
-  lists the supporting ones, and `tsk actor name` stays as an alias for a time. `tsk thread
-  binding` prints the bindings of decision 8. The `--instance` and `--thread` flags
-  go: an actor is on a session only.
+  lists the supporting ones, and `tsk actor name` is an alias. `tsk thread binding` prints
+  the bindings of decision 8. An actor is on a session only.
 - **Claims.** A task set to `in-progress` records the primary actor's uid and the session
   URN, so a reader finds who claimed a task and in which conversation.
 - **Skills.** The start-thread skill joins the supervising human when there is one. The
-  regenerate skill passes the actor uid and the thread, as it passes the name today. A
+  regenerate skill passes the actor uid and the thread. A
   scheduled task's prompt registers its robot by name, so a firing joins one actor rather
   than adding an anonymous instance.
 - **Commit attribution** reads the primary actor of the session. A

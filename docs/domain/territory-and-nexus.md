@@ -1,14 +1,14 @@
 # Territory and nexus
 
-Status: concepts revised 2026-10-16; several mechanics open. Source: 2026-09-14
-bootstrap design session, revised by the analysis in
+A territory groups repos or missions inside one nexus, and a nexus indexes repos and
+records where each ledger is. The analysis is in
 [personal-and-team-territories.md](personal-and-team-territories.md). Term definitions are in
 [docs/domain/ubiquitous-language.md](ubiquitous-language.md#territory); this file
 contains the rationale.
 
-## Revised 2026-10-16
+## Current model
 
-The section below records the first design. Two parts of it changed:
+The model has two points:
 
 - A territory is a nexus-local overlay over repos or missions, not a bounding area. The
   same repo can be in several territories, one per nexus that indexes it. A territory
@@ -16,21 +16,14 @@ The section below records the first design. Two parts of it changed:
 - A nexus is optional and is shared by a group of actors. A personal nexus is an
   optional extra, and a nexus repo may contain a ledger.
 
-The analysis, with an example and the open items, is in
-[personal-and-team-territories.md](personal-and-team-territories.md).
-
 ## Why two separate concepts
 
-Territory and nexus were fused in the first version of this design, then separated:
-a territory is a bounding area, where isolation is defined; a nexus is only the
-discovery and routing mechanism, with an index of projects and links to other
-nexuses. A nexus does not define a boundary; the territory does. Isolation, whether a
-link may be followed across a territory boundary, is a territory property, not a
-nexus one.
+A territory is a nexus-local overlay that groups repos or missions. A nexus is the
+discovery and routing mechanism, with an index of repos. Access follows two boundaries
+that exist already: access to a repo, and access to a nexus repo.
 
-A consequence: a tsk install does not have a fixed list of roots. It connects to one
-nexus, and the wider network becomes available by following links from there. Each
-repo keeps its own ledger; the nexus only records where to find it.
+A tsk install connects to one nexus. Each repo keeps its own ledger, and the nexus
+records where to find it.
 
 ## A nexus can contain ledgers
 
@@ -97,7 +90,7 @@ with the machine's git credentials:
 Each command prints one line that names the change, or `unchanged`, then the commit that
 it pushed.
 
-## Why a coordination repo, not a GitHub feature
+## Why the index is a git repo
 
 - GitHub custom properties are restricted to five value types, must be printable
   ASCII without double quotes, are scoped to one organisation, and need organisation
@@ -105,27 +98,9 @@ it pushed.
 - GitHub Projects can span repositories but have their own data model.
 - Nothing native provides an arbitrary, writable, cross-organisation metadata store.
 
-## Comparison with Gastown
-
-- Gastown is multi-repo, not a monorepo. Each managed project is a rig, and each rig
-  is its own git repository.
-- Gastown has a separate town repo for configuration and cross-rig coordination.
-- Gastown keeps cross-rig coordination in town-level beads with an `hq-` prefix, and
-  project work in rig-level beads.
-- The town has a `routes.jsonl` routing table from ID prefix to rig. That file is
-  the cross-repo index, the nearest existing equivalent to a nexus.
-- Wyvern, cited as a Gastown example, is Steve Yegge's game project: one of the
-  rigs, not a repo structure in its own right.
-
 ## Open
 
-- Where the missions live in the tsk repository once cloud sessions must read them:
-  a directory, or a git ref. (Resolved for the bootstrap: a directory,
-  a directory outside the repository initially, moving into the repository before the first
-  cloud test.)
 - What the nexus index contains per project beyond the entry fields above.
 - Link direction: whether a link from nexus A to nexus B implies that B lists A, or
   links are one-way and a wider view is a traversal from wherever you start.
 - How the active territory filter is expressed in the command line interface.
-
-Territories are, for example: work, personal, a client, a research area. Territories are independent of GitHub organisations.

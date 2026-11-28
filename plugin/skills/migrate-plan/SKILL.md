@@ -74,10 +74,7 @@ it first and follow it. This skill adds the search, the proposal and the checks.
    to do with the original files, and whether to start a thread on a mission with
    `/tsk:start-thread`.
 
-## Learned from the field test
-
-On a machine with no guidance, an agent migrated plan files without help. The person judged the result
-good and asked for guidance that does not depend on the format of one person's plan files.
+## Notes
 
 - The plan files can be outside the repo. Ask where the plan files are kept, and look in the places in
   step 2.

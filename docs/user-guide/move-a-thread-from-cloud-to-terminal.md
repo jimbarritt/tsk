@@ -6,8 +6,7 @@ becomes its holder. The cloud session keeps running until you stop it.
 
 ## Prerequisites
 
-- `tsk` 0.65.0 or later on the machine for take-over, and 0.67.0 or later for
-  `tsk harness new`. Run `tsk --version`, and `tsk self-update` to update.
+- `tsk` on the machine, for take-over and `tsk harness new`. Run `tsk --version`, and `tsk self-update` to update.
 - The plugin installed at user scope, for `/tsk:resume-thread`. See
   [installation.md](installation.md).
 - The nexus that stores the repo's ledger, attached to the machine, and `git` with read
@@ -48,10 +47,10 @@ worked it.
 ## 2. Make a harness for the thread
 
 Run `tsk harness new` in the clone. It makes a code worktree, a tmux session and a
-`claude` process with a first prompt. On a terminal it puts these questions in turn:
+`claude` process with a first prompt. On a terminal it prints these questions in turn:
 
 1. Pick up a paused thread? On yes, it lists the paused threads and you pick one.
-2. If not, do you want to use an existing robot (recommended)? On yes, it lists the robots, free ones first. With no robot registered it makes a new robot and puts no question.
+2. If not, do you want to use an existing robot (recommended)? On yes, it lists the robots, free ones first. With no robot registered it makes a new robot and prints no question.
 3. Which mission? It lists the missions that are not done, and you pick one or a new
    mission.
 4. Which branch? It lists suggestions, then you type a number, send an empty answer for the first,
@@ -78,7 +77,7 @@ neither the nexus entry nor `.tsk/config.toml` sets a workflow.
 
 The push workflow is `main` or `pull-request`. `tsk harness new` reads it from the `workflow`
 field of the repo's entry in the attached nexus, then from `workflow` under `[harness]` in
-`.tsk/config.toml`. When it finds one, it puts no question, prints where the value came from,
+`.tsk/config.toml`. When it finds one, it prints no question, prints where the value came from,
 and states the workflow in the first prompt. Your answer to the question is saved to the
 nexus entry. If the repo has no entry, or the save fails, the command prints a warning and
 continues with your answer for this harness. To set the workflow in a session that is
@@ -159,9 +158,7 @@ thread.
 | `tsk ledger status` says to check that git can fetch the nexus | The machine has no access to the nexus repo. | Fix git access, then `tsk ledger fetch`. |
 | `tsk ledger status` does not show the nexus | No nexus is attached. | `tsk nexus add <nexus url>`, then `tsk ledger fetch`. |
 | `error: thread <id> is held by ...` | The cloud session did not pause. | Confirm it no longer runs, then `tsk thread resume <thread-id> --take-over`. |
-| `tsk harness new` is an unknown command | `tsk` is older than 0.67.0. | `tsk self-update`. |
 | `tsk harness new` fails on a branch | Another worktree has the branch checked out. | Pick another branch, or `--detach`. |
-| `--take-over` is an unknown option | `tsk` is older than 0.65.0. | `tsk self-update`. |
 | `warning` is non-empty in the resume output | Another actor worked the thread. | Read it before you continue. |
 | `version_note` is set | An older `tsk` wrote the latest entry. | Treat a version or update step in the entry as possibly out of date. |
 | The terminal lacks the cloud session's commits | The cloud code was not pushed. | Push from the cloud session, then `git fetch` in the clone. |

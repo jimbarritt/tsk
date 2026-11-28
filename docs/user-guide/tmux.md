@@ -1,6 +1,6 @@
 # Agents in tmux: the session chooser and the sidebar
 
-`tsk tmux install` sets up tmux to show each agent's state, mission and robot in the session chooser (`prefix s`). It also adds a sidebar that stays open beside your work (`prefix B`). Each tmux session takes the mission code of its thread as its name. It needs tsk 0.45.0 or later for the sidebar, and the tsk plugin 0.3.44 or later.
+`tsk tmux install` sets up tmux to show each agent's state, mission and robot in the session chooser (`prefix s`). It also adds a sidebar that stays open beside your work (`prefix B`). Each tmux session takes the mission code of its thread as its name. The sidebar needs the tsk plugin.
 
 ## Quick start
 
@@ -11,8 +11,6 @@ brew install jimbarritt/tap/tsk     # or: tsk self-update
 tsk tmux install
 claude plugin install tsk@jimbarritt-claude-plugins --scope user
 ```
-
-Install the plugin once, at user scope. For Copilot CLI, run `tsk install-plugin copilot-cli` in the repo instead.
 
 Start a new agent session in a tmux pane. Then:
 
@@ -60,7 +58,7 @@ Run `tsk tmux install` again after a tsk update that changes the settings.
 | The robot name, padded to 32 characters | `@tsk_actor`, set from the actor of the session |
 | The last component of the working directory | tmux |
 
-The padding lines up the robot and the directory on every line. It needs tmux 3.2 or later. A config written by an earlier `tsk tmux install` has the format without columns: run `tsk tmux install` again. A session with no agent shows its directory alone, in the same column.
+The padding lines up the robot and the directory on every line. It needs tmux 3.2 or later. A session with no agent shows its directory alone, in the same column.
 
 A robot that a tmux pane shows while the pane runs `claude` is taken. The robot question of a new session on this machine does not offer it. See [session-start.md](session-start.md#a-terminal-session).
 

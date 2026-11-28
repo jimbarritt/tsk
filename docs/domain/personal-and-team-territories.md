@@ -1,12 +1,11 @@
 # Personal and team territories
 
-Status: analysis, 2026-10-16, with three decisions recorded below. The rest is open. The terms are those in
-[ubiquitous-language.md](ubiquitous-language.md) and the rationale in
-[territory-and-nexus.md](territory-and-nexus.md). The mechanics are those in
+A territory is an overlay local to a nexus, and a nexus repo has a ledger. The terms are in
+[ubiquitous-language.md](ubiquitous-language.md), the rationale in
+[territory-and-nexus.md](territory-and-nexus.md) and the mechanics in
 [ledger-layout.md](ledger-layout.md).
 
-Two requirements and one
-question:
+The design starts from these requirements and this question:
 
 1. tsk must operate without a nexus. Work starts in a repository, and a nexus is added
    on top if wanted.
@@ -27,12 +26,12 @@ question:
 | `nexus.json` nests repos inside territories. A repo entry is in one territory | `nexus.json` example in `new-nexus-on-a-clean-machine.md`; `NexusIndex` in `cli/src/ledger/nexus.rs` |
 | A repo's ledger is in-repo by default. It is in the nexus with `"ledger": "nexus"` for a repo the operator cannot push a branch to | `ledger-layout.md`, "Location and ref" |
 | A nexus has links to other nexuses, and a tsk install follows links to read the wider network. Whether a link may be followed across a territory boundary is a property of the territory | `territory-and-nexus.md`; `ubiquitous-language.md` |
-| A mission briefing had a Territory row, removed 2026-10-16 | `mission-briefing-template.md` |
-| An actor is whoever has a thread: a human, who has many, or an agent session, bound to one | `ubiquitous-language.md`, "Actor" |
-| Nexus links are not built. `tsk nexus` has `add`, `list` and `register-repo`. The config has one URL | `tsk nexus --help`; `ledger-layout.md`, "Attaching a nexus" |
+| A mission briefing has no Territory row, because a mission stores no territory | `mission-briefing-template.md` |
+| An actor is a human or a robot that works in a session | `ubiquitous-language.md`, "Actor" |
+| Nexus links are not built. The config has one URL | `tsk nexus --help`; `ledger-layout.md`, "Attaching a nexus" |
 
 The model meets requirement 1 today. A session with no user config and no nexus
-reads and writes the ledger in the repo. The collaborator trial needs no nexus.
+reads and writes the ledger in the repo. A collaborator needs no nexus.
 
 ## Two access boundaries
 
@@ -50,7 +49,6 @@ belongs in the repo. A ledger in a nexus is for the case `ledger-layout.md` name
 a repo the operator cannot push a branch to.
 
 Consequence: ledger access follows repo access. Nexus access follows group membership.
-A design that keeps those apart keeps the scenario simple.
 
 ## Where a territory is defined
 
@@ -62,10 +60,8 @@ facts follow:
 
 Both break in the scenario. Team A's nexus puts the shared repo in territory `work`.
 Team B's puts it in `client-x`. Each is correct for its own actors. So a territory is a
-property of the pair (nexus, repo), not of the repo. The mission briefing's Territory row
-stores the label in the shared ledger, which makes one team's label the record for both.
-The row is a projection of the nexus the actor reads, not a stored field. That is the one place
-the earlier fusion of territory and nexus is still visible.
+property of the pair (nexus, repo), not of the repo. A mission stores no territory, because a stored label
+would make one team's label the record for both. A view derives the territory from the nexus the actor reads.
 
 ## Where an actor's own work lives
 
@@ -106,22 +102,20 @@ An agent session is an actor. Its nexus is the URL that its environment sets thr
 a team's shared cloud environment, that is the team nexus. The binary has one rule in
 both cases.
 
-## Effect on the trial
+## Working without a nexus
 
 - No nexus. The collaborator clones the repo. Both parties write the in-repo ledger
   through `tsk`, and `tsk ledger push` serialises writes at push time.
-- Before the row was removed, the Territory row in a briefing was free text that nothing
-  in the binary reads. Existing briefings in the ledger keep the row. It is harmless.
-- The trial tests the repo boundary only. Requirements 2 and 3 are not needed for it.
+- This tests the repo boundary only. Requirements 2 and 3 are not needed for it.
 
-## Decision 2026-10-16: personal and team nexuses are decoupled
+## Decision: personal and team nexuses are decoupled
 
 The shape that follows combines options C and D:
 
 | Where | What it contains |
 |---|---|
 | A nexus, in git | A related-nexus list. The graph. A property of every nexus, team or personal |
-| The local config | The nexuses this install attaches, and which of them a view such as Mission Control shows |
+| The local config | The nexuses this install attaches, and which of them a view shows |
 | Nothing | A personal nexus is optional. The repo-only path is the entry point, and nobody needs a nexus to work in a repo |
 
 The config has a list in any case: an actor in team A and team B with no personal nexus
@@ -132,14 +126,13 @@ visible to any session that can read one nexus.
 Not built: the related-nexus list, a config list with more than one URL, and a show
 filter. `tsk nexus add` replaces the one URL today.
 
-## Decision 2026-10-16: territory is an overlay, and a nexus repo has a ledger
+## Decision: territory is an overlay, and a nexus repo has a ledger
 
 Two decisions:
 
 1. **Territory is a nexus-local overlay.** A nexus defines a territory and groups repos or
    missions under it. The same repo or mission can be in several territories, one per
    nexus that indexes it. A territory lists its missions. A mission has no field for its
-   territory. The briefing's Territory row is removed, because a mission stores no
    territory.
 2. **A nexus repo has a ledger.** It is for missions that belong to no
    single repo, or cut across several. A team's cross-repo mission is recorded in the team
@@ -164,10 +157,6 @@ The whole nexus reads it.
 Not built: the ledger on a nexus repo and a territory that lists missions. A mission
 model has no repo field. A mission has a repo only through the ledger it is in.
 
-Updated on 2026-10-16: the glossary entries for territory and nexus,
-`territory-and-nexus.md`, and the briefing template (the Territory row is removed, in the
-template and in its worked example) match these decisions.
-
 ## Open
 
 - Whether a territory lists repos, as `nexus.json` does today, or missions directly, or
@@ -175,5 +164,3 @@ template and in its worked example) match these decisions.
 - A thread in the personal ledger that works a task in another repo's ledger. No
   cross-ledger reference exists.
 - Isolation across a link, which the model gives to the territory, has no mechanics.
-- The `Actor definition` idea in the ledger's future missions overlaps the personal
-  nexus: an actor with a nexus of their own, skills and memory of their own.

@@ -1,9 +1,7 @@
 # How sessions, robots and threads start and transfer
 
-Status: design, 2026-11-14. The diagrams of session start, of moving a thread and of
-thread states show built behaviour (tsk 0.57.0 to 0.63.0, ADR 0030 and ADR 0032). The
-diagram of `tsk harness new` is a design. The `tsk harness new` command
-does not exist yet, and this page gives no date for it.
+The diagrams of session start, of moving a thread, of `tsk harness new` and of thread
+states show built behaviour (ADR 0030 and ADR 0032).
 
 The steps in words are in
 [session-start.md](../user-guide/session-start.md). The rules are in
@@ -38,9 +36,7 @@ flowchart TD
     D2 --> H[tsk thread next]
     H --> I{Bound?}
     I -->|yes: bound:thread-id| Z[Continue the bound thread]
-    I -->|no| J[list_sessions with mine true, limit 30]
-    J --> K["tsk thread next --open id,id,..."]
-    K --> L["One AskUserQuestion, two questions: which robot, which work"]
+    I -->|no| L["One AskUserQuestion, two questions: which robot, which work"]
     L --> M{Robot answer}
     M -->|registered robot| N["tsk actor register name --kind robot"]
     M -->|construct a new robot| O["/tsk:construct-robot"]
@@ -121,7 +117,7 @@ flowchart TD
 The liveness checks say whether a holder is stale: the `claude` process and the tmux pane in
 a terminal, `list_sessions` in the cloud. tsk never archives a session for the person.
 
-## The proposed tsk harness new command
+## The tsk harness new command
 
 The command runs in a terminal and prints questions for the person to answer. Every path through the questions ends in
 the same three steps: a code worktree, a tmux session, and `claude` with a first prompt.
@@ -189,15 +185,13 @@ flowchart LR
 A thread has a holder when a start or a resume follows its latest pause. A stale holder
 remains the holder until a pause or a take-over changes it.
 
-## Decisions on tsk harness new
-
-The ledger records these as decisions.
+## Rules of the harness commands
 
 1. **A robot is busy while it is the holder of a thread**, not while it has an open session. The ledger
    gives the same answer in every place, so a robot that pauses in the cloud is free to resume elsewhere
    while the cloud session stays open.
-2. **The location of code worktrees is open (Q-05).** It is a configurable default for every
-   worktree on the machine, under each repo's name.
+2. **A code worktree is at `<root>/<repo name>/<harness name>`.** The root is a
+   configurable default for every worktree on the machine.
 3. **A branch per worktree applies only in a terminal on a shared machine.** A cloud harness
    keeps its branch instructions. Whether work merges to main directly or through pull
    requests is a choice of each repo: trunk based, or a protected main.
@@ -208,11 +202,12 @@ The ledger records these as decisions.
 | Command | What it does |
 |---|---|
 | `tsk harness new` | asks the questions above, creates the worktree and the tmux session, starts `claude` |
-| `tsk harness list` | lists the harnesses, and which ones sleep |
+| `tsk harness list` | lists the harnesses of the clone: name, robot, mission, thread, awake or asleep, and directory |
+| `tsk harness path` | prints the worktree path of a harness |
+| `tsk harness cd` | changes to the worktree of a harness, through the shell function from `tsk install zshrc` |
 | `tsk harness sleep` | pauses the thread, stops `claude` and the tmux session, keeps the worktree |
 | `tsk harness wake` | starts the tmux session and `claude` again in the worktree. When the tmux session exists and its pane runs a shell, it sends `claude` to that pane. It resumes the recorded `claude` session (`claude --resume <id>`) when its transcript exists, else starts a new one (`claude --session-id <id>`), and records the ID. The first prompt resumes the thread |
-| `tsk harness delete` | stops `claude`, removes the worktree and kills the tmux session |
+| `tsk harness delete` | stops `claude`, removes the worktree and kills the tmux session. The name stays retired |
 
 Sleep and wake give durable state: a set of harnesses can sleep, the machine can restart,
-and the harnesses wake again. Removal in GitHub Copilot CLI is open: its agent cannot change
-its working directory.
+and the harnesses wake again.
