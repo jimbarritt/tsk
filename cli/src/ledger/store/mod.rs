@@ -157,10 +157,6 @@ pub struct ThreadInfo {
 pub trait LedgerStore {
     fn refresh(&self) -> Result<RefreshOutcome, String>;
 
-    fn refresh_for_fetch(&self) -> Result<RefreshOutcome, String> {
-        self.refresh()
-    }
-
     fn refresh_keeping_local(&self) -> Result<RefreshOutcome, String> {
         self.refresh()
     }
@@ -297,7 +293,6 @@ pub trait LedgerStore {
 }
 
 pub fn open(dir: &Path) -> Result<Box<dyn LedgerStore>, String> {
-    crate::config::refuse_files_backend_from_env()?;
     dolt::DoltStore::open(dir).map(|store| Box::new(store) as Box<dyn LedgerStore>)
 }
 

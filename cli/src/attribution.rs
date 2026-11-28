@@ -1340,7 +1340,7 @@ fn resolve_ledger_identity() -> Result<Option<RobotIdentity>, String> {
             &repo.git_dir,
         )
     });
-    let name = robot_name_of(&repo.git_dir, &repo.git, session.as_deref(), |urn| {
+    let name = robot_name_of(&repo.git_dir, session.as_deref(), |urn| {
         robot_of_session_within_timeout(&cwd, urn)
     });
     robot_identity_from(name, &settings, &key_file).map(Some)
@@ -1394,7 +1394,6 @@ fn read_robot_name(git_dir: &Path) -> Option<String> {
 
 fn robot_name_of(
     git_dir: &Path,
-    git: &crate::ledger::git::Git,
     session: Option<&str>,
     lookup: impl FnOnce(&str) -> Option<String>,
 ) -> Option<String> {
@@ -1408,21 +1407,7 @@ fn robot_name_of(
         let _ = std::fs::write(git_dir.join(ROBOT_NAME_FILE), format!("{}\n", name));
         return Some(name);
     }
-    legacy_robot_name(git)
-}
-
-fn legacy_robot_name(git: &crate::ledger::git::Git) -> Option<String> {
-    let marker = git
-        .run_line(["config", "--worktree", "--get", "tsk.attribution"])
-        .ok()?;
-    if marker.trim() != "robot" {
-        return None;
-    }
-    let name = git
-        .run_line(["config", "--worktree", "--get", "user.name"])
-        .ok()?;
-    let name = name.trim();
-    (!name.is_empty()).then(|| name.to_string())
+    None
 }
 
 fn robot_of_session(cwd: &Path, session: &str) -> Option<String> {
@@ -2629,9 +2614,9 @@ mod tests {
     #[test]
     fn a_missing_name_file_resolves_from_the_session_actor_and_writes_the_file() {
         let dir = tempfile::tempdir().unwrap();
-        let git = fresh_repo(dir.path());
+        fresh_repo(dir.path());
         let git_dir = dir.path().join(".git");
-        let name = robot_name_of(&git_dir, &git, Some("urn:tsk:session:x"), |urn| {
+        let name = robot_name_of(&git_dir, Some("urn:tsk:session:x"), |urn| {
             assert_eq!(urn, "urn:tsk:session:x");
             Some("Gurnard".to_string())
         });
@@ -2642,37 +2627,25 @@ mod tests {
     #[test]
     fn a_missing_name_file_and_no_actor_gives_no_name() {
         let dir = tempfile::tempdir().unwrap();
-        let git = fresh_repo(dir.path());
+        fresh_repo(dir.path());
         let git_dir = dir.path().join(".git");
-        assert_eq!(robot_name_of(&git_dir, &git, Some("urn:x"), |_| None), None);
-        assert_eq!(robot_name_of(&git_dir, &git, None, |_| None), None);
+        assert_eq!(robot_name_of(&git_dir, Some("urn:x"), |_| None), None);
+        assert_eq!(robot_name_of(&git_dir, None, |_| None), None);
         assert!(read_robot_name(&git_dir).is_none());
     }
 
     #[test]
     fn a_present_name_file_is_used_without_a_lookup() {
         let dir = tempfile::tempdir().unwrap();
-        let git = fresh_repo(dir.path());
+        fresh_repo(dir.path());
         let git_dir = dir.path().join(".git");
         std::fs::write(git_dir.join(ROBOT_NAME_FILE), "Present\n").unwrap();
-        let name = robot_name_of(&git_dir, &git, Some("urn:x"), |_| {
+        let name = robot_name_of(&git_dir, Some("urn:x"), |_| {
             panic!("the lookup must not run")
         });
         assert_eq!(name.as_deref(), Some("Present"));
     }
 
-    #[test]
-    fn an_older_robot_set_up_in_the_worktree_config_names_the_robot() {
-        let dir = tempfile::tempdir().unwrap();
-        let git = fresh_repo(dir.path());
-        let git_dir = dir.path().join(".git");
-        git.run(["config", "--worktree", "user.name", "Older"])
-            .unwrap();
-        git.run(["config", "--worktree", "tsk.attribution", "robot"])
-            .unwrap();
-        let name = robot_name_of(&git_dir, &git, None, |_| None);
-        assert_eq!(name.as_deref(), Some("Older"));
-    }
     fn socket_section(value: &str) -> Section {
         Section {
             ssh_auth_sock: Some(value.to_string()),

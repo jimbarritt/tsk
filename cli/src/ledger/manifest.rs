@@ -1,5 +1,5 @@
 pub const MANIFEST_FILE: &str = ".tsk-ledger.toml";
-pub const DOLT_SUPPORTED_VERSIONS: &[i64] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+pub const DOLT_SUPPORTED_VERSIONS: &[i64] = &[15];
 
 pub const UNSUPPORTED_PREFIX: &str = "error: unsupported ledger version ";
 
@@ -158,48 +158,41 @@ mod tests {
     }
 
     #[test]
-    fn the_dolt_list_accepts_versions_one_to_fourteen_and_rejects_fifteen() {
-        for ok in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] {
-            assert_eq!(
-                check_values(
-                    ok,
-                    None,
-                    None,
-                    "the manifest table",
-                    DOLT_SUPPORTED_VERSIONS
-                )
-                .unwrap(),
-                ok
-            );
-        }
-        let err = check_values(
-            16,
-            None,
-            None,
-            "the manifest table",
-            DOLT_SUPPORTED_VERSIONS,
-        )
-        .unwrap_err();
-        assert!(err.contains("unsupported ledger version 16"), "{}", err);
-        assert!(
-            err.contains("supports version 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"),
-            "{}",
-            err
+    fn the_dolt_list_accepts_only_the_current_version() {
+        assert_eq!(
+            check_values(15, None, None, "the manifest table", DOLT_SUPPORTED_VERSIONS).unwrap(),
+            15
         );
+        for version in [14, 16] {
+            let err = check_values(
+                version,
+                None,
+                None,
+                "the manifest table",
+                DOLT_SUPPORTED_VERSIONS,
+            )
+            .unwrap_err();
+            assert!(
+                err.contains(&format!("unsupported ledger version {}", version)),
+                "{}",
+                err
+            );
+            assert!(err.contains("supports version 15"), "{}", err);
+        }
     }
 
     #[test]
     fn a_matching_repo_id_passes_and_a_different_one_names_both() {
         let ok = |found, expected| {
             check_values(
-                1,
+                15,
                 found,
                 expected,
                 "the manifest table",
                 DOLT_SUPPORTED_VERSIONS,
             )
         };
-        assert_eq!(ok(Some("tsk"), Some("tsk")).unwrap(), 1);
+        assert_eq!(ok(Some("tsk"), Some("tsk")).unwrap(), 15);
         let err = ok(Some("other"), Some("tsk")).unwrap_err();
         assert!(err.contains("repo_id \"other\""), "{}", err);
         assert!(err.contains("\"tsk\""), "{}", err);
@@ -209,14 +202,14 @@ mod tests {
     fn a_missing_repo_id_passes_and_is_ignored_without_an_expectation() {
         let ok = |found, expected| {
             check_values(
-                1,
+                15,
                 found,
                 expected,
                 "the manifest table",
                 DOLT_SUPPORTED_VERSIONS,
             )
         };
-        assert_eq!(ok(None, Some("tsk")).unwrap(), 1);
-        assert_eq!(ok(Some("x"), None).unwrap(), 1);
+        assert_eq!(ok(None, Some("tsk")).unwrap(), 15);
+        assert_eq!(ok(Some("x"), None).unwrap(), 15);
     }
 }

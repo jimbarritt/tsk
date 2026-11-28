@@ -202,41 +202,12 @@ pub fn read_harness_workflow(file: &Path) -> Result<Option<String>, String> {
     }
 }
 
-pub const BACKEND_ENV: &str = "TSK_LEDGER_BACKEND";
-
-pub const FILES_BACKEND_REMOVED: &str = "error: the files ledger backend was removed in 0.16.0; use tsk 0.15.1 to read an old file ledger";
-
-fn read_ledger_backend(file: &Path) -> Option<String> {
-    let table = read_table(file).ok()?;
-    match table.get("ledger")?.as_table()?.get("backend")? {
-        toml::Value::String(value) => Some(value.clone()),
-        _ => None,
-    }
-}
-
 pub fn read_ledger_server(file: &Path) -> Option<String> {
     let table = read_table(file).ok()?;
     match table.get("ledger")?.as_table()?.get("server")? {
         toml::Value::String(value) => Some(value.clone()),
         _ => None,
     }
-}
-
-pub fn refuse_files_backend(env: Option<String>, file: Option<&Path>) -> Result<(), String> {
-    let chosen = env
-        .filter(|v| !v.trim().is_empty())
-        .or_else(|| file.and_then(read_ledger_backend));
-    match chosen {
-        Some(value) if value.trim() == "git" => Err(FILES_BACKEND_REMOVED.to_string()),
-        _ => Ok(()),
-    }
-}
-
-pub fn refuse_files_backend_from_env() -> Result<(), String> {
-    refuse_files_backend(
-        std::env::var(BACKEND_ENV).ok(),
-        config_file_from_env().as_deref(),
-    )
 }
 
 pub fn attach_nexus(file: &Path, url: &str) -> Result<AttachOutcome, String> {
@@ -697,24 +668,6 @@ mod tests {
     }
 
     #[test]
-    fn the_files_backend_is_refused_from_the_environment_or_the_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("config.toml");
-        assert!(refuse_files_backend(None, Some(&file)).is_ok());
-        assert_eq!(
-            refuse_files_backend(Some("git".into()), None).unwrap_err(),
-            FILES_BACKEND_REMOVED
-        );
-        std::fs::write(&file, "[ledger]\nbackend = \"git\"\n").unwrap();
-        assert_eq!(
-            refuse_files_backend(None, Some(&file)).unwrap_err(),
-            FILES_BACKEND_REMOVED
-        );
-        assert!(refuse_files_backend(Some("dolt".into()), Some(&file)).is_ok());
-        assert!(refuse_files_backend(Some("".into()), Some(&file)).is_err());
-    }
-
-    #[test]
     fn the_harness_workflow_is_read_from_the_harness_table() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("config.toml");
@@ -731,23 +684,12 @@ mod tests {
     }
 
     #[test]
-    fn any_other_backend_value_is_ignored() {
-        assert!(refuse_files_backend(Some("sqlite".into()), None).is_ok());
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("config.toml");
-        std::fs::write(&file, "[ledger]\nbackend = \"mongo\"\n").unwrap();
-        assert!(refuse_files_backend(None, Some(&file)).is_ok());
-        std::fs::write(&file, "[ledger]\nbackend = 3\n").unwrap();
-        assert!(refuse_files_backend(None, Some(&file)).is_ok());
-    }
-
-    #[test]
     fn attaching_a_nexus_keeps_the_ledger_table() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("config.toml");
-        std::fs::write(&file, "[ledger]\nbackend = \"dolt\"\n").unwrap();
+        std::fs::write(&file, "[ledger]\nserver = \"on\"\n").unwrap();
         attach_nexus(&file, "https://a.test/n").unwrap();
-        assert_eq!(read_ledger_backend(&file).as_deref(), Some("dolt"));
+        assert_eq!(read_ledger_server(&file).as_deref(), Some("on"));
     }
 
     #[test]

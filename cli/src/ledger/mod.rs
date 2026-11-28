@@ -14,9 +14,6 @@ pub mod home;
 pub mod keep_session;
 pub mod location;
 pub mod manifest;
-pub mod migrate_docs;
-pub mod migrate_home;
-pub mod migrate_transport;
 pub mod nexus;
 pub mod nexus_edit;
 pub mod private_email;
@@ -24,7 +21,6 @@ pub mod push;
 pub mod refs;
 pub mod refs_cmd;
 pub mod register;
-pub mod remote_move;
 pub mod status;
 pub mod store;
 pub mod tips;
@@ -90,7 +86,7 @@ pub enum LedgerCommands {
         message: String,
     },
     #[command(
-        about = "Print two answers, Local (what is not pushed, with a line per changed table or file, and one line for a schema upgrade) and Origin (whether it is ahead or behind); --porcelain prints tab-separated facts instead; fetches the remote refs and changes nothing else"
+        about = "Print two answers, Local (what is not pushed, with a line per changed table or file) and Origin (whether it is ahead or behind); --porcelain prints tab-separated facts instead; fetches the remote refs and changes nothing else"
     )]
     Status {
         #[arg(
@@ -242,22 +238,6 @@ pub enum LedgerCommands {
         yes: bool,
     },
     #[command(
-        name = "migrate-docs",
-        about = "Move the documents of a version 1 Dolt ledger from the documents table to the tsk/docs branch; prints migrated-docs:<count>"
-    )]
-    MigrateDocs {
-        #[arg(
-            long,
-            help = "Do everything except the drop and the pushes: write and check the files, print the counts and dry-run:ok"
-        )]
-        dry_run: bool,
-    },
-    #[command(
-        name = "migrate-transport",
-        about = "Convert a ledger whose ref holds Dolt's blobstore to a Dolt file remote carried by plain git; prints migrated-transport:file-remote and the commit the ref now holds"
-    )]
-    MigrateTransport,
-    #[command(
         about = "Read, write, list and remove ledger documents in the local store; none of them fetches or pushes"
     )]
     Doc {
@@ -344,15 +324,8 @@ pub fn run(action: LedgerCommands) -> Result<(), String> {
     if let LedgerCommands::Guard { format } = action {
         return guard::run(format);
     }
-    crate::config::refuse_files_backend_from_env()?;
     let cwd = std::env::current_dir()
         .map_err(|e| format!("error: could not read the current directory: {}", e))?;
-    if let LedgerCommands::MigrateDocs { dry_run } = action {
-        return migrate_docs::run(&cwd, dry_run);
-    }
-    if let LedgerCommands::MigrateTransport = action {
-        return migrate_transport::run(&cwd);
-    }
     if let LedgerCommands::Server { action } = action {
         return store::server::run_command(action, &cwd);
     }
@@ -361,10 +334,6 @@ pub fn run(action: LedgerCommands) -> Result<(), String> {
     }
     if matches!(action, LedgerCommands::Push { .. }) {
         background::be_quiet();
-        remote_move::request_retry();
-    }
-    if matches!(action, LedgerCommands::Fetch) {
-        remote_move::request_full_check();
     }
     if let LedgerCommands::Init {
         nexus,
@@ -412,7 +381,7 @@ pub fn run(action: LedgerCommands) -> Result<(), String> {
     let store = store::open(&cwd)?;
     match action {
         LedgerCommands::Fetch => {
-            let outcome = report_refresh(store.refresh_for_fetch()?);
+            let outcome = report_refresh(store.refresh()?);
             ensure_scratch(&outcome.path)?;
             if !outcome.unpublished {
                 if let Ok(session) = crate::thread::session::Session::discover() {
@@ -554,9 +523,7 @@ pub fn run(action: LedgerCommands) -> Result<(), String> {
             }
         }
         LedgerCommands::Doc { action } => run_doc(store.as_ref(), action),
-        LedgerCommands::MigrateDocs { .. }
-        | LedgerCommands::Init { .. }
-        | LedgerCommands::MigrateTransport
+        LedgerCommands::Init { .. }
         | LedgerCommands::Guard { .. }
         | LedgerCommands::NotUsed { .. }
         | LedgerCommands::BackgroundPushRun { .. }
@@ -583,19 +550,6 @@ fn ledger_block(store: &dyn LedgerStore) -> Vec<String> {
     if let Some(text) = workflow_line() {
         lines.push(pad(text));
     }
-    if let Some(root) = path_of_home(store) {
-        if let Ok(text) = std::fs::read_to_string(root.join(remote_move::LAST_FILE)) {
-            let why = text
-                .lines()
-                .nth(1)
-                .unwrap_or("")
-                .trim_start_matches("error: ");
-            lines.push(pad(format!(
-                "the nexus refs are not at the new names yet; tsk tries again at the next push: {}",
-                why
-            )));
-        }
-    }
     let count = |n: usize, noun: &str| format!("{} {}{}", n, noun, if n == 1 { "" } else { "s" });
     if let Ok(missions) = store.missions_load() {
         let tasks: usize = missions.iter().map(|m| m.tasks.len()).sum();
@@ -610,10 +564,6 @@ fn ledger_block(store: &dyn LedgerStore) -> Vec<String> {
         )));
     }
     lines
-}
-
-fn path_of_home(store: &dyn LedgerStore) -> Option<PathBuf> {
-    store.path().ok()?.parent().map(PathBuf::from)
 }
 
 fn ensure_scratch(db_path: &std::path::Path) -> Result<PathBuf, String> {
@@ -962,7 +912,7 @@ fn run_init(cwd: &std::path::Path, want_nexus: bool, args: InitArgs) -> Result<(
         _ => None,
     };
     let store = store::open(cwd)?;
-    let outcome = report_refresh(store.refresh_for_fetch()?);
+    let outcome = report_refresh(store.refresh()?);
     ensure_scratch(&outcome.path)?;
     if let Some(name) = &robot {
         register_init_robot(cwd, store.as_ref(), name)?;

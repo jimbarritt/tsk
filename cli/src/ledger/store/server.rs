@@ -995,7 +995,7 @@ pub enum ServerCommands {
 pub fn store_of(cwd: &Path) -> Result<PathBuf, String> {
     let repo = crate::ledger::location::Repo::discover(cwd)?;
     let root = crate::ledger::location::state_root_from_env()?;
-    let store = match crate::ledger::home::open(&repo, &root)? {
+    let store = match crate::ledger::home::peek(&repo, &root)? {
         crate::ledger::home::Opened::Home(found) => found.db(),
         _ => {
             return Err(

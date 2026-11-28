@@ -1,6 +1,5 @@
 #![allow(dead_code)]
 
-pub mod legacy;
 pub mod templates;
 
 use std::path::{Path, PathBuf};

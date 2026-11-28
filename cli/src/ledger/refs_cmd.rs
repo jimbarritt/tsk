@@ -15,7 +15,7 @@ pub fn show() -> Result<(), String> {
     let config_file = crate::config::config_file_from_env();
     let (placement, choice, unlisted) =
         nexus::choose_or_unlisted(&repo, &state_root, config_file.as_deref())?;
-    let location = nexus::display_location(&repo, &state_root, &placement, &choice);
+    let location = placement.base.with_refs(choice.refs, choice.source);
     println!("ledger refs: {}", choice.refs.as_str());
     match (choice.source, refs::repo_config_path(&repo)) {
         (RefsSource::RepoConfig, Some(file)) => {
@@ -37,7 +37,7 @@ pub fn summary() -> Result<String, String> {
     let config_file = crate::config::config_file_from_env();
     let (placement, choice, _) =
         nexus::choose_or_unlisted(&repo, &state_root, config_file.as_deref())?;
-    let location = nexus::display_location(&repo, &state_root, &placement, &choice);
+    let location = placement.base.with_refs(choice.refs, choice.source);
     Ok(format!(
         "refs {} ({}): data {}, documents {}",
         choice.refs.as_str(),
@@ -76,14 +76,7 @@ pub fn set(mode: LedgerRefs) -> Result<(), String> {
     if let Some(held_ref) = refs::store_ref(&repo, &state_root) {
         if let Some(held) = LedgerRefs::of_ref(&held_ref).filter(|held| *held != mode) {
             let held_location = placement.base.with_refs(held, RefsSource::LedgerStore);
-            let mut names = vec![held_location.ref_name().to_string()];
-            names.extend(held_location.legacy_ref_names().map(|(data, _)| data));
-            let mut published = false;
-            for name in names {
-                let probe = super::location::LedgerLocation::named(&held_location, &name);
-                published |= remote_tip(&repo.git, &probe)?.is_some();
-            }
-            if published {
+            if remote_tip(&repo.git, &held_location)?.is_some() {
                 return Err(refs::cannot_switch(
                     held_location.ref_name(),
                     held_location.label(),

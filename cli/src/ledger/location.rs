@@ -17,12 +17,6 @@ const CLONE_ID_SUFFIX_LEN: usize = 8;
 pub const REPO_ID_FILE: &str = "tsk-repo-id";
 pub const NOT_USED_FILE: &str = "tsk-not-used";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RefLayout {
-    V1,
-    V2,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedgerLocation {
     remote: String,
@@ -30,30 +24,15 @@ pub struct LedgerLocation {
     repo_id: Option<String>,
     refs: LedgerRefs,
     source: RefsSource,
-    layout: RefLayout,
-    docs_layout: RefLayout,
     marked: bool,
 }
 
-fn nexus_data_ref(refs: LedgerRefs, layout: RefLayout, id: &str) -> String {
-    match layout {
-        RefLayout::V1 => format!("{}{}", refs.nexus_prefix(), id),
-        RefLayout::V2 => format!("{}{}/ledger", refs.nexus_prefix(), id),
-    }
+fn nexus_data_ref(refs: LedgerRefs, id: &str) -> String {
+    format!("{}{}/ledger", refs.nexus_prefix(), id)
 }
 
-fn nexus_docs_ref(refs: LedgerRefs, layout: RefLayout, id: &str) -> String {
-    match layout {
-        RefLayout::V1 => format!("{}{}-docs", refs.nexus_prefix(), id),
-        RefLayout::V2 => format!("{}{}/docs", refs.nexus_prefix(), id),
-    }
-}
-
-pub fn backup_prefix(refs: LedgerRefs) -> &'static str {
-    match refs {
-        LedgerRefs::Branches => "refs/heads/ledgers-backup/",
-        LedgerRefs::Custom => "refs/tsk/ledgers-backup/",
-    }
+fn nexus_docs_ref(refs: LedgerRefs, id: &str) -> String {
+    format!("{}{}/docs", refs.nexus_prefix(), id)
 }
 
 impl LedgerLocation {
@@ -64,8 +43,6 @@ impl LedgerLocation {
             repo_id: None,
             refs: LedgerRefs::Branches,
             source: RefsSource::Default,
-            layout: RefLayout::V2,
-            docs_layout: RefLayout::V2,
             marked: false,
         }
     }
@@ -73,12 +50,10 @@ impl LedgerLocation {
     pub fn nexus(nexus_url: &str, repo_id: &str) -> LedgerLocation {
         LedgerLocation {
             remote: nexus_url.to_string(),
-            ref_name: nexus_data_ref(LedgerRefs::Branches, RefLayout::V2, repo_id),
+            ref_name: nexus_data_ref(LedgerRefs::Branches, repo_id),
             repo_id: Some(repo_id.to_string()),
             refs: LedgerRefs::Branches,
             source: RefsSource::Default,
-            layout: RefLayout::V2,
-            docs_layout: RefLayout::V2,
             marked: false,
         }
     }
@@ -87,14 +62,12 @@ impl LedgerLocation {
         LedgerLocation {
             remote: self.remote.clone(),
             ref_name: match &self.repo_id {
-                Some(id) => nexus_data_ref(refs, self.layout, id),
+                Some(id) => nexus_data_ref(refs, id),
                 None => refs.ledger_ref().to_string(),
             },
             repo_id: self.repo_id.clone(),
             refs,
             source,
-            layout: self.layout,
-            docs_layout: self.docs_layout,
             marked: self.marked,
         }
     }
@@ -110,59 +83,11 @@ impl LedgerLocation {
         self.marked
     }
 
-    pub fn with_layout(&self, layout: RefLayout) -> LedgerLocation {
-        match &self.repo_id {
-            Some(id) => LedgerLocation {
-                remote: self.remote.clone(),
-                ref_name: nexus_data_ref(self.refs, layout, id),
-                repo_id: self.repo_id.clone(),
-                refs: self.refs,
-                source: self.source,
-                layout,
-                docs_layout: layout,
-                marked: self.marked,
-            },
-            None => self.clone(),
-        }
-    }
-
-    pub fn with_docs_layout(&self, layout: RefLayout) -> LedgerLocation {
-        LedgerLocation {
-            docs_layout: layout,
-            ..self.clone()
-        }
-    }
-
-    pub fn docs_layout(&self) -> RefLayout {
-        self.docs_layout
-    }
-
     pub fn named(of: &LedgerLocation, ref_name: &str) -> LedgerLocation {
         LedgerLocation {
             ref_name: ref_name.to_string(),
             ..of.clone()
         }
-    }
-
-    pub fn layout(&self) -> RefLayout {
-        self.layout
-    }
-
-    pub fn legacy_ref_names(&self) -> Option<(String, String)> {
-        let id = self.repo_id.as_deref()?;
-        Some((
-            nexus_data_ref(self.refs, RefLayout::V1, id),
-            nexus_docs_ref(self.refs, RefLayout::V1, id),
-        ))
-    }
-
-    pub fn backup_ref_names(&self) -> Option<(String, String)> {
-        let id = self.repo_id.as_deref()?;
-        let prefix = backup_prefix(self.refs);
-        Some((
-            format!("{}{}/ledger", prefix, id),
-            format!("{}{}/docs", prefix, id),
-        ))
     }
 
     pub fn refs(&self) -> LedgerRefs {
@@ -187,7 +112,7 @@ impl LedgerLocation {
 
     pub fn docs_ref_name(&self) -> String {
         match &self.repo_id {
-            Some(id) => nexus_docs_ref(self.refs, self.docs_layout, id),
+            Some(id) => nexus_docs_ref(self.refs, id),
             None => self.refs.docs_ref().to_string(),
         }
     }
@@ -199,8 +124,6 @@ impl LedgerLocation {
             repo_id: self.repo_id.clone(),
             refs: self.refs,
             source: self.source,
-            layout: self.docs_layout,
-            docs_layout: self.docs_layout,
             marked: self.marked,
         }
     }
@@ -568,37 +491,6 @@ mod tests {
     }
 
     #[test]
-    fn the_old_layout_names_the_refs_of_tsk_0_69_and_earlier() {
-        let nexus = LedgerLocation::nexus("n", "work-api").with_layout(RefLayout::V1);
-        assert_eq!(nexus.ref_name(), "refs/heads/ledgers/work-api");
-        assert_eq!(nexus.docs_ref_name(), "refs/heads/ledgers/work-api-docs");
-        assert_eq!(nexus.layout(), RefLayout::V1);
-        let current = nexus.with_layout(RefLayout::V2);
-        assert_eq!(
-            nexus.legacy_ref_names(),
-            Some((
-                "refs/heads/ledgers/work-api".to_string(),
-                "refs/heads/ledgers/work-api-docs".to_string()
-            ))
-        );
-        assert_eq!(current.ref_name(), "refs/heads/ledgers/work-api/ledger");
-        assert_eq!(
-            current.backup_ref_names(),
-            Some((
-                "refs/heads/ledgers-backup/work-api/ledger".to_string(),
-                "refs/heads/ledgers-backup/work-api/docs".to_string()
-            ))
-        );
-        let in_repo = LedgerLocation::in_repo();
-        assert_eq!(in_repo.legacy_ref_names(), None);
-        assert_eq!(in_repo.backup_ref_names(), None);
-        assert_eq!(
-            in_repo.with_layout(RefLayout::V1).ref_name(),
-            "refs/heads/tsk/ledger"
-        );
-    }
-
-    #[test]
     fn a_custom_ref_location_names_every_ref_in_full() {
         use crate::ledger::refs::{LedgerRefs, RefsSource};
         let in_repo = LedgerLocation::in_repo().with_refs(LedgerRefs::Custom, RefsSource::Default);
@@ -613,10 +505,6 @@ mod tests {
             .with_refs(LedgerRefs::Custom, RefsSource::Nexus);
         assert_eq!(nexus.ref_name(), "refs/tsk/ledgers/work-api/ledger");
         assert_eq!(nexus.docs_ref_name(), "refs/tsk/ledgers/work-api/docs");
-        assert_eq!(
-            nexus.backup_ref_names().unwrap().0,
-            "refs/tsk/ledgers-backup/work-api/ledger"
-        );
         assert_eq!(nexus.docs().label(), "the nexus");
         assert_eq!(nexus.repo_id(), Some("work-api"));
         assert!(!nexus

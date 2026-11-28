@@ -340,18 +340,3 @@ fn an_update_that_does_not_raise_the_version_is_an_error() {
     assert!(e.contains("error: unsupported ledger version 16"), "{}", e);
 }
 
-#[test]
-fn an_error_that_is_not_the_unsupported_layout_never_updates() {
-    need_dolt!();
-    let fx = Fixture::new();
-    let script = fx.update_script("99.0.0");
-    let o = fx.with_update(
-        &["mission", "list", "--porcelain"],
-        "",
-        &script,
-        &[("TSK_LEDGER_BACKEND", "git")],
-    );
-    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
-    assert!(!err(&o).contains("Updating tsk now"), "{}", err(&o));
-    assert!(!fx.marker().exists());
-}

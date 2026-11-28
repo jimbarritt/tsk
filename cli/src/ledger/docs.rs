@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::fetch::{
-    add_worktree, ensure_worktree_of, fetch_tip, refresh_worktree, DOCS_CREATION_MESSAGE,
+    add_worktree, ensure_worktree_of, refresh_worktree, DOCS_CREATION_MESSAGE,
     INITIAL_INDEX,
 };
 use super::git::Git;
@@ -19,19 +19,6 @@ pub struct DocsFetch {
     pub pending: Vec<String>,
     pub unpublished: bool,
     pub replaced: bool,
-}
-
-pub fn worktree_path(home: &Home) -> PathBuf {
-    home.docs()
-}
-
-pub fn fetch(
-    home: &Home,
-    location: &LedgerLocation,
-    keep_local: bool,
-) -> Result<DocsFetch, String> {
-    let tip = fetch_tip(&home.git(), &location.docs())?;
-    fetch_at_tip(home, location, keep_local, tip)
 }
 
 pub fn fetch_with_tip(
@@ -56,7 +43,6 @@ fn fetch_at_tip(
         if path.exists() {
             ensure_worktree_of(&Git::new(&path), &home.git_dir())?;
         } else {
-            refuse_over_older_ref(&git, location)?;
             let commit = create_initial_commit(&git)?;
             add_worktree(&git, &path, &commit)?;
         }
@@ -81,29 +67,6 @@ fn fetch_at_tip(
         unpublished: false,
         replaced,
     })
-}
-
-fn refuse_over_older_ref(git: &Git, location: &LedgerLocation) -> Result<(), String> {
-    let (Some((old, _)), Some(backup)) = (
-        location.legacy_ref_names().map(|(_, docs)| (docs, ())),
-        location.backup_ref_names(),
-    ) else {
-        return Ok(());
-    };
-    for name in [old, backup.1] {
-        let (_, output) =
-            git.output(["ls-remote", "--exit-code", location.remote(), name.as_str()])?;
-        if output.status.code() == Some(0) {
-            return Err(format!(
-                "error: {} on {} holds the documents of this ledger under the name {}, which a move to the new names has not finished.\n       \
-                 Run tsk ledger fetch again to finish it, with write access to the nexus. tsk does not start a second documents branch",
-                location.docs().ref_name(),
-                location.label(),
-                name
-            ));
-        }
-    }
-    Ok(())
 }
 
 pub fn create_initial_commit(git: &Git) -> Result<String, String> {

@@ -65,20 +65,9 @@ pub enum ChangeKind {
         schema: bool,
     },
     File(char),
-    Upgrade {
-        version: i64,
-        origin: i64,
-    },
 }
 
 impl Change {
-    pub fn upgrade(version: i64, origin: i64) -> Change {
-        Change {
-            name: "upgrade".to_string(),
-            kind: ChangeKind::Upgrade { version, origin },
-        }
-    }
-
     pub fn file(letter: char, path: &str) -> Change {
         Change {
             name: path.to_string(),
@@ -89,9 +78,6 @@ impl Change {
     pub fn porcelain(&self) -> String {
         match &self.kind {
             ChangeKind::File(letter) => format!("{}\t{}", letter, self.name),
-            ChangeKind::Upgrade { version, .. } => {
-                format!("{}\tschema upgraded to version {}", self.name, version)
-            }
             ChangeKind::Table {
                 added,
                 modified,
@@ -118,12 +104,6 @@ impl Change {
             ChangeKind::File('A') => "added".to_string(),
             ChangeKind::File('D') => "deleted".to_string(),
             ChangeKind::File(_) => "modified".to_string(),
-            ChangeKind::Upgrade { version, origin } => {
-                format!(
-                    "schema upgraded to version {} (origin has {})",
-                    version, origin
-                )
-            }
             ChangeKind::Table {
                 added,
                 modified,
@@ -150,76 +130,6 @@ impl Change {
             }
         }
     }
-}
-
-pub fn label_upgrade(
-    changes: Vec<Change>,
-    version: i64,
-    origin: i64,
-    real_modified: &mut dyn FnMut(&str) -> Result<i64, String>,
-) -> Result<Vec<Change>, String> {
-    let mut labelled = vec![Change::upgrade(version, origin)];
-    for change in changes {
-        if change.name == "manifest" {
-            continue;
-        }
-        let kind = match change.kind {
-            ChangeKind::Table {
-                added,
-                modified,
-                deleted,
-                schema: true,
-            } => {
-                let modified = if modified > 0 {
-                    real_modified(&change.name)?
-                } else {
-                    0
-                };
-                if added + modified + deleted == 0 {
-                    continue;
-                }
-                ChangeKind::Table {
-                    added,
-                    modified,
-                    deleted,
-                    schema: false,
-                }
-            }
-            other => other,
-        };
-        labelled.push(Change {
-            name: change.name,
-            kind,
-        });
-    }
-    Ok(labelled)
-}
-
-pub fn hide_copied_rows(changes: Vec<Change>, from: &str, to: &str, copied: i64) -> Vec<Change> {
-    changes
-        .into_iter()
-        .filter_map(|mut change| {
-            if let ChangeKind::Table {
-                added,
-                modified,
-                deleted,
-                schema,
-            } = &mut change.kind
-            {
-                if change.name == from {
-                    *deleted = (*deleted - copied).max(0);
-                } else if change.name == to {
-                    *added = (*added - copied).max(0);
-                } else {
-                    return Some(change);
-                }
-                if *added + *modified + *deleted == 0 && !*schema {
-                    return None;
-                }
-            }
-            Some(change)
-        })
-        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -637,89 +547,6 @@ mod tests {
             ]
         );
         assert_eq!(status.changes_lines().len(), 7);
-    }
-
-    #[test]
-    fn an_upgrade_label_replaces_the_manifest_and_schema_only_lines() {
-        let changes = vec![
-            table("manifest", 0, 1, 0, false),
-            table("missions", 1, 1, 0, true),
-            table("tasks", 0, 0, 0, true),
-            table("threads", 0, 2, 0, true),
-            table("decisions", 0, 1, 0, false),
-        ];
-        let mut real = |_: &str| -> Result<i64, String> { Ok(0) };
-        let labelled = label_upgrade(changes, 6, 5, &mut real).unwrap();
-        assert_eq!(
-            labelled
-                .iter()
-                .map(|c| (c.name.as_str(), c.describe()))
-                .collect::<Vec<_>>(),
-            vec![
-                (
-                    "upgrade",
-                    "schema upgraded to version 6 (origin has 5)".to_string()
-                ),
-                ("missions", "1 added".to_string()),
-                ("decisions", "1 modified".to_string()),
-            ]
-        );
-        assert_eq!(
-            labelled[0].porcelain(),
-            "upgrade\tschema upgraded to version 6"
-        );
-        let s = status(
-            side(labelled, RemoteState::UpToDate),
-            side(vec![], RemoteState::UpToDate),
-        );
-        assert_eq!(s.human_local()[0], "Local   3 changes not pushed");
-        assert_eq!(
-            s.human_local()[1],
-            "          data  upgrade    schema upgraded to version 6 (origin has 5)"
-        );
-    }
-
-    #[test]
-    fn rows_copied_by_an_upgrade_leave_both_table_lines() {
-        let table = |name: &str, added, deleted| Change {
-            name: name.to_string(),
-            kind: ChangeKind::Table {
-                added,
-                modified: 0,
-                deleted,
-                schema: false,
-            },
-        };
-        let hidden = hide_copied_rows(
-            vec![
-                table("bindings", 3, 0),
-                table("cloud_session_bindings", 0, 2),
-                table("threads", 1, 0),
-            ],
-            "cloud_session_bindings",
-            "bindings",
-            2,
-        );
-        assert_eq!(
-            hidden
-                .iter()
-                .map(|c| (c.name.as_str(), c.describe()))
-                .collect::<Vec<_>>(),
-            vec![
-                ("bindings", "1 added".to_string()),
-                ("threads", "1 added".to_string())
-            ]
-        );
-        let all = hide_copied_rows(
-            vec![
-                table("bindings", 2, 0),
-                table("cloud_session_bindings", 0, 2),
-            ],
-            "cloud_session_bindings",
-            "bindings",
-            2,
-        );
-        assert!(all.is_empty());
     }
 
     #[test]

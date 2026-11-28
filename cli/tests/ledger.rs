@@ -679,7 +679,6 @@ fn ledger_commands_fail_outside_a_git_repository() {
         vec!["ledger", "discard", "--yes"],
         vec!["ledger", "doc", "put", "notes.md"],
         vec!["ledger", "doc", "get", "notes.md"],
-        vec!["ledger", "migrate-docs"],
         vec!["mission", "list"],
         vec!["mission", "create", "M-EXAMPLE-FL", "Name"],
         vec!["task", "list", "M-EXAMPLE-FL"],
@@ -733,56 +732,6 @@ fn tsk_with_no_arguments_prints_the_help_and_exits_2() {
     assert!(help.contains("Usage: tsk [COMMAND]"), "{}", help);
     assert!(help.contains("ledger"), "{}", help);
     assert!(!help.contains("tskd"), "{}", help);
-}
-
-#[test]
-fn the_removed_files_backend_is_refused_and_any_other_value_is_ignored() {
-    let fx = Fixture::with_ledger();
-    let refusal = "error: the files ledger backend was removed in 0.16.0; use tsk 0.15.1 to read an old file ledger\n";
-
-    let mut command = crate::common::cmd(env!("CARGO_BIN_EXE_tsk"));
-    let output = command
-        .args(["ledger", "fetch"])
-        .current_dir(fx.work())
-        .envs(git_env())
-        .env("HOME", fx.home())
-        .env("XDG_STATE_HOME", fx.state())
-        .env("TSK_DOLT_SERVER_IDLE_SECS", "3")
-        .env("XDG_CONFIG_HOME", fx.home().join("config"))
-        .env("TSK_LEDGER_BACKEND", "git")
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(1));
-    assert_eq!(stderr(&output), refusal);
-    assert_eq!(stdout(&output), "");
-    assert!(!fx.clone_id_file().exists());
-
-    let config = fx.home().join("config").join("tsk");
-    std::fs::create_dir_all(&config).unwrap();
-    write(&config.join("config.toml"), "[ledger]\nbackend = \"git\"\n");
-    let output = fx.tsk(&["ledger", "path"]);
-    assert_eq!(output.status.code(), Some(1));
-    assert_eq!(stderr(&output), refusal);
-
-    for value in ["dolt", "sqlite"] {
-        let output = crate::common::cmd(env!("CARGO_BIN_EXE_tsk"))
-            .args(["ledger", "fetch"])
-            .current_dir(fx.work())
-            .envs(git_env())
-            .env("HOME", fx.home())
-            .env("XDG_STATE_HOME", fx.state())
-            .env("TSK_DOLT_SERVER_IDLE_SECS", "3")
-            .env("XDG_CONFIG_HOME", fx.home().join("config"))
-            .env("TSK_LEDGER_BACKEND", value)
-            .output()
-            .unwrap();
-        assert_success(&output);
-    }
-    write(
-        &config.join("config.toml"),
-        "[ledger]\nbackend = \"mongo\"\n",
-    );
-    assert_success(&fx.tsk(&["ledger", "path"]));
 }
 
 #[test]

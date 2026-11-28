@@ -53,7 +53,6 @@ pub struct Home {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Opened {
     Home(Home),
-    Pending(PathBuf),
     None,
 }
 
@@ -87,10 +86,6 @@ impl Home {
 
     pub fn git_dir(&self) -> PathBuf {
         self.root.join(GIT_DIR_NAME)
-    }
-
-    pub fn scratch(&self) -> PathBuf {
-        self.root.join(super::location::SCRATCH_DIR_NAME)
     }
 
     pub fn marker(&self) -> PathBuf {
@@ -135,7 +130,7 @@ impl Home {
             args.extend(stale.iter().map(|p| p.to_string_lossy().into_owned()));
             self.git().run(args)?;
         }
-        super::migrate_home::rewrite_store_url(self)
+        rewrite_store_url(self)
     }
 
     pub fn has_state(&self) -> bool {
@@ -146,7 +141,6 @@ impl Home {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marker {
     pub nexus: String,
-    pub migrated: Vec<String>,
 }
 
 impl Marker {
@@ -158,17 +152,8 @@ impl Marker {
                 continue;
             };
             let value = value.trim();
-            match key.trim() {
-                "nexus" => marker.nexus = value.to_string(),
-                "migrated" => {
-                    marker.migrated = value
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|id| !id.is_empty())
-                        .map(str::to_string)
-                        .collect()
-                }
-                _ => {}
+            if key.trim() == "nexus" {
+                marker.nexus = value.to_string();
             }
         }
         Some(marker)
@@ -176,13 +161,41 @@ impl Marker {
 
     pub fn write(&self, home: &Home) -> Result<(), String> {
         let text = format!(
-            "layout = {}\nnexus = {}\nmigrated = {}\n",
+            "layout = {}\nnexus = {}\n",
             HOME_LAYOUT,
-            self.nexus,
-            self.migrated.join(",")
+            self.nexus
         );
         write_atomic(&home.marker(), &text)
     }
+}
+
+pub(crate) fn rewrite_store_url(home: &Home) -> Result<(), String> {
+    let db = home.db();
+    let state = db.join(".dolt").join("repo_state.json");
+    let Some(old) = super::transport::store_url(&db) else {
+        return Ok(());
+    };
+    if super::transport::Transport::of_url(&old) != super::transport::Transport::FileRemote {
+        return Ok(());
+    }
+    let wanted = super::transport::file_url(&home.ledger_dir());
+    if old == wanted {
+        return Ok(());
+    }
+    let text = std::fs::read_to_string(&state)
+        .map_err(|e| format!("could not read {}: {}", state.display(), e))?;
+    let mut json: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| format!("could not parse {}: {}", state.display(), e))?;
+    let Some(url) = json
+        .get_mut("remotes")
+        .and_then(|r| r.get_mut(super::dolt::REMOTE))
+        .and_then(|r| r.get_mut("url"))
+    else {
+        return Ok(());
+    };
+    *url = serde_json::Value::String(wanted);
+    let out = serde_json::to_string_pretty(&json).map_err(|e| e.to_string())?;
+    write_atomic(&state, &out)
 }
 
 pub(crate) fn write_atomic(file: &Path, text: &str) -> Result<(), String> {
@@ -244,37 +257,7 @@ pub fn peek(repo: &Repo, state_root: &Path) -> Result<Opened, String> {
     if own.root().exists() {
         return Ok(Opened::Home(own));
     }
-    let legacy = clone_state_dir(state_root, &clone);
-    if super::migrate_home::has_legacy_state(&legacy) {
-        return Ok(Opened::Pending(legacy));
-    }
     Ok(Opened::Home(own))
-}
-
-pub fn open(repo: &Repo, state_root: &Path) -> Result<Opened, String> {
-    let peeked = peek(repo, state_root)?;
-    let Some(clone) = repo.read_clone_id()? else {
-        return Ok(peeked);
-    };
-    let legacy_dir = clone_state_dir(state_root, &clone);
-    if !super::migrate_home::has_legacy_state(&legacy_dir) {
-        return Ok(peeked);
-    }
-    let named = match &peeked {
-        Opened::Home(home) if read_home_file(repo).is_some() => Some(home.clone()),
-        _ => None,
-    };
-    let key = match &named {
-        Some(home) => Some(home.key().clone()),
-        None => super::migrate_home::legacy_key(&legacy_dir, &clone),
-    };
-    let Some(key) = key else {
-        return Ok(Opened::Pending(legacy_dir));
-    };
-    let home = Home::of_key(state_root, key);
-    super::migrate_home::run(repo, state_root, &home, &clone)?;
-    write_home_file(repo, &home)?;
-    Ok(Opened::Home(home))
 }
 
 pub fn for_location(
@@ -283,7 +266,7 @@ pub fn for_location(
     location: &LedgerLocation,
 ) -> Result<Home, String> {
     let clone = repo.ensure_clone_id()?;
-    let existing = open(repo, state_root)?;
+    let existing = peek(repo, state_root)?;
     let wanted = key_for(state_root, location, &clone);
     let home = Home::of_key(state_root, wanted.clone());
     match &existing {
@@ -291,9 +274,6 @@ pub fn for_location(
             if held.db().exists() {
                 guard_key_flip(held, &home)?;
             }
-        }
-        Opened::Pending(_) => {
-            super::migrate_home::run(repo, state_root, &home, &clone)?;
         }
         _ => {}
     }
@@ -708,7 +688,6 @@ mod tests {
         );
         assert_eq!(home.docs(), Path::new("/s/tsk/ledgers/work-api/docs"));
         assert_eq!(home.git_dir(), Path::new("/s/tsk/ledgers/work-api/git"));
-        assert_eq!(home.scratch(), Path::new("/s/tsk/ledgers/work-api/scratch"));
     }
 
     #[test]
@@ -718,7 +697,6 @@ mod tests {
         assert_eq!(Marker::read(&home), None);
         let marker = Marker {
             nexus: "github.com/acme/nexus".to_string(),
-            migrated: vec!["a-1".to_string(), "b-2".to_string()],
         };
         marker.write(&home).unwrap();
         assert_eq!(Marker::read(&home), Some(marker));

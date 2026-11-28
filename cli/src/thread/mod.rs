@@ -29,11 +29,6 @@ pub enum ThreadCommands {
             help = "Mission ID, for example M-XXX-EXAMPLE-DE; omit it to start a thread with no mission"
         )]
         mission_id: Option<String>,
-        #[arg(
-            hide = true,
-            help = "No longer needed. Accepted and ignored, so older plugin skills keep working"
-        )]
-        briefing_path: Option<String>,
     },
     #[command(
         about = "Append a continuation state entry to a thread and push; prints paused:<thread-id>, then three lines that verify the hand-off: code: clean or code: dirty (N files), code pushed: yes or no, and ledger: pushed or ledger: N changes not pushed. With --bound the thread is the one this session or worktree is bound to: tsk thread pause --bound <task-id> <whats-next>. The mission comes from the thread. When the mission has a record, a task ID must name one of its tasks. A thread with no mission has no tasks: its task ID must be empty"
@@ -57,12 +52,6 @@ pub enum ThreadCommands {
             required_unless_present = "bound"
         )]
         whats_next: Option<String>,
-        #[arg(
-            hide = true,
-            allow_hyphen_values = true,
-            help = "The old form is pause <thread-id> <mission-link> <task-id> <whats-next>. The mission link is ignored"
-        )]
-        legacy_whats_next: Option<String>,
     },
     #[command(
         about = "Bind this session or worktree to a thread, replacing its earlier binding, and print its latest continuation state entry as JSON with a warning when another actor wrote to it. A thread has one open session at a time (ADR 0032): a thread that another session holds is refused with exit status 1 and a message that names the holder, unless --take-over is given. A paused thread resumes at once, whichever robot worked it. Every resume writes the binding again, which makes this session the holder. The binding is a local write: it prints a note on stderr and goes out with the next push (thread start, pause or stop, or tsk ledger push)"
@@ -141,16 +130,7 @@ pub enum ThreadCommands {
     #[command(
         about = "Print what this session does next about threads, from the local ledger store with no fetch: bound:<thread-id> and a line naming the thread and its mission when it is bound; otherwise the question the Stop hook asks, robot first: the registered robots and their threads, then the missions. Run it on the first turn, once the ledger is fetched, so the robot is chosen before other work. Exit 0; exit 1 when there is no ledger store"
     )]
-    Next {
-        #[arg(
-            long,
-            hide = true,
-            value_delimiter = ',',
-            value_name = "SESSION_ID",
-            help = "Accepted and ignored since 0.65.0: a robot is busy while it holds a thread (ADR 0032)"
-        )]
-        open: Option<Vec<String>>,
-    },
+    Next,
     #[command(
         about = "SessionStart hook: reads the session ID and source from stdin, exits with no output when another run already claimed that event, fetches the ledger, exports TSK_LEDGER_WT to CLAUDE_ENV_FILE when set, and prints the hook JSON with the session context in the --format shape (claude by default, or copilot); accepts session_id or sessionId on stdin; with [attribution] identity robot, writes the signing set-up to the worktree git config: a key file from TSK_ROBOT_SIGNING_KEY, or, when [attribution] signing_key is set, the public key of an SSH agent and no key file; exits 0 even when the fetch fails"
     )]
@@ -352,7 +332,7 @@ pub fn run(action: ThreadCommands) -> Result<i32, String> {
         return Ok(0);
     }
 
-    if let ThreadCommands::Next { .. } = action {
+    if let ThreadCommands::Next = action {
         let session = Session::discover()?;
         let _ = crate::sessions::ensure_recorded_in_cloud(&session);
         println!("{}", next_text(&session)?);
@@ -422,15 +402,7 @@ pub fn pane_values(session: &Session) -> crate::tmux::PaneValues {
 
 fn run_with(session: &Session, action: ThreadCommands) -> Result<i32, String> {
     match action {
-        ThreadCommands::Start {
-            mission_id,
-            briefing_path,
-        } => {
-            if briefing_path.is_some() {
-                eprintln!(
-                    "note: the briefing path argument of tsk thread start is no longer needed and is ignored"
-                );
-            }
+        ThreadCommands::Start { mission_id } => {
             match ops::start(session, mission_id.as_deref())? {
                 StartOutcome::Started(id) => {
                     println!("started:{}", id);
@@ -447,10 +419,9 @@ fn run_with(session: &Session, action: ThreadCommands) -> Result<i32, String> {
             thread_id,
             task_id,
             whats_next,
-            legacy_whats_next,
         } => {
             let (thread_id, task_id, whats_next) = if bound {
-                if whats_next.is_some() || legacy_whats_next.is_some() {
+                if whats_next.is_some() {
                     return Err(
                         "error: --bound takes two arguments: tsk thread pause --bound <task-id> <whats-next>"
                             .to_string(),
@@ -462,16 +433,7 @@ fn run_with(session: &Session, action: ThreadCommands) -> Result<i32, String> {
                 })?;
                 (binding.thread_id().to_string(), thread_id, task_id)
             } else {
-                let whats_next = whats_next.unwrap_or_default();
-                match legacy_whats_next {
-                    Some(last) => {
-                        eprintln!(
-                            "note: the mission link argument of tsk thread pause is no longer needed and is ignored"
-                        );
-                        (thread_id, whats_next, last)
-                    }
-                    None => (thread_id, task_id, whats_next),
-                }
+                (thread_id, task_id, whats_next.unwrap_or_default())
             };
             ops::pause(session, &thread_id, &task_id, &whats_next)?;
             println!("paused:{}", thread_id);
@@ -578,7 +540,7 @@ fn run_with(session: &Session, action: ThreadCommands) -> Result<i32, String> {
             None => Ok(1),
         },
         ThreadCommands::Guard { .. }
-        | ThreadCommands::Next { .. }
+        | ThreadCommands::Next
         | ThreadCommands::SessionStart { .. } => Ok(0),
     }
 }

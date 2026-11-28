@@ -141,7 +141,6 @@ tsk ledger doc get <path>
 tsk ledger status
 tsk ledger discard [--yes]
 tsk ledger push "<message>"
-tsk ledger migrate-docs
 ```
 
 `tsk mission unlink`, `objective undone|remove`, `constraint remove`, `out-of-scope
@@ -155,13 +154,10 @@ tsk ledger doc put missions/operational/M-EXAMPLE-AA/research.md <<'EOF'
 EOF
 ```
 
-## Layout 1 ledgers
+## Ledger layout
 
-A ledger at layout 1 still keeps its documents in a Dolt table. Every `tsk` command
-except `tsk ledger fetch` stops and names `tsk ledger migrate-docs`. Run that command
-once to move the documents to `tsk/docs`. It rewrites shared data, so tell the person
-first. The first record write on a newer tsk upgrades the ledger to the current layout,
-and a tsk binary older than that layout then stops with `unsupported ledger version`.
+The first record write on a newer tsk upgrades the ledger to the current layout, and a
+tsk binary below that layout then stops with `unsupported ledger version`.
 `tsk self-update` brings the binary up to date. A tsk from 0.18.0 does that itself: it
 warns, updates and runs the command again. `TSK_AUTO_UPDATE=never` switches that off.
 
@@ -175,8 +171,7 @@ warns, updates and runs the command again. `TSK_AUTO_UPDATE=never` switches that
 3. Map it with the table above, and show the mapping to the person before you write:
    the missions with their IDs and names, the task count of each, and the documents with
    their paths. Wait for the person to agree.
-4. Run `tsk ledger fetch`. If it says the ledger needs `tsk ledger migrate-docs`, follow
-   the section on layout 1 ledgers.
+4. Run `tsk ledger fetch`.
 5. Write the records, mission by mission: create it, set its purpose, add objectives,
    constraints and out of scope, add tasks and set their status, add blocks, decisions
    and questions. Write each document with `tsk ledger doc put` and link it.
@@ -222,7 +217,6 @@ mod tests {
         assert!(IMPORT.contains("tsk ledger status"));
         assert!(IMPORT.contains("tsk ledger discard --yes"));
         assert!(IMPORT.contains("Never run `dolt reset`"));
-        assert!(IMPORT.contains("tsk ledger migrate-docs"));
         assert!(IMPORT.contains("--role intelligence"));
         assert!(IMPORT.contains("administrative"));
     }

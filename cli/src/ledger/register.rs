@@ -532,7 +532,7 @@ pub fn set_entry_marker(
             }
             Ok(none(String::new()))
         },
-        &|_, _| format!("Mark the ledger of {} as moved to the new ref names", id),
+        &|_, _| format!("Mark the ledger of {} with its ref layout", id),
     )?;
     Ok(matches!(outcome, Outcome::Registered { .. }))
 }

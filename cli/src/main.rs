@@ -428,7 +428,7 @@ mod tests {
     fn thread_subcommands_parse() {
         assert!(matches!(
             Cli::try_parse_from(["tsk", "thread", "start", "M-EXAMPLE-FL"]).unwrap().command,
-            Some(Commands::Thread { action: thread::ThreadCommands::Start { mission_id, briefing_path: None } })
+            Some(Commands::Thread { action: thread::ThreadCommands::Start { mission_id } })
                 if mission_id.as_deref() == Some("M-EXAMPLE-FL")
         ));
         assert!(matches!(
@@ -437,8 +437,7 @@ mod tests {
                 .command,
             Some(Commands::Thread {
                 action: thread::ThreadCommands::Start {
-                    mission_id: None,
-                    briefing_path: None
+                    mission_id: None
                 }
             })
         ));
@@ -468,20 +467,11 @@ mod tests {
         ));
         assert!(Cli::try_parse_from(["tsk", "thread", "set", "mission"]).is_err());
         assert!(Cli::try_parse_from(["tsk", "thread", "set"]).is_err());
-        assert!(matches!(
-            Cli::try_parse_from(["tsk", "thread", "start", "M-EXAMPLE-FL", "missions/M-EXAMPLE-FL.md"]).unwrap().command,
-            Some(Commands::Thread { action: thread::ThreadCommands::Start { mission_id, briefing_path: Some(path) } })
-                if mission_id.as_deref() == Some("M-EXAMPLE-FL") && path == "missions/M-EXAMPLE-FL.md"
-        ));
+        assert!(Cli::try_parse_from(["tsk", "thread", "start", "M-EXAMPLE-FL", "missions/M-EXAMPLE-FL.md"]).is_err());
         assert!(matches!(
             Cli::try_parse_from(["tsk", "thread", "pause", "1234abcd", "", "-next: tests"]).unwrap().command,
-            Some(Commands::Thread { action: thread::ThreadCommands::Pause { task_id, whats_next, legacy_whats_next: None, .. } })
+            Some(Commands::Thread { action: thread::ThreadCommands::Pause { task_id, whats_next, .. } })
                 if task_id.is_empty() && whats_next.as_deref() == Some("-next: tests")
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["tsk", "thread", "pause", "1234abcd", "m.md", "T-01", "-next: tests"]).unwrap().command,
-            Some(Commands::Thread { action: thread::ThreadCommands::Pause { task_id, whats_next, legacy_whats_next: Some(last), .. } })
-                if task_id == "m.md" && whats_next.as_deref() == Some("T-01") && last == "-next: tests"
         ));
         assert!(matches!(
             Cli::try_parse_from(["tsk", "thread", "skip"])

@@ -118,7 +118,7 @@ fn names_nexus_ref(rest: &str) -> bool {
     let mut parts = rest.split('/');
     matches!(
         (parts.next(), parts.next(), parts.next(), parts.next()),
-        (Some("ledgers" | "ledgers-backup"), Some(id), Some("ledger" | "docs"), None) if !id.is_empty()
+        (Some("ledgers"), Some(id), Some("ledger" | "docs"), None) if !id.is_empty()
     )
 }
 
@@ -433,11 +433,10 @@ mod tests {
     }
 
     #[test]
-    fn the_refs_of_a_nexus_ledger_and_its_backup_are_guarded() {
+    fn the_refs_of_a_nexus_ledger_are_guarded() {
         for command in [
             "git push origin :refs/tsk/ledgers/work-api/ledger",
             "git fetch origin refs/heads/ledgers/work-api/docs",
-            "git push nexus +abc:refs/heads/ledgers-backup/work-api/ledger",
             "git branch -D ledgers/work-api/ledger",
             "git log origin/ledgers/work-api/docs",
         ] {

@@ -508,9 +508,6 @@ fn start_refuses_a_mission_with_no_record_and_no_briefing() {
     assert_exit(&output, 1);
     assert_eq!(stdout(&output), "");
     assert!(stderr(&output).contains("no such mission: M-EXAMPLE-DR"));
-    let old = fx.tsk(&["thread", "start", "M-EXAMPLE-DR", "missions/M-EXAMPLE-DR.md"]);
-    assert_exit(&old, 1);
-    assert!(stderr(&old).contains("no such mission: M-EXAMPLE-DR"));
     assert!(!fx.marker().exists());
     assert_eq!(fx.origin_ledger_sha(), before);
 }
@@ -518,12 +515,7 @@ fn start_refuses_a_mission_with_no_record_and_no_briefing() {
 #[test]
 fn start_in_a_cloud_session_binds_through_the_ledger() {
     let fx = Fixture::new();
-    let output = fx.tsk_cloud("cse_one", &["thread", "start", "M-EXAMPLE-FA-01", BRIEFING]);
-    assert!(
-        stderr(&output).contains("no longer needed"),
-        "{}",
-        stderr(&output)
-    );
+    let output = fx.tsk_cloud("cse_one", &["thread", "start", "M-EXAMPLE-FA-01"]);
     assert_success(&output);
     let id = stdout(&output)
         .trim_end()
@@ -697,7 +689,7 @@ fn pause_refuses_a_commit_that_is_on_no_origin_branch() {
     commit_all(&fx.work(), "Local only");
     let before = fx.origin_ledger_sha();
 
-    let output = fx.tsk(&["thread", "pause", &id, BRIEFING, "T-05", "next"]);
+    let output = fx.tsk(&["thread", "pause", &id, "T-05", "next"]);
 
     assert_exit(&output, 1);
     assert_eq!(stdout(&output), "");
@@ -723,7 +715,7 @@ fn pause_accepts_a_commit_pushed_only_to_a_feature_branch() {
     );
     let head = git_line(&fx.work(), &["rev-parse", "HEAD"]);
 
-    let output = fx.tsk(&["thread", "pause", &id, BRIEFING, "T-05", "next"]);
+    let output = fx.tsk(&["thread", "pause", &id, "T-05", "next"]);
 
     assert_success(&output);
     let entry = json(&fx.origin_entries(&id)[0]);
@@ -738,7 +730,7 @@ fn pause_records_the_local_branch_even_when_origin_holds_the_commit_on_another()
     git(&fx.work(), &["switch", "--quiet", "-c", "local-name"]);
     let head = git_line(&fx.work(), &["rev-parse", "HEAD"]);
 
-    let output = fx.tsk(&["thread", "pause", &id, BRIEFING, "T-05", "next"]);
+    let output = fx.tsk(&["thread", "pause", &id, "T-05", "next"]);
 
     assert_success(&output);
     let entry = json(&fx.origin_entries(&id)[0]);
@@ -761,7 +753,7 @@ fn pause_sees_a_branch_pushed_by_another_clone_without_a_prior_fetch() {
         &["update-ref", "-d", "refs/remotes/origin/elsewhere"],
     );
 
-    let output = fx.tsk(&["thread", "pause", &id, BRIEFING, "T-05", "next"]);
+    let output = fx.tsk(&["thread", "pause", &id, "T-05", "next"]);
 
     assert_success(&output);
 }
@@ -781,7 +773,7 @@ fn pause_does_not_count_a_deleted_origin_branch() {
     git(&fx.work(), &["fetch", "--quiet", "--prune", "origin"]);
     let before = fx.origin_ledger_sha();
 
-    let output = fx.tsk(&["thread", "pause", &id, BRIEFING, "T-05", "next"]);
+    let output = fx.tsk(&["thread", "pause", &id, "T-05", "next"]);
 
     assert_exit(&output, 1);
     assert!(stderr(&output).contains("is not reachable from any branch on origin"));
@@ -824,7 +816,7 @@ impl Fixture {
             &std::env::var_os("PATH").unwrap_or_default(),
         ));
         let output = self
-            .command(&["thread", "pause", id, BRIEFING, "T-05", "next"], None)
+            .command(&["thread", "pause", id, "T-05", "next"], None)
             .env("PATH", std::env::join_paths(dirs).unwrap())
             .env("TSK_GIT_LOG", &log)
             .output()
@@ -915,7 +907,7 @@ fn pause_works_with_a_non_main_default_branch() {
     let fx = Fixture::with_default_branch("trunk");
     let id = fx.start();
 
-    let output = fx.tsk(&["thread", "pause", &id, BRIEFING, "T-05", "next"]);
+    let output = fx.tsk(&["thread", "pause", &id, "T-05", "next"]);
 
     assert_success(&output);
     let entry = json(&fx.origin_entries(&id)[0]);
@@ -966,7 +958,7 @@ fn pause_refuses_a_detached_head_with_an_unpushed_commit() {
     commit_all(&fx.work(), "Local only");
     let before = fx.origin_ledger_sha();
 
-    let output = fx.tsk(&["thread", "pause", &id, BRIEFING, "T-05", "next"]);
+    let output = fx.tsk(&["thread", "pause", &id, "T-05", "next"]);
 
     assert_exit(&output, 1);
     assert_eq!(stdout(&output), "");
@@ -990,8 +982,8 @@ fn pause_refuses_an_unknown_thread() {
 fn resume_prints_the_latest_entry_and_binds_the_worktree() {
     let fx = Fixture::new();
     let id = fx.start();
-    assert_success(&fx.tsk(&["thread", "pause", &id, BRIEFING, "T-01", "first"]));
-    assert_success(&fx.tsk(&["thread", "pause", &id, BRIEFING, "T-02", "second"]));
+    assert_success(&fx.tsk(&["thread", "pause", &id, "T-01", "first"]));
+    assert_success(&fx.tsk(&["thread", "pause", &id, "T-02", "second"]));
     assert_success(&fx.tsk(&["thread", "detach"]));
     assert!(!fx.marker().exists());
     let before = fx.origin_ledger_sha();
@@ -1146,7 +1138,7 @@ fn resume_list_and_pause_keep_entries_as_stored() {
     assert_eq!(row["latest_whats_next"], "stored entry");
     assert_eq!(row["latest_timestamp"], "2026-09-20T09:00:00Z");
 
-    assert_success(&fx.tsk(&["thread", "pause", "4abc0xyz", BRIEFING, "T-04", "new entry"]));
+    assert_success(&fx.tsk(&["thread", "pause", "4abc0xyz", "T-04", "new entry"]));
     let lines = fx.origin_entries("4abc0xyz");
     assert_eq!(lines[0], stored);
     assert!(lines[1].contains("\"git\":{\"ledger\":{\"commit\":"));

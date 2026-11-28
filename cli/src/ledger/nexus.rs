@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use super::git::Git;
-use super::location::{LedgerLocation, RefLayout, Repo};
+use super::location::{LedgerLocation, Repo};
 use super::refs;
 use crate::config;
 
@@ -284,9 +284,8 @@ pub fn no_entry_error(nexus_url: &str) -> String {
 }
 
 pub fn has_local_store(repo: &Repo, state_root: &Path) -> Result<bool, String> {
-    Ok(match super::home::open(repo, state_root)? {
+    Ok(match super::home::peek(repo, state_root)? {
         super::home::Opened::Home(found) => found.db().exists(),
-        super::home::Opened::Pending(_) => true,
         super::home::Opened::None => false,
     })
 }
@@ -364,7 +363,7 @@ pub fn place_or_unlisted(
             .ledger_refs
             .as_deref()
             .and_then(refs::EntryRefs::parse)
-            .is_some_and(|found| found.layout == RefLayout::V2),
+            .is_some_and(|found| found.marked),
     }))
 }
 
@@ -446,53 +445,9 @@ pub fn resolve(
     let mut location = placement.base.with_refs(choice.refs, choice.source);
     if location.repo_id().is_some() {
         location = location.with_marked(placement.entry_marked);
-        let layouts = layouts_for(repo, state_root, &location)?;
-        location = location
-            .with_layout(layouts.data)
-            .with_docs_layout(layouts.docs);
-        refs::sync_store_layout(repo, state_root, &location)?;
     }
     refs::check_store(repo, state_root, &location)?;
     Ok(location)
-}
-
-fn layouts_for(
-    repo: &Repo,
-    state_root: &Path,
-    location: &LedgerLocation,
-) -> Result<super::remote_move::Layouts, String> {
-    use super::remote_move::{self, Layouts};
-    if location.marked() && !remote_move::full_check_requested() {
-        return Ok(Layouts::NEW);
-    }
-    let recorded = refs::store_ref(repo, state_root).and_then(|name| refs::layout_of_ref(&name));
-    if recorded == Some(RefLayout::V2)
-        && !location.marked()
-        && !remote_move::pending(repo, state_root, location)
-    {
-        return Ok(Layouts::NEW);
-    }
-    remote_move::run(repo, state_root, location, recorded)
-}
-
-pub fn display_location(
-    repo: &Repo,
-    state_root: &Path,
-    placement: &Placement,
-    choice: &refs::RefsChoice,
-) -> LedgerLocation {
-    let location = placement.base.with_refs(choice.refs, choice.source);
-    if location.repo_id().is_none() {
-        return location;
-    }
-    let layout = if placement.entry_marked {
-        RefLayout::V2
-    } else {
-        refs::store_ref(repo, state_root)
-            .and_then(|name| refs::layout_of_ref(&name))
-            .unwrap_or(RefLayout::V2)
-    };
-    location.with_layout(layout)
 }
 
 #[cfg(test)]

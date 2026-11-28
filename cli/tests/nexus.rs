@@ -1106,7 +1106,7 @@ fn the_held_copy_of_the_nexus_resolves_the_location_when_a_refresh_fails() {
 fn threads_pause_and_resume_against_a_nexus_ledger() {
     let fx = Fixture::attached_and_seeded();
 
-    let started = fx.tsk(&["thread", "start", "M-EXAMPLE-FA-01", BRIEFING]);
+    let started = fx.tsk(&["thread", "start", "M-EXAMPLE-FA-01"]);
     assert_success(&started);
     let id = stdout(&started)
         .trim_end()
@@ -1513,88 +1513,6 @@ fn move_ledger_completes_when_a_ref_already_holds_the_tip() {
         stdout(&moved)
     );
     assert!(fx.ref_exists(&fx.nexus(), NEXUS_DOCS_REF));
-}
-
-#[test]
-fn move_ledger_stops_on_an_old_layout_data_ref_of_the_target_id() {
-    let fx = repo_ledger_seeded();
-    git(
-        &fx.managed(),
-        &[
-            "push",
-            "--quiet",
-            fx.nexus().to_str().unwrap(),
-            "refs/heads/main:refs/heads/ledgers/work-api",
-        ],
-    );
-
-    let moved = fx.tsk(&["nexus", "move-ledger", "--ledger-refs", "branches"]);
-    assert!(!moved.status.success());
-    let err = stderr(&moved);
-    assert!(err.contains("refs/heads/ledgers/work-api"), "{}", err);
-    assert!(err.contains("--delete"), "{}", err);
-    assert!(!fx.ref_exists(&fx.nexus(), NEXUS_REF));
-    assert!(!fx.ref_exists(&fx.nexus(), NEXUS_DOCS_REF));
-    assert_eq!(
-        nexus_json(&fx)["territories"][0]["repos"][0]["ledger"],
-        serde_json::Value::Null
-    );
-}
-
-#[test]
-fn move_ledger_stops_on_an_old_layout_docs_ref_of_the_target_id() {
-    let fx = repo_ledger_seeded();
-    git(
-        &fx.managed(),
-        &[
-            "push",
-            "--quiet",
-            fx.nexus().to_str().unwrap(),
-            "refs/heads/main:refs/heads/ledgers/work-api-docs",
-        ],
-    );
-
-    let moved = fx.tsk(&["nexus", "move-ledger", "--ledger-refs", "branches"]);
-    assert!(!moved.status.success());
-    let err = stderr(&moved);
-    assert!(err.contains("refs/heads/ledgers/work-api-docs"), "{}", err);
-    assert!(err.contains("--delete"), "{}", err);
-    assert!(!fx.ref_exists(&fx.nexus(), NEXUS_REF));
-    assert!(!fx.ref_exists(&fx.nexus(), NEXUS_DOCS_REF));
-    assert_eq!(
-        nexus_json(&fx)["territories"][0]["repos"][0]["ledger"],
-        serde_json::Value::Null
-    );
-}
-
-#[test]
-fn move_ledger_stops_on_a_backup_ref_of_the_target_id() {
-    let fx = repo_ledger_seeded();
-    git(
-        &fx.managed(),
-        &[
-            "push",
-            "--quiet",
-            fx.nexus().to_str().unwrap(),
-            "refs/heads/main:refs/heads/ledgers-backup/work-api/ledger",
-        ],
-    );
-
-    let moved = fx.tsk(&["nexus", "move-ledger", "--ledger-refs", "branches"]);
-    assert!(!moved.status.success());
-    let err = stderr(&moved);
-    assert!(
-        err.contains("refs/heads/ledgers-backup/work-api/ledger"),
-        "{}",
-        err
-    );
-    assert!(err.contains("--delete"), "{}", err);
-    assert!(!fx.ref_exists(&fx.nexus(), NEXUS_REF));
-    assert!(!fx.ref_exists(&fx.nexus(), NEXUS_DOCS_REF));
-    assert_eq!(
-        nexus_json(&fx)["territories"][0]["repos"][0]["ledger"],
-        serde_json::Value::Null
-    );
 }
 
 #[test]

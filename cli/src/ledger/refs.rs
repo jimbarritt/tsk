@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::home::{self, Opened};
-use super::location::{LedgerLocation, RefLayout, Repo};
+use super::location::{LedgerLocation, Repo};
 
 pub const ENV_VAR: &str = "TSK_LEDGER_REFS";
 pub const REPO_CONFIG_DIR: &str = ".tsk";
@@ -83,17 +83,17 @@ impl LedgerRefs {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EntryRefs {
     pub refs: LedgerRefs,
-    pub layout: RefLayout,
+    pub marked: bool,
 }
 
 impl EntryRefs {
     pub fn parse(text: &str) -> Option<EntryRefs> {
         let first = text.split('\n').next().unwrap_or("").trim();
-        let (mode, layout) = match first.strip_suffix("-v2") {
-            Some(mode) => (mode, RefLayout::V2),
-            None => (first, RefLayout::V1),
+        let (mode, marked) = match first.strip_suffix("-v2") {
+            Some(mode) => (mode, true),
+            None => (first, false),
         };
-        LedgerRefs::parse(mode).map(|refs| EntryRefs { refs, layout })
+        LedgerRefs::parse(mode).map(|refs| EntryRefs { refs, marked })
     }
 
     pub fn marker(refs: LedgerRefs) -> String {
@@ -279,7 +279,6 @@ pub fn store_ref(repo: &Repo, state_root: &Path) -> Option<String> {
 fn clone_dir(repo: &Repo, state_root: &Path) -> Option<PathBuf> {
     match home::peek(repo, state_root).ok()? {
         Opened::Home(found) => Some(found.root().to_path_buf()),
-        Opened::Pending(legacy) => Some(legacy),
         Opened::None => None,
     }
 }
@@ -321,38 +320,6 @@ fn write_cache(repo: &Repo, state_root: &Path, base: &LedgerLocation, refs: Ledg
     );
 }
 
-pub fn layout_of_ref(ref_name: &str) -> Option<RefLayout> {
-    for mode in [LedgerRefs::Branches, LedgerRefs::Custom] {
-        if let Some(rest) = ref_name.strip_prefix(mode.nexus_prefix()) {
-            return Some(match rest.strip_suffix("/ledger") {
-                Some(id) if !id.is_empty() && !id.contains('/') => RefLayout::V2,
-                _ if !rest.is_empty() && !rest.contains('/') => RefLayout::V1,
-                _ => return None,
-            });
-        }
-    }
-    None
-}
-
-pub fn sync_store_layout(
-    repo: &Repo,
-    state_root: &Path,
-    location: &LedgerLocation,
-) -> Result<(), String> {
-    if location.layout() != RefLayout::V2 {
-        return Ok(());
-    }
-    let (Some(held), Some((legacy, _))) =
-        (store_ref(repo, state_root), location.legacy_ref_names())
-    else {
-        return Ok(());
-    };
-    if held == legacy {
-        repoint_store(repo, state_root, location)?;
-    }
-    Ok(())
-}
-
 pub fn forget_cache(repo: &Repo, state_root: &Path) {
     if let Some(dir) = clone_dir(repo, state_root) {
         let _ = std::fs::remove_file(dir.join(CACHE_FILE));
@@ -364,14 +331,7 @@ pub fn forget_cache(repo: &Repo, state_root: &Path) {
 
 fn data_refs_of(base: &LedgerLocation, refs: LedgerRefs) -> Vec<String> {
     let located = base.with_refs(refs, RefsSource::Discovered);
-    let mut names = vec![located.ref_name().to_string()];
-    if let Some((legacy, _)) = located.legacy_ref_names() {
-        names.push(legacy);
-    }
-    if let Some((backup, _)) = located.backup_ref_names() {
-        names.push(backup);
-    }
-    names
+    vec![located.ref_name().to_string()]
 }
 
 pub fn listed(listing: &str, names: &[&str]) -> Vec<String> {
@@ -552,31 +512,14 @@ pub fn check_store(
 
 pub fn check_origin_has_no_other(repo: &Repo, location: &LedgerLocation) -> Result<(), String> {
     let other = location.with_refs(location.refs().other(), location.source());
-    for (name, mode) in data_refs_of(&other, other.refs())
-        .into_iter()
-        .map(|n| (n, other.refs()))
-        .chain(
-            data_refs_of(location, location.refs())
-                .into_iter()
-                .filter(|n| n != location.ref_name())
-                .map(|n| (n, location.refs())),
-        )
-    {
+    for name in data_refs_of(&other, other.refs()) {
+        let mode = other.refs();
         let probe = location.with_refs(mode, location.source());
         let probe = LedgerLocation::named(&probe, &name);
         if crate::ledger::store::dolt::remote_tip(&repo.git, &probe)?.is_none() {
             continue;
         }
         forget_cache_for(repo);
-        if mode == location.refs() {
-            return Err(format!(
-                "error: {} on {} holds this ledger under the name {}, which a move to the new names has not finished.\n       \
-                 Run tsk ledger fetch again to finish it, with write access to the nexus. tsk does not start a second ledger",
-                location.ref_name(),
-                location.label(),
-                name
-            ));
-        }
         return Err(mismatch(location, location.label(), mode, &name));
     }
     Ok(())
@@ -657,7 +600,7 @@ pub fn repoint_store(
     state_root: &Path,
     location: &LedgerLocation,
 ) -> Result<bool, String> {
-    let Opened::Home(found) = home::open(repo, state_root)? else {
+    let Opened::Home(found) = home::peek(repo, state_root)? else {
         return Ok(false);
     };
     let path = found.db();
@@ -758,40 +701,25 @@ mod tests {
             EntryRefs::parse(&marked),
             Some(EntryRefs {
                 refs: LedgerRefs::Custom,
-                layout: RefLayout::V2
+                marked: true
             })
         );
         assert_eq!(
             EntryRefs::parse("branches"),
             Some(EntryRefs {
                 refs: LedgerRefs::Branches,
-                layout: RefLayout::V1
+                marked: false
             })
         );
         assert_eq!(
             EntryRefs::parse(" branches-v2 \nwhatever"),
             Some(EntryRefs {
                 refs: LedgerRefs::Branches,
-                layout: RefLayout::V2
+                marked: true
             })
         );
         assert_eq!(EntryRefs::parse("tags-v2"), None);
         assert_eq!(EntryRefs::parse(""), None);
-    }
-
-    #[test]
-    fn the_layout_of_a_nexus_data_ref_is_read_from_its_name() {
-        assert_eq!(
-            layout_of_ref("refs/tsk/ledgers/work-api"),
-            Some(RefLayout::V1)
-        );
-        assert_eq!(
-            layout_of_ref("refs/heads/ledgers/work-api/ledger"),
-            Some(RefLayout::V2)
-        );
-        assert_eq!(layout_of_ref("refs/tsk/ledger"), None);
-        assert_eq!(layout_of_ref("refs/heads/tsk/ledger"), None);
-        assert_eq!(layout_of_ref("refs/tsk/ledgers/work-api/docs"), None);
     }
 
     #[test]

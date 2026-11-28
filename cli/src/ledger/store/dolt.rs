@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::ledger::clone_lock::{self, CloneLock};
 use crate::ledger::docs;
 use crate::ledger::dolt::{
-    self, flag, integer, lit, text, Dolt, BRANCH, LEGACY_LAYOUT_VERSION, REMOTE, REMOTE_BRANCH_NAME,
+    self, flag, integer, lit, text, Dolt, BRANCH, REMOTE, REMOTE_BRANCH_NAME,
 };
 use crate::ledger::fetch::{fetch_tip, ref_kind, FetchOutcome, RefKind};
 use crate::ledger::git::Git;
@@ -31,7 +31,6 @@ use crate::ledger::doc_id;
 
 const MANIFEST_SOURCE: &str = "the manifest table";
 
-pub const VERSION_1_REFUSAL: &str = "error: this ledger stores its documents in Dolt (version 1). Run tsk ledger migrate-docs to move them to the tsk/docs branch.";
 
 pub struct DoltStore {
     repo: Repo,
@@ -82,7 +81,6 @@ struct Snapshot {
 struct DataState {
     remote_head: String,
     pending: Vec<String>,
-    version: i64,
     dirty: bool,
 }
 
@@ -90,12 +88,8 @@ const DIRTY_QUERY: &str = "select count(*) as c from dolt_status";
 const BINDINGS_QUERY: &str =
     "select instance, kind, thread_id, registered_at from thread_bindings \
      order by registered_at, instance";
-const OLD_BINDINGS_QUERY: &str = "select actor as instance, kind, thread_id, registered_at \
-     from bindings order by registered_at, actor";
 const ACTORS_QUERY: &str =
     "select name, kind, registered_at, uid from actors order by registered_at, name";
-const OLD_ACTORS_QUERY: &str =
-    "select name, kind, registered_at, null as uid from actors order by registered_at, name";
 const SESSION_ACTORS_QUERY: &str =
     "select session, actor_uid, role, joined_at from session_actors \
      order by joined_at, session, actor_uid";
@@ -124,7 +118,7 @@ impl DoltStore {
     pub fn open(dir: &Path) -> Result<DoltStore, String> {
         let repo = Repo::discover(dir)?;
         let state_root = state_root_from_env()?;
-        let opened = home::open(&repo, &state_root)?;
+        let opened = home::peek(&repo, &state_root)?;
         let found = match opened {
             Opened::Home(found) => Some(found),
             _ => None,
@@ -153,7 +147,7 @@ impl DoltStore {
         if let Some(found) = self.home.borrow().clone() {
             return Some(found);
         }
-        match home::open(&self.repo, &self.state_root) {
+        match home::peek(&self.repo, &self.state_root) {
             Ok(Opened::Home(found)) => {
                 if found.has_state() {
                     *self.home.borrow_mut() = Some(found.clone());
@@ -548,9 +542,6 @@ impl DoltStore {
             }
         }
         let version = self.check_manifest_of(db, location)?;
-        if version == LEGACY_LAYOUT_VERSION {
-            return Err(VERSION_1_REFUSAL.to_string());
-        }
         self.remember_checked(db, version);
         Ok(version)
     }
@@ -596,7 +587,7 @@ impl DoltStore {
 
     fn snapshot_queries() -> Result<(Vec<String>, usize), String> {
         let mut recorded = Vec::new();
-        read_missions_with(dolt::LAYOUT_VERSION, &mut |sql| {
+        read_missions_with(&mut |sql| {
             recorded.push(sql.to_string());
             Ok(Vec::new())
         })?;
@@ -632,8 +623,8 @@ impl DoltStore {
         if info.version != dolt::LAYOUT_VERSION {
             return Ok(None);
         }
-        let missions = read_missions_with(dolt::LAYOUT_VERSION, &mut |_| next())?;
-        let bindings = binding_rows(&next()?, false);
+        let missions = read_missions_with(&mut |_| next())?;
+        let bindings = binding_rows(&next()?);
         let instances = instance_rows(&next()?);
         let threads = next()?
             .iter()
@@ -795,16 +786,15 @@ impl DoltStore {
             let local = sets[branch_at + 3].first().and_then(|r| text(r, "h"));
             behind = pending.is_empty() && !dirty && local.as_deref() != Some(remote_head.as_str());
         }
-        let version = if behind {
-            self.reset_and_read_tail(db, location, thread_command, &remote_ref)?
+        if behind {
+            self.reset_and_read_tail(db, location, thread_command, &remote_ref)?;
         } else {
             let tail = sets.split_off(tail_at);
-            self.finish_tail(db, location, thread_command, tail)?
-        };
+            self.finish_tail(db, location, thread_command, tail)?;
+        }
         Ok(Some(DataState {
             remote_head,
             pending,
-            version,
             dirty,
         }))
     }
@@ -865,11 +855,10 @@ impl DoltStore {
         if present && pending.is_empty() && !dirty {
             db.run(["reset", "--hard", &remote_ref])?;
         }
-        let version = self.read_tail(db, location, thread_command)?;
+        self.read_tail(db, location, thread_command)?;
         Ok(DataState {
             remote_head,
             pending,
-            version,
             dirty,
         })
     }
@@ -905,14 +894,6 @@ impl DoltStore {
 
     fn docs_tree(&self) -> Result<DocTree, String> {
         let missing = |what: String| {
-            if let Ok(db) = self.db() {
-                if self
-                    .manifest_rows(&db)
-                    .is_ok_and(|info| info.version == LEGACY_LAYOUT_VERSION)
-                {
-                    return VERSION_1_REFUSAL.to_string();
-                }
-            }
             format!(
                 "error: {}. Run tsk ledger fetch first, which creates the documents worktree",
                 what
@@ -939,9 +920,8 @@ impl DoltStore {
         let tree = self.docs_tree()?;
         let db = self.db()?;
         let location = self.repo.location(&self.state_root)?;
-        if self.check_current(&db, &location)? >= dolt::DOCUMENT_IDS_LAYOUT_VERSION {
-            tree.heal_ids()?;
-        }
+        self.check_current(&db, &location)?;
+        tree.heal_ids()?;
         Ok(tree)
     }
 
@@ -952,31 +932,18 @@ impl DoltStore {
         }
         let db = self.db()?;
         let location = self.repo.location(&self.state_root)?;
-        let version = self.check_current(&db, &location)?;
-        if version < dolt::LAYOUT_VERSION {
-            let script = self.upgrade_script(&db, version)?;
-            self.write(&db, &script)?;
-            self.forget_checked();
-        }
+        self.check_current(&db, &location)?;
         tree.heal_ids()?;
         self.docs_ready.set(true);
         Ok(tree)
     }
 
-    fn refresh_with(&self, lenient: bool, keep_local: bool) -> Result<RefreshOutcome, String> {
+    fn refresh_with(&self, keep_local: bool) -> Result<RefreshOutcome, String> {
         let _lock = match self.hint() {
             Some(db) => Some(clone_lock::take(&db)?),
             None => None,
         };
-        let (mut outcome, version) = self.refresh_data(keep_local)?;
-        if version == LEGACY_LAYOUT_VERSION {
-            if !lenient {
-                return Err(VERSION_1_REFUSAL.to_string());
-            }
-            let note = "note: this ledger stores its documents in Dolt (version 1). Run tsk ledger migrate-docs to move them to the tsk/docs branch.".to_string();
-            outcome.pending_note = Some(join_notes(outcome.pending_note.take(), note));
-            return Ok(outcome);
-        }
+        let mut outcome = self.refresh_data(keep_local)?;
         let location = self.repo.location(&self.state_root)?;
         let tip = self.sync_docs_tip(&location)?;
         let fetched = docs::fetch_with_tip(&self.home_for(&location)?, &location, keep_local, tip)?;
@@ -1302,7 +1269,6 @@ fn merge_base_from(sets: &[Vec<serde_json::Value>]) -> (String, usize, usize) {
 }
 
 struct FirstReads {
-    local_version: Option<i64>,
     base: String,
     ahead: usize,
     behind: usize,
@@ -1597,23 +1563,11 @@ impl DoltStore {
         first: Option<FirstReads>,
     ) -> Result<SideStatus, String> {
         let remote_ref = format!("{}/{}", REMOTE, BRANCH);
-        let (has_remote, local_version, preread) = match first {
-            Some(first) => (
-                true,
-                first.local_version,
-                Some((first.base, first.ahead, first.behind)),
-            ),
-            None => match db.rows_each(&[remote_branch_query(), manifest_version_query(None)]) {
-                Ok(sets) => (
-                    dolt::first_count(&sets[0]) > 0,
-                    version_of_rows(&sets[1]),
-                    None,
-                ),
-                Err(_) => (
-                    remote_branch_exists(db)?,
-                    manifest_version_of(db, None),
-                    None,
-                ),
+        let (has_remote, preread) = match first {
+            Some(first) => (true, Some((first.base, first.ahead, first.behind))),
+            None => match db.rows_each(&[remote_branch_query()]) {
+                Ok(sets) => (dolt::first_count(&sets[0]) > 0, None),
+                Err(_) => (remote_branch_exists(db)?, None),
             },
         };
         let (base, remote) = if has_remote {
@@ -1646,27 +1600,14 @@ impl DoltStore {
         };
         let summary_query = format!("select from_table_name, to_table_name, data_change, schema_change from dolt_diff_summary({}, 'WORKING')", lit(&base));
         let stats_query = format!("select table_name, rows_added, rows_modified, rows_deleted from dolt_diff_stat({}, 'WORKING')", lit(&base));
-        let mut queries = vec![summary_query, stats_query];
-        if has_remote {
-            queries.push(manifest_version_query(Some(&remote_ref)));
-        }
-        let (summary, stats, origin_version) = match db.rows_each(&queries) {
+        let queries = vec![summary_query, stats_query];
+        let (summary, stats) = match db.rows_each(&queries) {
             Ok(mut sets) => {
-                let origin = sets.get(2).and_then(|rows| version_of_rows(rows));
-                sets.truncate(2);
                 let stats = sets.pop().unwrap_or_default();
                 let summary = sets.pop().unwrap_or_default();
-                (summary, stats, origin)
+                (summary, stats)
             }
-            Err(_) => (
-                db.rows(&queries[0])?,
-                db.rows(&queries[1])?,
-                if has_remote {
-                    manifest_version_of(db, Some(&remote_ref))
-                } else {
-                    None
-                },
-            ),
+            Err(_) => (db.rows(&queries[0])?, db.rows(&queries[1])?),
         };
         let mut changes = Vec::new();
         for row in &summary {
@@ -1690,76 +1631,6 @@ impl DoltStore {
             });
         }
         changes.sort_by(|a, b| a.name.cmp(&b.name));
-        if has_remote {
-            if let (Some(local), Some(origin)) = (local_version, origin_version) {
-                if local != origin {
-                    changes = status::label_upgrade(changes, local, origin, &mut |table| {
-                        edited_rows(db, &base, table)
-                    })?;
-                    let at_base = |table: &str| -> i64 {
-                        db.count(&format!(
-                            "select count(*) as c from {} as of {}",
-                            table,
-                            plain(&base)
-                        ))
-                        .unwrap_or(0)
-                    };
-                    if origin < dolt::BINDINGS_LAYOUT_VERSION
-                        && local >= dolt::BINDINGS_LAYOUT_VERSION
-                    {
-                        let copied = at_base("cloud_session_bindings");
-                        let to = if local >= dolt::SESSION_ACTORS_LAYOUT_VERSION {
-                            "thread_bindings"
-                        } else {
-                            "bindings"
-                        };
-                        changes =
-                            status::hide_copied_rows(changes, "cloud_session_bindings", to, copied);
-                    }
-                    if (dolt::BINDINGS_LAYOUT_VERSION..dolt::SESSION_ACTORS_LAYOUT_VERSION)
-                        .contains(&origin)
-                        && local >= dolt::SESSION_ACTORS_LAYOUT_VERSION
-                    {
-                        let copied = at_base("bindings");
-                        changes = status::hide_copied_rows(
-                            changes,
-                            "bindings",
-                            "thread_bindings",
-                            copied,
-                        );
-                    }
-                    if origin < dolt::SESSION_ACTORS_LAYOUT_VERSION
-                        && local >= dolt::SESSION_ACTORS_LAYOUT_VERSION
-                    {
-                        if origin >= dolt::ACTORS_LAYOUT_VERSION {
-                            changes = status::hide_copied_rows(
-                                changes,
-                                "actors",
-                                "actor_names",
-                                at_base("actors"),
-                            );
-                        }
-                        if origin >= dolt::SESSIONS_LAYOUT_VERSION {
-                            let base = plain(&base);
-                            let copied = db
-                                .count(&format!(
-                                    "select count(*) as c from sessions as of {b} s \
-                                     join instances as of {b} i on i.instance = s.instance \
-                                     join actors as of {b} a on a.name = i.actor_name",
-                                    b = base
-                                ))
-                                .unwrap_or(0);
-                            changes = status::hide_copied_rows(
-                                changes,
-                                "sessions",
-                                "session_actors",
-                                copied,
-                            );
-                        }
-                    }
-                }
-            }
-        }
         Ok(SideStatus { changes, remote })
     }
 
@@ -1769,11 +1640,7 @@ impl DoltStore {
         location: &LedgerLocation,
     ) -> Result<Option<FirstReads>, String> {
         let remote_ref = format!("{}/{}", REMOTE, BRANCH);
-        let mut queries = vec![
-            MANIFEST_QUERY.to_string(),
-            remote_branch_query(),
-            manifest_version_query(None),
-        ];
+        let mut queries = vec![MANIFEST_QUERY.to_string(), remote_branch_query()];
         queries.extend(merge_base_queries(&remote_ref));
         let Ok(sets) = db.rows_each(&queries) else {
             return Ok(None);
@@ -1786,23 +1653,19 @@ impl DoltStore {
             MANIFEST_SOURCE,
             DOLT_SUPPORTED_VERSIONS,
         )?;
-        if version == LEGACY_LAYOUT_VERSION {
-            return Err(VERSION_1_REFUSAL.to_string());
-        }
         self.remember_checked(db, version);
         if dolt::first_count(&sets[1]) == 0 {
             return Ok(None);
         }
-        let (base, ahead, behind) = merge_base_from(&sets[3..]);
+        let (base, ahead, behind) = merge_base_from(&sets[2..]);
         Ok(Some(FirstReads {
-            local_version: version_of_rows(&sets[2]),
             base,
             ahead,
             behind,
         }))
     }
 
-    pub(crate) fn refresh_data(&self, keep_local: bool) -> Result<(RefreshOutcome, i64), String> {
+    pub(crate) fn refresh_data(&self, keep_local: bool) -> Result<RefreshOutcome, String> {
         self.forget_checked();
         self.forget_snapshot();
         self.read_ahead.set(keep_local);
@@ -1852,32 +1715,28 @@ impl DoltStore {
         };
         if ledger_tip.is_none() {
             crate::ledger::refs::check_origin_has_no_other(&self.repo, &location)?;
-            let version = if present {
+            if present {
                 let db = Dolt::store(&path);
                 verify_remote(&db, &url, &location)?;
-                self.check_manifest_of(&db, &location)?
+                self.check_manifest_of(&db, &location)?;
             } else {
                 self.create_new_database(&path, &location)?;
-                dolt::LAYOUT_VERSION
-            };
+            }
             let head = Dolt::store(&path).head_hash()?;
-            return Ok((
-                RefreshOutcome {
-                    unpublished_note: Some(crate::ledger::unpublished_text(
-                        location.label(),
-                        location.ref_name(),
-                        &path,
-                    )),
-                    path,
-                    remote_label,
-                    remote_head: head,
-                    pending: Vec::new(),
-                    unpublished: true,
-                    pending_note: None,
-                    replaced_note: None,
-                },
-                version,
-            ));
+            return Ok(RefreshOutcome {
+                unpublished_note: Some(crate::ledger::unpublished_text(
+                    location.label(),
+                    location.ref_name(),
+                    &path,
+                )),
+                path,
+                remote_label,
+                remote_head: head,
+                pending: Vec::new(),
+                unpublished: true,
+                pending_note: None,
+                replaced_note: None,
+            });
         }
 
         let (db, state) = if present {
@@ -1962,13 +1821,12 @@ impl DoltStore {
         let DataState {
             remote_head,
             mut pending,
-            mut version,
             dirty,
         } = state;
         let mut replaced_note = None;
         if !pending.is_empty() && !dirty && is_creation_only(&pending) && holds_no_rows(&db)? {
             let remote_ref = format!("{}/{}", REMOTE, BRANCH);
-            version = self.reset_and_read_tail(&db, &location, keep_local, &remote_ref)?;
+            self.reset_and_read_tail(&db, &location, keep_local, &remote_ref)?;
             pending.clear();
             replaced_note = Some(REPLACED_LEDGER_NOTE.to_string());
         }
@@ -1988,19 +1846,16 @@ impl DoltStore {
             note.push_str("      To drop it deliberately, run tsk ledger discard.");
             note
         });
-        Ok((
-            RefreshOutcome {
-                path,
-                remote_label,
-                remote_head,
-                pending,
-                unpublished: false,
-                pending_note,
-                unpublished_note: None,
-                replaced_note,
-            },
-            version,
-        ))
+        Ok(RefreshOutcome {
+            path,
+            remote_label,
+            remote_head,
+            pending,
+            unpublished: false,
+            pending_note,
+            unpublished_note: None,
+            replaced_note,
+        })
     }
 }
 
@@ -2012,10 +1867,7 @@ impl DoltStore {
         let Some(id) = location.repo_id() else {
             return;
         };
-        if location.marked()
-            || location.layout() != crate::ledger::location::RefLayout::V2
-            || location.docs_layout() != crate::ledger::location::RefLayout::V2
-        {
+        if location.marked() {
             return;
         }
         if let Err(e) = crate::ledger::register::set_entry_marker(
@@ -2025,7 +1877,7 @@ impl DoltStore {
             location.refs(),
         ) {
             eprintln!(
-                "note: could not mark the nexus entry \"{}\" as moved to the new ref names; the next publish tries again: {}",
+                "note: could not mark the nexus entry \"{}\" with its ref layout; the next publish tries again: {}",
                 id,
                 e.lines().next().unwrap_or("").trim_start_matches("error: ")
             );
@@ -2179,15 +2031,11 @@ impl DoltStore {
 
 impl LedgerStore for DoltStore {
     fn refresh(&self) -> Result<RefreshOutcome, String> {
-        self.refresh_with(false, false)
-    }
-
-    fn refresh_for_fetch(&self) -> Result<RefreshOutcome, String> {
-        self.refresh_with(true, false)
+        self.refresh_with(false)
     }
 
     fn refresh_keeping_local(&self) -> Result<RefreshOutcome, String> {
-        self.refresh_with(false, true)
+        self.refresh_with(true)
     }
 
     fn has_local_changes(&self) -> Result<bool, String> {
@@ -2625,13 +2473,11 @@ impl LedgerStore for DoltStore {
             "nothing is pushed: origin and every other clone still hold the old commits"
                 .to_string(),
         );
-        let mut ids: Vec<String> = home::Marker::read(&home)
-            .map(|marker| marker.migrated)
-            .unwrap_or_default();
+        let mut ids: Vec<String> = Vec::new();
         if let Ok(own) = std::fs::read_to_string(self.repo.clone_id_file()) {
             let own = own.trim().to_string();
-            if !own.is_empty() && !ids.contains(&own) {
-                ids.insert(0, own);
+            if !own.is_empty() {
+                ids.push(own);
             }
         }
         lines.push(format!(
@@ -2888,14 +2734,11 @@ impl LedgerStore for DoltStore {
     ) -> Result<(), String> {
         let db = self.db()?;
         let location = self.repo.location(&self.state_root)?;
-        let version = self.check_current(&db, &location)?;
+        self.check_current(&db, &location)?;
         if self.thread_exists(id)? {
             return Err(format!("error: threads/{} already exists", id));
         }
         let mut sql = String::new();
-        if version < dolt::LAYOUT_VERSION {
-            sql.push_str(&self.upgrade_script(&db, version)?);
-        }
         sql.push_str(&format!(
             "insert into threads (thread_id, briefing_path, mission_id) values ({}, {}, {});",
             lit(id),
@@ -2913,14 +2756,11 @@ impl LedgerStore for DoltStore {
     ) -> Result<(), String> {
         let db = self.db()?;
         let location = self.repo.location(&self.state_root)?;
-        let version = self.check_current(&db, &location)?;
+        self.check_current(&db, &location)?;
         if !self.thread_exists(id)? {
             return Err(format!("error: no such thread: {}", id));
         }
         let mut sql = String::new();
-        if version < dolt::LAYOUT_VERSION {
-            sql.push_str(&self.upgrade_script(&db, version)?);
-        }
         sql.push_str(&format!(
             "update threads set briefing_path = {}, mission_id = {} where thread_id = {};",
             briefing_path.map_or("NULL".to_string(), lit),
@@ -2978,18 +2818,8 @@ impl LedgerStore for DoltStore {
         })? {
             return Ok(info);
         }
-        let version = match &*self.checked.borrow() {
-            Some((dir, version)) if dir == db.dir() => *version,
-            _ => self.manifest_rows(&db)?.version,
-        };
-        let column = if version >= dolt::CODE_LAYOUT_VERSION {
-            "coalesce((select coalesce(m.code, m.id) from missions m \
-             where m.id = threads.mission_id), threads.mission_id) as mission_id"
-        } else if version >= dolt::THREAD_MISSION_LAYOUT_VERSION {
-            "mission_id"
-        } else {
-            "null as mission_id"
-        };
+        let column = "coalesce((select coalesce(m.code, m.id) from missions m \
+             where m.id = threads.mission_id), threads.mission_id) as mission_id";
         let rows = db.rows(&format!(
             "select briefing_path, {} from threads where thread_id = {}",
             column,
@@ -3089,25 +2919,8 @@ impl LedgerStore for DoltStore {
         if let Some(rows) = self.read_snapshot(&db, |snapshot| snapshot.bindings.clone())? {
             return Ok(rows);
         }
-        let (rows, legacy) = match db.rows(BINDINGS_QUERY) {
-            Ok(rows) => (rows, false),
-            Err(e) if e.contains("table not found: thread_bindings") => {
-                match db.rows(OLD_BINDINGS_QUERY) {
-                    Ok(rows) => (rows, false),
-                    Err(e) if e.contains("table not found: bindings") => (
-                        db.rows(
-                            "select session_id as instance, 'cloud' as kind, thread_id, \
-                             registered_at from cloud_session_bindings \
-                             order by registered_at, session_id",
-                        )?,
-                        true,
-                    ),
-                    Err(e) => return Err(e),
-                }
-            }
-            Err(e) => return Err(e),
-        };
-        Ok(binding_rows(&rows, legacy))
+        let rows = db.rows(BINDINGS_QUERY)?;
+        Ok(binding_rows(&rows))
     }
 
     fn binding_set(&self, row: &BindingRow) -> Result<(), String> {
@@ -3123,16 +2936,7 @@ impl LedgerStore for DoltStore {
 
     fn actors_list(&self) -> Result<Vec<ActorRow>, String> {
         let db = self.db()?;
-        let rows = match db.rows(ACTORS_QUERY) {
-            Ok(rows) => rows,
-            Err(e) if e.contains("table not found: actors") => Vec::new(),
-            Err(e) if e.contains("uid") => match db.rows(OLD_ACTORS_QUERY) {
-                Ok(rows) => rows,
-                Err(e) if e.contains("table not found: actors") => Vec::new(),
-                Err(e) => return Err(e),
-            },
-            Err(e) => return Err(e),
-        };
+        let rows = db.rows(ACTORS_QUERY)?;
         Ok(actor_rows(&rows))
     }
 
@@ -3152,11 +2956,7 @@ impl LedgerStore for DoltStore {
     }
 
     fn session_actors_list(&self) -> Result<Vec<SessionActorRow>, String> {
-        let rows = match self.db()?.rows(SESSION_ACTORS_QUERY) {
-            Ok(rows) => rows,
-            Err(e) if e.contains("table not found: session_actors") => Vec::new(),
-            Err(e) => return Err(e),
-        };
+        let rows = self.db()?.rows(SESSION_ACTORS_QUERY)?;
         Ok(session_actor_rows(&rows))
     }
 
@@ -3180,11 +2980,7 @@ impl LedgerStore for DoltStore {
     }
 
     fn actor_names_list(&self) -> Result<Vec<ActorNameRow>, String> {
-        let rows = match self.db()?.rows(ACTOR_NAMES_QUERY) {
-            Ok(rows) => rows,
-            Err(e) if e.contains("table not found: actor_names") => Vec::new(),
-            Err(e) => return Err(e),
-        };
+        let rows = self.db()?.rows(ACTOR_NAMES_QUERY)?;
         Ok(actor_name_rows(&rows))
     }
 
@@ -3202,11 +2998,7 @@ impl LedgerStore for DoltStore {
         if let Some(rows) = self.read_snapshot(&db, |snapshot| snapshot.instances.clone())? {
             return Ok(rows);
         }
-        let rows = match db.rows(INSTANCES_QUERY) {
-            Ok(rows) => rows,
-            Err(e) if e.contains("table not found: instances") => Vec::new(),
-            Err(e) => return Err(e),
-        };
+        let rows = db.rows(INSTANCES_QUERY)?;
         Ok(instance_rows(&rows))
     }
 
@@ -3239,20 +3031,14 @@ impl LedgerStore for DoltStore {
     }
 
     fn sessions_list(&self) -> Result<Vec<SessionRow>, String> {
-        let rows = match self.db()?.rows(SESSIONS_QUERY) {
-            Ok(rows) => rows,
-            Err(e) if e.contains("table not found: sessions") => Vec::new(),
-            Err(e) => return Err(e),
-        };
+        let rows = self.db()?.rows(SESSIONS_QUERY)?;
         Ok(session_rows(&rows))
     }
 
     fn session_add(&self, row: &SessionRow) -> Result<(), String> {
         let db = self.db()?;
         let location = self.repo.location(&self.state_root)?;
-        if self.check_current(&db, &location)? < dolt::SESSIONS_LAYOUT_VERSION {
-            return Ok(());
-        }
+        self.check_current(&db, &location)?;
         self.write(
             &db,
             &format!(
@@ -3362,11 +3148,8 @@ impl LedgerStore for DoltStore {
     fn mission_save(&self, mission: &Mission) -> Result<(), String> {
         let location = self.repo.location(&self.state_root)?;
         let db = self.db()?;
-        let version = self.check_current(&db, &location)?;
+        self.check_current(&db, &location)?;
         let mut sql = String::new();
-        if version < dolt::LAYOUT_VERSION {
-            sql.push_str(&self.upgrade_script(&db, version)?);
-        }
         sql.push_str(&save_sql(mission));
         self.write(&db, &sql)
     }
@@ -3374,11 +3157,8 @@ impl LedgerStore for DoltStore {
     fn missions_save(&self, missions: &[Mission]) -> Result<(), String> {
         let location = self.repo.location(&self.state_root)?;
         let db = self.db()?;
-        let version = self.check_current(&db, &location)?;
+        self.check_current(&db, &location)?;
         let mut sql = String::new();
-        if version < dolt::LAYOUT_VERSION {
-            sql.push_str(&self.upgrade_script(&db, version)?);
-        }
         for mission in missions {
             sql.push_str(&save_sql(mission));
         }
@@ -3412,11 +3192,8 @@ impl LedgerStore for DoltStore {
     fn mission_rename(&self, from: &str, to: &str) -> Result<(), String> {
         let location = self.repo.location(&self.state_root)?;
         let db = self.db()?;
-        let version = self.check_current(&db, &location)?;
+        self.check_current(&db, &location)?;
         let mut sql = String::new();
-        if version < dolt::LAYOUT_VERSION {
-            sql.push_str(&self.upgrade_script(&db, version)?);
-        }
         sql.push_str(&format!(
             "update missions set code = {} where coalesce(code, id) = {};\n",
             lit(to),
@@ -3428,11 +3205,8 @@ impl LedgerStore for DoltStore {
     fn mission_remove(&self, code: &str) -> Result<(), String> {
         let location = self.repo.location(&self.state_root)?;
         let db = self.db()?;
-        let version = self.check_current(&db, &location)?;
+        self.check_current(&db, &location)?;
         let mut sql = String::new();
-        if version < dolt::LAYOUT_VERSION {
-            sql.push_str(&self.upgrade_script(&db, version)?);
-        }
         let key = key_of_code(&lit(code));
         for statement in [
             "delete from task_blocks where mission_id = {key}",
@@ -3482,64 +3256,10 @@ impl DoltStore {
     fn write_bindings(&self, sql: &str) -> Result<(), String> {
         let db = self.db()?;
         let location = self.repo.location(&self.state_root)?;
-        let version = self.check_current(&db, &location)?;
+        self.check_current(&db, &location)?;
         let mut script = String::new();
-        if version < dolt::LAYOUT_VERSION {
-            script.push_str(&self.upgrade_script(&db, version)?);
-        }
         script.push_str(sql);
         self.write(&db, &script)
-    }
-
-    fn upgrade_script(&self, db: &Dolt, version: i64) -> Result<String, String> {
-        let moved = if (dolt::MISSIONS_LAYOUT_VERSION..dolt::LIST_LAYOUT_VERSION).contains(&version)
-        {
-            let rows: Vec<(String, String, String)> = db
-                .rows("select id, constraints_text, out_of_scope from missions order by id")?
-                .iter()
-                .map(|row| {
-                    (
-                        text(row, "id").unwrap_or_default(),
-                        text(row, "constraints_text").unwrap_or_default(),
-                        text(row, "out_of_scope").unwrap_or_default(),
-                    )
-                })
-                .collect();
-            dolt::move_lists_sql(&rows)
-        } else {
-            String::new()
-        };
-        let rows = if (dolt::MISSIONS_LAYOUT_VERSION..dolt::DOCUMENT_IDS_LAYOUT_VERSION)
-            .contains(&version)
-        {
-            let pairs = |sql: &str, a: &str, b: &str| -> Result<Vec<(String, String)>, String> {
-                Ok(db
-                    .rows(sql)?
-                    .iter()
-                    .map(|row| {
-                        (
-                            text(row, a).unwrap_or_default(),
-                            text(row, b).unwrap_or_default(),
-                        )
-                    })
-                    .collect())
-            };
-            let links = pairs(
-                "select mission_id, path from mission_documents order by mission_id, path",
-                "mission_id",
-                "path",
-            )?;
-            let briefings = pairs(
-                "select thread_id, briefing_path from threads where briefing_path is not null \
-                 order by thread_id",
-                "thread_id",
-                "briefing_path",
-            )?;
-            dolt::document_rows_sql(&links, &briefings)
-        } else {
-            String::new()
-        };
-        Ok(dolt::upgrade_sql_full(version, &moved, &rows))
     }
 
     fn missions_in(&self, db: &Dolt, location: &LedgerLocation) -> Result<Vec<Mission>, String> {
@@ -3549,11 +3269,8 @@ impl DoltStore {
         if let Some(missions) = self.missions_in_one_call(db, location)? {
             return Ok(missions);
         }
-        let version = self.check_current(db, location)?;
-        if version < dolt::MISSIONS_LAYOUT_VERSION {
-            return Ok(Vec::new());
-        }
-        read_missions(db, version)
+        self.check_current(db, location)?;
+        read_missions(db)
     }
 
     fn missions_in_one_call(
@@ -3563,7 +3280,7 @@ impl DoltStore {
     ) -> Result<Option<Vec<Mission>>, String> {
         let mut queries = vec![MANIFEST_QUERY.to_string()];
         let mut recorded = Vec::new();
-        read_missions_with(dolt::LAYOUT_VERSION, &mut |sql| {
+        read_missions_with(&mut |sql| {
             recorded.push(sql.to_string());
             Ok(Vec::new())
         })?;
@@ -3584,7 +3301,7 @@ impl DoltStore {
         )?;
         self.remember_checked(db, info.version);
         let mut results = results.into_iter();
-        let missions = read_missions_with(dolt::LAYOUT_VERSION, &mut |_| {
+        let missions = read_missions_with(&mut |_| {
             results
                 .next()
                 .ok_or_else(|| "error: a batched read ran out of results".to_string())
@@ -3634,8 +3351,7 @@ impl DoltStore {
         let owner = self.ledger_git(location)?;
         match ref_kind(&owner, &commit)? {
             RefKind::Files => Err(format!(
-                "error: {} on {} holds a file ledger, not a Dolt ledger.\n       \
-                 The files ledger backend was removed in 0.16.0. Use tsk 0.15.1 to convert it with tsk ledger migrate-to-dolt",
+                "error: {} on {} holds a file ledger, not a Dolt ledger",
                 location.ref_name(),
                 location.label()
             )),
@@ -3649,14 +3365,10 @@ impl DoltStore {
     }
 }
 
-fn binding_rows(rows: &[serde_json::Value], legacy: bool) -> Vec<BindingRow> {
+fn binding_rows(rows: &[serde_json::Value]) -> Vec<BindingRow> {
     rows.iter()
         .filter_map(|row| {
-            let kind = if legacy {
-                BindingKind::Cloud
-            } else {
-                BindingKind::parse(&text(row, "kind")?)?
-            };
+            let kind = BindingKind::parse(&text(row, "kind")?)?;
             Some(BindingRow {
                 instance: text(row, "instance")?,
                 kind,
@@ -4055,15 +3767,13 @@ fn delete_missing_sql(id: &str, table: &str, seqs: &[i64]) -> String {
     )
 }
 
-fn read_missions(db: &Dolt, version: i64) -> Result<Vec<Mission>, String> {
-    read_missions_with(version, &mut |sql| db.rows(sql))
+fn read_missions(db: &Dolt) -> Result<Vec<Mission>, String> {
+    read_missions_with(&mut |sql| db.rows(sql))
 }
 
 fn read_missions_with(
-    version: i64,
     rows: &mut dyn FnMut(&str) -> Result<Vec<serde_json::Value>, String>,
 ) -> Result<Vec<Mission>, String> {
-    let with_records = version >= dolt::TASKS_LAYOUT_VERSION;
     let bad = |column: &str, id: &str| {
         format!(
             "error: the missions table holds an unreadable {} for {}",
@@ -4071,32 +3781,16 @@ fn read_missions_with(
         )
     };
     let mut missions = Vec::new();
-    let mut columns = String::from("next_objective");
-    if with_records {
-        columns.push_str(", next_task, next_question");
-    }
-    let with_lists = version >= dolt::LIST_LAYOUT_VERSION;
-    columns.push_str(if with_lists {
-        ", next_constraint, next_out_of_scope"
-    } else {
-        ", constraints_text, out_of_scope"
-    });
-    let with_code = version >= dolt::CODE_LAYOUT_VERSION;
     let mut keys: Vec<String> = Vec::new();
-    for row in rows(&format!(
-        "select id, {}name, category, status, parent, purpose, decision_authority, {} \
+    for row in rows(
+        "select id, code, name, category, status, parent, purpose, decision_authority, \
+         next_objective, next_task, next_question, next_constraint, next_out_of_scope \
          from missions order by id",
-        if with_code { "code, " } else { "" },
-        columns
-    ))? {
+    )? {
         let key = text(&row, "id").unwrap_or_default();
-        let id = if with_code {
-            text(&row, "code")
-                .filter(|code| !code.is_empty())
-                .unwrap_or_else(|| key.clone())
-        } else {
-            key.clone()
-        };
+        let id = text(&row, "code")
+            .filter(|code| !code.is_empty())
+            .unwrap_or_else(|| key.clone());
         keys.push(key.clone());
         missions.push(Mission {
             uid: key,
@@ -4108,8 +3802,8 @@ fn read_missions_with(
             parent: text(&row, "parent"),
             purpose: text(&row, "purpose").unwrap_or_default(),
             decision_authority: text(&row, "decision_authority").unwrap_or_default(),
-            constraints: model::lines_to_items(&text(&row, "constraints_text").unwrap_or_default()),
-            out_of_scope: model::lines_to_items(&text(&row, "out_of_scope").unwrap_or_default()),
+            constraints: Vec::new(),
+            out_of_scope: Vec::new(),
             next_constraint: integer(&row, "next_constraint").unwrap_or(1),
             next_out_of_scope: integer(&row, "next_out_of_scope").unwrap_or(1),
             next_objective: integer(&row, "next_objective").unwrap_or(1),
@@ -4154,23 +3848,21 @@ fn read_missions_with(
             });
         }
     }
-    if with_lists {
-        for (table, pick) in [("mission_constraints", 0), ("mission_out_of_scope", 1)] {
-            for row in rows(&format!(
-                "select mission_id, seq, text from {} order by mission_id, seq",
-                table
-            ))? {
-                let id = text(&row, "mission_id").unwrap_or_default();
-                if let Some(at) = slot(&mut missions, &id) {
-                    let list = match pick {
-                        0 => &mut missions[at].constraints,
-                        _ => &mut missions[at].out_of_scope,
-                    };
-                    list.push(Item {
-                        seq: integer(&row, "seq").unwrap_or(0),
-                        text: text(&row, "text").unwrap_or_default(),
-                    });
-                }
+    for (table, pick) in [("mission_constraints", 0), ("mission_out_of_scope", 1)] {
+        for row in rows(&format!(
+            "select mission_id, seq, text from {} order by mission_id, seq",
+            table
+        ))? {
+            let id = text(&row, "mission_id").unwrap_or_default();
+            if let Some(at) = slot(&mut missions, &id) {
+                let list = match pick {
+                    0 => &mut missions[at].constraints,
+                    _ => &mut missions[at].out_of_scope,
+                };
+                list.push(Item {
+                    seq: integer(&row, "seq").unwrap_or(0),
+                    text: text(&row, "text").unwrap_or_default(),
+                });
             }
         }
     }
@@ -4187,19 +3879,15 @@ fn read_missions_with(
     for mission in &mut missions {
         mission.blocked_by.sort();
     }
-    let with_ids = version >= dolt::DOCUMENT_IDS_LAYOUT_VERSION;
-    for row in rows(if with_ids {
-        "select mission_id, path, doc_id, role from mission_documents order by mission_id, path"
-    } else {
-        "select mission_id, path, role from mission_documents order by mission_id, path"
-    })? {
+    for row in rows(
+        "select mission_id, path, doc_id, role from mission_documents order by mission_id, path",
+    )? {
         let id = text(&row, "mission_id").unwrap_or_default();
         if let Some(at) = slot(&mut missions, &id) {
             let stored = text(&row, "path").unwrap_or_default();
             let (doc_id, path) = match text(&row, "doc_id").filter(|d| !d.is_empty()) {
                 Some(doc_id) => (doc_id, stored),
-                None if with_ids => (String::new(), stored),
-                None => crate::ledger::doc_id::upgraded(&stored),
+                None => (String::new(), stored),
             };
             missions[at].documents.push(Document {
                 id: doc_id,
@@ -4209,17 +3897,7 @@ fn read_missions_with(
             });
         }
     }
-    if with_records {
-        read_records(
-            rows,
-            &mut missions,
-            &index,
-            version >= dolt::ADR_LAYOUT_VERSION,
-            version >= dolt::RECORD_UIDS_LAYOUT_VERSION,
-            version >= dolt::EXT_TRACKING_LAYOUT_VERSION,
-            &bad,
-        )?;
-    }
+    read_records(rows, &mut missions, &index, &bad)?;
     for mission in &mut missions {
         mission.follow_list_counters();
     }
@@ -4231,22 +3909,13 @@ fn read_records(
     rows: &mut dyn FnMut(&str) -> Result<Vec<serde_json::Value>, String>,
     missions: &mut [Mission],
     index: &HashMap<String, usize>,
-    with_adr: bool,
-    with_uid: bool,
-    with_tracking: bool,
     bad: &dyn Fn(&str, &str) -> String,
 ) -> Result<(), String> {
     let slot = |_: &[Mission], key: &str| index.get(key).copied();
-    let uid = if with_uid { "uid" } else { "null as uid" };
-    let tracking = if with_tracking {
-        "ext_tracking_id"
-    } else {
-        "null as ext_tracking_id"
-    };
-    for row in rows(&format!(
-        "select mission_id, seq, description, status, {}, {} from tasks order by mission_id, seq",
-        uid, tracking
-    ))? {
+    for row in rows(
+        "select mission_id, seq, description, status, uid, ext_tracking_id from tasks \
+         order by mission_id, seq",
+    )? {
         let id = text(&row, "mission_id").unwrap_or_default();
         if let Some(at) = slot(missions, &id) {
             missions[at].tasks.push(Task {
@@ -4273,16 +3942,10 @@ fn read_records(
             }
         }
     }
-    let adr = if with_adr {
-        "adr_path"
-    } else {
-        "null as adr_path"
-    };
-    for row in rows(&format!(
-        "select mission_id, seq, text, decided_by, decided_on, task_seq, {}, {} from decisions \
+    for row in rows(
+        "select mission_id, seq, text, decided_by, decided_on, task_seq, adr_path, uid from decisions \
          order by mission_id, seq",
-        adr, uid
-    ))? {
+    )? {
         let id = text(&row, "mission_id").unwrap_or_default();
         if let Some(at) = slot(missions, &id) {
             missions[at].decisions.push(Decision {
@@ -4296,11 +3959,10 @@ fn read_records(
             });
         }
     }
-    for row in rows(&format!(
-        "select mission_id, seq, text, status, answer, answered_by, answered_on, asked_on, {} \
+    for row in rows(
+        "select mission_id, seq, text, status, answer, answered_by, answered_on, asked_on, uid \
          from questions order by mission_id, seq",
-        uid
-    ))? {
+    )? {
         let id = text(&row, "mission_id").unwrap_or_default();
         if let Some(at) = slot(missions, &id) {
             missions[at].questions.push(Question {
@@ -4331,61 +3993,6 @@ pub(super) fn plain(revision: &str) -> String {
     format!("'{}'", safe)
 }
 
-fn manifest_version_of(db: &Dolt, revision: Option<&str>) -> Option<i64> {
-    version_of_rows(&db.rows(&manifest_version_query(revision)).ok()?)
-}
-
-fn manifest_version_query(revision: Option<&str>) -> String {
-    let as_of = revision.map_or(String::new(), |r| format!(" as of {}", plain(r)));
-    format!("select v from manifest{} where k = 'version'", as_of)
-}
-
-fn version_of_rows(rows: &[serde_json::Value]) -> Option<i64> {
-    rows.first()
-        .and_then(|row| text(row, "v"))
-        .and_then(|v| v.trim().parse().ok())
-}
-
-fn edited_rows(db: &Dolt, base: &str, table: &str) -> Result<i64, String> {
-    let now: Vec<String> = db
-        .rows(&format!(
-            "select column_name from information_schema.columns where table_schema = database() and table_name = {}",
-            lit(table)
-        ))?
-        .iter()
-        .filter_map(|row| text(row, "COLUMN_NAME").or_else(|| text(row, "column_name")))
-        .collect();
-    let before = db.rows(&format!(
-        "show create table `{}` as of {}",
-        table.replace('`', "``"),
-        plain(base)
-    ));
-    let Ok(before) = before else {
-        return Ok(0);
-    };
-    let create = before
-        .first()
-        .and_then(|row| text(row, "Create Table"))
-        .unwrap_or_default();
-    let common: Vec<&String> = now
-        .iter()
-        .filter(|column| create.contains(&format!("\n  `{}` ", column)))
-        .collect();
-    let diff = db.rows(&format!(
-        "select * from dolt_diff({}, 'WORKING', {}) where diff_type = 'modified'",
-        lit(base),
-        lit(table)
-    ))?;
-    Ok(diff
-        .iter()
-        .filter(|row| {
-            common
-                .iter()
-                .any(|c| row.get(format!("from_{}", c)) != row.get(format!("to_{}", c)))
-        })
-        .count() as i64)
-}
-
 fn merge_renumbering(
     db: &Dolt,
     remote_ref: &str,
@@ -4404,14 +4011,6 @@ fn merge_renumbering(
         });
     }
     Ok(None)
-}
-
-pub(crate) fn merge_renumbering_for_move(
-    db: &Dolt,
-    remote_ref: &str,
-    renumbered: &mut Vec<Renumbered>,
-) -> Result<(), String> {
-    merge_renumbering(db, remote_ref, renumbered).map(|_| ())
 }
 
 fn merge_remote(

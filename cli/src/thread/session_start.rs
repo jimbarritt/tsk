@@ -8,7 +8,6 @@ use crate::ledger::location::state_root_from_env;
 use crate::ledger::store::RefreshOutcome;
 use crate::self_update::{session_notice, upgrade_for_cloud, CloudUpgrade};
 
-use crate::ledger::store::dolt::VERSION_1_REFUSAL;
 use crate::mission::model::{Mission, Status};
 use crate::mission::records::task_line;
 
@@ -390,14 +389,6 @@ pub fn latest_entry_context(
     text
 }
 
-pub fn version_1_context(path: &Path) -> String {
-    format!(
-        "The ledger at {} (also exported as ${}) is at layout version 1: its documents are still in Dolt. Run `tsk ledger migrate-docs` once to move them to the tsk/docs branch. Until then every tsk command except `tsk ledger fetch` stops with an error that names this command.",
-        path.display(),
-        LEDGER_WT_VAR
-    )
-}
-
 fn attached_nexus() -> Option<String> {
     let file = crate::config::config_file_from_env()?;
     crate::config::read_nexus_url(&file).ok().flatten()
@@ -499,21 +490,7 @@ fn context_after_fetch(
     signing: &Result<crate::attribution::Signing, String>,
     after_refresh: impl FnOnce(&Session),
 ) -> Result<String, String> {
-    let outcome = match session.store.refresh_keeping_local() {
-        Ok(outcome) => outcome,
-        Err(e) if e == VERSION_1_REFUSAL => {
-            let path = session.store.path()?;
-            let mut context = version_1_context(&path);
-            if let Err(e) = export_to_env_file(&path) {
-                context.push_str(&format!(
-                    " WARNING: {} was not exported ({}); use the path above.",
-                    LEDGER_WT_VAR, e
-                ));
-            }
-            return Ok(context);
-        }
-        Err(e) => return Err(e),
-    };
+    let outcome = session.store.refresh_keeping_local()?;
     let local_changes = session.store.has_local_changes().unwrap_or(false);
     after_refresh(session);
     let store = session.store.as_ref();

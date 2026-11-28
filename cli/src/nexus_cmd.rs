@@ -387,22 +387,6 @@ fn move_ledger(
         ));
     }
 
-    let stale = crate::ledger::remote_move::stale_refs(&source_home.git(), &target)?;
-    if !stale.is_empty() {
-        let lines: Vec<String> = stale
-            .iter()
-            .map(|(name, sha)| format!("  {} at {}", name, short(sha)))
-            .collect();
-        let names: Vec<&str> = stale.iter().map(|(name, _)| name.as_str()).collect();
-        return Err(format!(
-            "error: the nexus holds refs of the id \"{}\" that an earlier layout or an unfinished move left, and nothing was copied:\n{}\nAn old layout name cannot sit beside {} in git, and a backup ref belongs to an unfinished move. Check that no ledger is held only there, remove them with the command below, then run tsk nexus move-ledger again (a host that protects branches may refuse the delete).\n{}",
-            entry.id,
-            lines.join("\n"),
-            target.ref_name(),
-            delete_remedy(target.remote(), &names.join(" "))
-        ));
-    }
-
     let pairs = [
         (source.clone(), target.clone()),
         (source.docs(), target.docs()),
@@ -622,12 +606,11 @@ fn adopt_home(
     }
     let marker = home::Marker {
         nexus: home::nexus_identity(nexus),
-        migrated: Vec::new(),
     };
     marker.write(to)?;
     home::write_home_file(repo, to)?;
     to.heal()?;
-    crate::ledger::migrate_home::rewrite_store_url(to)?;
+    crate::ledger::home::rewrite_store_url(to)?;
     crate::ledger::transport::write_ref_file(to.root(), target.ref_name())?;
     crate::ledger::refs::memo_forget();
     crate::ledger::refs::repoint_store(repo, state_root, target)?;
