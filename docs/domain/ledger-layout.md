@@ -251,7 +251,7 @@ Documents are plain Markdown files on a second branch, `tsk/docs`. The rule: str
 data is stored in Dolt as typed rows, and free text is stored on `tsk/docs` as files. Dolt owns the
 whole tree of the ledger branch, and each `dolt push` writes a git tree of Dolt's own
 files. A Markdown file on that branch would be dropped at the next push, so the documents
-need a branch of their own. Any tool can open them: GitHub, an editor, `marq`.
+need a branch of their own. Any tool can open them: GitHub, an editor.
 
 | Item | Value |
 |---|---|
@@ -1598,10 +1598,6 @@ The `tsk events` commands run in the `tsk` client alone. Each one runs the steps
 4. Push with the message `External event queue: <source> <event-type> (<action>) on <repo>`.
 5. Print `queued`.
 
-The script wrote the payload through `jq -c`, which also rewrites some literals: `1e2`
-becomes `1E+2` and `"\u00e9"` becomes `"é"`. The binary keeps each literal as the payload
-file contains it. The two forms contain the same JSON value.
-
 ### `tsk events append-batch [--source <source>] [--action <action>]`
 
 Appends many events with one fetch and one push. An external event producer, such as
@@ -1651,7 +1647,7 @@ empty and `new_count` is `0`. A queue row that is not JSON stops with exit 1.
    `External event queue: advance watermark <current> -> <count>`, and prints
    `watermark:<count>`.
 
-The command does not check `<count>` against the queue length, as the script did not.
+The command does not check `<count>` against the queue length.
 
 ### `poll-security-alerts.sh`
 
@@ -1742,15 +1738,7 @@ On failure the output is the same object with the context
 `tsk ledger fetch` manually before reading the missions.` and the exit status is 0.
 
 The command does not unshallow the clone, install plugins, or stash, check out or pull
-the code worktree. Those steps stay in the repo's own hook script.
-
-Two hooks call the command for one event in the tsk repo: the plugin's hook and
-`ops/local/claude-session-start.sh`. Claude Code reads plugin hooks once, when its
-process starts. The repo script installs the plugin during startup, so the plugin's
-hook is absent from that process, and `/clear` starts a new session in the same process
-without reading hooks again. The repo script runs the command on every event so that
-`$TSK_LEDGER_WT` is set in every session. The claim in step 2 stops the second run from
-fetching the ledger again and repeating the context.
+the code worktree.
 
 `CLAUDE_ENV_FILE` is a file Claude Code creates for one session ID, under
 `~/.claude/session-env/<session-id>/`. Claude Code runs it before each Bash command in

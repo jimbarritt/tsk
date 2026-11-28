@@ -4,9 +4,7 @@ Date: 2026-10-06
 
 ## Status
 
-Accepted. Replaces three earlier decisions of 2026-09-25: that Mission Control folds
-back into tsk, that its command becomes `tsk --mission-control`, and that tsk reads
-Mission Control's status files.
+Accepted.
 
 ## Context
 
@@ -41,7 +39,7 @@ continuation.
 ## Consequences
 
 - A new harness needs an adapter and no change to tsk. The Claude Code plugin is the
-  first adapter. `orca-integration.md` lists the places an Orca adapter attaches.
+  first adapter.
 - When Mission Control needs data from tsk, such as the thread bound to a session or a
   code worktree, tsk provides it as a `tsk` command with tests. `tsk thread binding`
   already prints a binding.

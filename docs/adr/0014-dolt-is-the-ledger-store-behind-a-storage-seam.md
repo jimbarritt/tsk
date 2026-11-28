@@ -15,8 +15,8 @@ A git branch of Markdown and JSONL files merges by line, has no query and has no
 abstraction over remotes. The ledger is kept in a binary store, with markdown as a
 projection published for humans.
 
-Dolt 1.88.2 pushes a database to this repository over git from a Claude Code
-cloud session, once its data ref is a branch under `refs/heads/*`. Two writers
+Dolt pushes a database to a repository over git, once its data ref is a branch
+under `refs/heads/*`. Two writers
 merge rows and cells, a stale push is rejected, and a same-cell edit stops with a
 queryable conflict table.
 
@@ -29,7 +29,6 @@ Dolt has a Go core, so tsk calls the `dolt` binary as it already calls `git`.
 | A. Native Dolt behind a seam | A storage trait in the `tsk` binary. Dolt is run as an external binary and synced over git on a `refs/heads/*` branch | Works from the cloud. Keeps tsk's distributed model. Reversible through the seam |
 | B. Beads for Navigation only | IDs, atomic claims and the ready queue from beads. tsk owns the rest beside it | Waits on a fork merging upstream. Two models in one store |
 | C. Propose tsk's concepts to beads and BDP | A Mission, Objective or Report Type as a BDP proposal | Costs days. Tests whether beads' users want tsk's ideas. Not a storage decision |
-| D. Run the token-saving experiment first | Test the four-dimension claim, then decide the store | The prior question. It does not block A |
 | E. Full beads substrate | tsk as a layer over beads and BDP, "built on beads" | BDP serves reads only. One writer per Scope. Beads cannot push from a cloud session. tsk's concepts become JSON metadata in beads' schema |
 | F. Keep the git ledger as it is | Markdown and JSONL files, merged by git | Zero dependency, readable in any git viewer. No row or cell merge, no query, no abstraction over remotes |
 
@@ -50,7 +49,7 @@ Dolt has a Go core, so tsk calls the `dolt` binary as it already calls `git`.
    `tsk` commands, which print Markdown and JSON. A projection for humans follows when a
    human needs one.
 6. **Beads is not adopted.** Revisit when BDP writes and user-installed Types are in
-   upstream beads, and after the token-saving experiment has run.
+   upstream beads.
 
 ## Consequences
 

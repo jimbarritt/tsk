@@ -71,9 +71,8 @@ merges them. ADR 0022 renumbers a task number that both clones took.
   numbers. Three conformance cases in `cli/tests/concurrent.rs` check this: concurrent
   `task add` in one clone, concurrent writers and pushes in two clones against a local bare
   nexus, and concurrent fetches beside writes in one clone.
-- A write waits for a push of the same clone. With a local bare nexus a push takes about
-  0.15 s. With GitHub a push takes 1.7 to 1.9 s, so a write made during a background
-  publish waits up to that long.
+- A write waits for a push of the same clone, so a write made during a background
+  publish waits for that publish to finish.
 - A command on the read-only list does not wait for a push.
 - A command that is not on the list and only reads waits for a write or a push.
 - The lock is per ledger home, so two clones of one repo on one machine take the same

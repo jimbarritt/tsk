@@ -9,8 +9,7 @@ by plain git) stand. This ADR changes when `tsk` pushes, and nothing about how.
 
 ## Context
 
-A publish costs a fetch check, a Dolt push and a git push. Through a 330 ms network shim
-that is 0.8 s, and on the live origin it is 1.7 to 1.9 s. Four thread
+A publish costs a fetch check, a Dolt push and a git push. Four thread
 commands paid it on top of the work they did: `start`, `pause`, `stop` and the binding
 changes of `resume`, `detach` and `set mission`. The record commands (`tsk mission`,
 `task`, `decision`, `question`, `ledger doc put`) never pushed, but the skills told an
@@ -88,18 +87,18 @@ the last one.
 
 ## Amendment, 2026-10-22: thread pause stays synchronous
 
-`tsk thread pause` pushes before it returns. Its budget is 2 s, not 1 s. A `git push`
-through the cloud proxy costs 1.2 to 1.4 s whatever its size, so 1 s cannot be met while
-pause pushes. Pause runs in two cases:
+`tsk thread pause` pushes before it returns. Its time budget is longer than the
+budget of the other thread commands. A `git push` through the cloud proxy takes the same
+time whatever its size, so the shorter budget cannot be met while pause pushes. Pause runs in two cases:
 
-1. **At the end of an automated run that exhausts its context.** Nobody waits, so 1.7 s
+1. **At the end of an automated run that exhausts its context.** Nobody waits, so the push
    costs nothing. The container may be reclaimed right after the run, so a push in the
    background could be killed. The hand-off is the whole purpose of pause, so it must be
    on origin when pause returns.
 2. **Before `/clear` in a supervised session.** A person waits. `/clear` keeps the same
    container, so the ledger store contains the hand-off on disk, and a resume in that
    session reads it locally. Only other actors, or a later container, wait for the push.
-   The cost is one wait of about 1.7 s for each `/clear`.
+   The cost is one wait for each `/clear`.
 
 The `Stop` hook
 publishes in the background ([ADR 0020](0020-publish-in-the-background-with-a-detached-one-shot.md));

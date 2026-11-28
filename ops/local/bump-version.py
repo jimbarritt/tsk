@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Set the workspace version in Cargo.toml and in Cargo.lock.
-
-Usage: python3 ops/local/bump-version.py <version>
-
-`just bump <version>` runs it. It does the work of `cargo set-version --workspace`, so
-the repo needs no cargo-edit: it replaces the `version` line of `[workspace.package]`,
-then runs `cargo update --workspace --offline`, which writes the new version of each
-workspace member into Cargo.lock and changes no dependency.
-"""
-
 import re
 import subprocess
 import sys
@@ -18,7 +8,6 @@ VERSION = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 
 
 def set_workspace_version(text: str, version: str) -> str:
-    """The manifest text with the [workspace.package] version replaced."""
     out = []
     section = None
     done = False

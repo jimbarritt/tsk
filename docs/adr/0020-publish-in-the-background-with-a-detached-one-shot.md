@@ -15,8 +15,8 @@ that the agent run `tsk ledger push` whenever the store contained unpushed chang
 request costs a model turn and its tokens, on every turn that wrote a record. The publish is
 mechanical, so the request is never needed.
 
-A hook cannot push in the foreground either. A push takes 0.8 s through a 330 ms network
-shim and 1.7 to 1.9 s on the live origin, and the hook runs at the end of every turn.
+A hook cannot push in the foreground either. A push takes a network round trip, and
+the hook runs at the end of every turn.
 
 ## Decision
 

@@ -42,8 +42,6 @@ names.
 - The `daemon` crate and its tests stay in the workspace until the TUI no longer depends
   on `tskd`, then they are removed. The tests sit in `daemon/tests/` so that removal
   touches the daemon crate only.
-- The thread and task data in `~/.tsk/` is part of the original model. Its live usages
-  in other projects are migrated by hand.
 - A TUI that shows many ledgers fetches each on an interval. The cost of that is not
   measured yet.
 

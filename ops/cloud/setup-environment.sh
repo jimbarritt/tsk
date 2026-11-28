@@ -117,47 +117,10 @@ else
   echo "WARNING: claude is not on PATH, so the plugins are not installed" >&2
 fi
 
-INTERIM_HOOK="$HOME/.claude/hooks/swe-install-commit-hook.sh"
-REMOVE_INTERIM_HOOK=0
-if [ -f "$INTERIM_HOOK" ]; then
-  case ",$FEATURES," in *,software-english,*) ;; *) FEATURES="${FEATURES:+$FEATURES,}software-english" ;; esac
-  REMOVE_INTERIM_HOOK=1
-fi
-FEATURES_WRITTEN=1
 if [ -n "$FEATURES" ]; then
-  FEATURES_WRITTEN=0
   # shellcheck disable=SC2086
-  if "$BIN/tsk" config features $(printf '%s' "$FEATURES" | tr ',' ' '); then
-    FEATURES_WRITTEN=1
-  else
-    echo "WARNING: tsk config features failed, so the features are not enabled and the interim swe hook is kept" >&2
-  fi
-fi
-if [ "$REMOVE_INTERIM_HOOK" = 1 ] && [ "$FEATURES_WRITTEN" = 1 ]; then
-  rm -f "$INTERIM_HOOK"
-  if [ -f "$HOME/.claude/settings.json" ]; then
-    python3 - "$HOME/.claude/settings.json" <<'PY'
-import json, os, sys
-path = sys.argv[1]
-with open(path) as f:
-    settings = json.load(f)
-command = "sh ~/.claude/hooks/swe-install-commit-hook.sh"
-hooks = settings.get("hooks", {})
-groups = hooks.get("SessionStart", [])
-for g in groups:
-    g["hooks"] = [h for h in g.get("hooks", []) if h.get("command") != command]
-hooks["SessionStart"] = [g for g in groups if g.get("hooks")]
-if not hooks["SessionStart"]:
-    del hooks["SessionStart"]
-if not hooks:
-    settings.pop("hooks", None)
-tmp = path + ".new"
-with open(tmp, "w") as f:
-    json.dump(settings, f, indent=2)
-    f.write("\n")
-os.replace(tmp, path)
-PY
-  fi
+  "$BIN/tsk" config features $(printf '%s' "$FEATURES" | tr ',' ' ') ||
+    echo "WARNING: tsk config features failed, so the features are not enabled" >&2
 fi
 
 if [ -n "$ROBOT_EMAIL" ] || [ -n "$NEXUS_URL" ]; then
@@ -238,7 +201,6 @@ for key, entry in (
      "owner of this environment authorises these in every session."),
 ):
     items = auto.setdefault(key, ["$defaults"])
-    # An entry for another nexus URL is from an earlier run: replace it.
     items[:] = [i for i in items if "tsk nexus" not in i and "add_repo tool" not in i]
     add(items, entry)
 tmp = path + ".new"

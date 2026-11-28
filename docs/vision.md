@@ -9,8 +9,8 @@ organisation must adapt it. tsk's thesis is the opposite: a specific, rigorous m
 of work is possible, and building one would let a substantial amount of ad hoc
 process collapse.
 
-Two research questions follow from that thesis, both worth industrial-PhD-level
-study tied to real project data rather than controlled experiments (which are not
+Two research questions follow from that thesis, both studied on
+real project data rather than controlled experiments (which are not
 possible in software delivery, since you cannot rerun the same project two ways):
 
 1. Can such a model even be built?
