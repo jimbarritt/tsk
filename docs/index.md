@@ -11,9 +11,8 @@ Start here to navigate the documentation. An agent with only the repo clone shou
 Core concepts and models that shape tsk's design. Start with ubiquitous language to understand the terminology.
 
 - [ubiquitous-language.md](domain/ubiquitous-language.md): every term tsk uses, with definitions and rejected alternatives. Includes Ledger (a repo's mission and task data) and Artefact (what a mission builds), the two sides of the split.
-- [domain-model-overview.md](domain/domain-model-overview.md): the mission and task model's decided rules, the tsk/the harness split table, and open questions.
+- [domain-model-overview.md](domain/domain-model-overview.md): the mission and task model's decided rules, and open questions.
 - [mission-model.md](domain/mission-model.md): why the mission model is structured this way, grounded in military doctrine.
-- [bootstrap-rationale.md](domain/bootstrap-rationale.md): the plan format gaps behind tsk's task fields.
 - [commit-attribution.md](domain/commit-attribution.md): who the author, committer, signer and trailers of a commit are, for a person, a supervised robot session and an autonomous robot session.
 - [territory-and-nexus.md](domain/territory-and-nexus.md): why territory and nexus are separate concepts rather than fused.
 - [personal-and-team-territories.md](domain/personal-and-team-territories.md): analysis of tsk without a nexus, two teams sharing one repo from separate nexuses, and where an actor's cross-cutting work lives: a personal nexus beside team nexuses, with the open decisions.
@@ -36,7 +35,6 @@ Core concepts and models that shape tsk's design. Start with ubiquitous language
 - [checking-ledger-documents.md](user-guide/checking-ledger-documents.md): run a check, such as a prose lint, on ledger documents when they are written and pushed, with a script of your own in one of four places, including for a repo you do not control.
 - [check-prose-with-software-english.md](user-guide/check-prose-with-software-english.md): optional. Install the `swe` plugin and its git commit check for Software English, in one repo or in every repo you own, check a file by hand, skip or remove the check, and its limits.
 - [getting-started.md](user-guide/getting-started.md): the `tsk ledger`, `tsk thread`, `tsk events` and `tsk nexus` commands, tests, building, publishing.
-- [state-models.md](user-guide/state-models.md): historical. Task and thread state models of the retired daemon design.
 - [missions-threads-and-continuation.md](user-guide/missions-threads-and-continuation.md): how tsk's missions and task data are stored and worked, the `/start-thread`, `/pause-thread` and `/resume-thread` commands, and what the `SessionStart` hook does.
 
 ## Design

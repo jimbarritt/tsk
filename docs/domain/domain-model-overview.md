@@ -3,7 +3,7 @@
 Status: settled unless marked open. Term definitions are in
 [ubiquitous-language.md](ubiquitous-language.md). Doctrine rationale is in
 [mission-model.md](mission-model.md), which also covers the central tension
-between step and task and the tsk/the harness boundary test.
+between step and task.
 
 ## Decided
 
@@ -24,9 +24,9 @@ between step and task and the tsk/the harness boundary test.
   tasks from one session to the next.
 - Thread state and a run record are two separate artefacts. Thread state is
   forward-looking: which tasks are done, which is in progress, where to resume;
-  it is tsk domain, because the next session may be a different actor. A run
-  record is retrospective: what happened in one run, for evaluation; it is
-  the harness domain.
+  tsk models it, because the next session may be a different actor. A run
+  record is retrospective: what happened in one run, for evaluation; tsk does
+  not model it.
 - A mission takes several runs. One mission per run does not mean one run per
   mission; thread state is what makes the next run continue rather than
   restart.
@@ -44,54 +44,18 @@ between step and task and the tsk/the harness boundary test.
   added it), essential (the one specified task the mission fails without).
 - An agent's first behaviour on receiving a mission is to write its own task
   list.
-- Intelligence is the general noun for input context. It replaces the earlier
-  terms research, knowledge base, and evidence. A whole mission can be
+- Intelligence is the general noun for input context. A whole mission can be
   intelligence gathering, for example a spike or a research assignment.
-- Delta is not the grouping concept; it has felt incongruous in use in the plan
-  format.
-- tsk is probably a graph-shaped model underneath. Parked for later.
-
-## The tsk and the harness boundary: worked split
-
-Test (from [mission-model.md](mission-model.md)): would it still make sense if
-a human, not an agent, received the mission? If yes, it is tsk domain. If it
-only makes sense because a harness executes it, it is the harness domain. Applied to
-a mission briefing's own fields:
-
-| Field | Domain |
-|---|---|
-| Objective and its constraints | tsk |
-| Decision authority | tsk |
-| Purpose, derived from the parent objective | tsk |
-| Intelligence links | tsk |
-| Tasks | tsk |
-| Permitted files | the harness |
-| Token budget, attempt limits | the harness |
-| Ways of working | the harness |
-| Report format | the harness |
-| Transcript capture and run records | the harness |
-
-A run's outcome (done or blocked) is a state change on a task, so it is a tsk
-event. An actor's account of the run is a run record, so it is the harness.
-
-## Open
-
-- Decided in principle, fields not yet defined: a mission is administrative or
-  operational, carried by its subdirectory rather than by a field (see
-  [ubiquitous-language.md](ubiquitous-language.md#mission)). No separate
+- Delta is not the grouping concept.
+- A mission is administrative or operational, a column of the mission record
+  (see [ubiquitous-language.md](ubiquitous-language.md#mission)). No separate
   campaign or major-operation object type is added above mission, even though
   doctrine nests campaign above mission: Scale, one of tsk's four dimensions,
   rejects fixed echelons, and doctrine only has them because armies use fixed
   command layers.
-- Missions need dependencies of their own, not only tasks. The plan format this
-  superseded placed blockers at task level only.
-- Where standing constraints live. Model selection and subscription limits
-  apply to every mission in a sequence; attaching them to each one would
-  duplicate them. By the tsk/the harness boundary test, and because doctrine
-  references standing operating procedures rather than restating them, these
-  are the harness domain.
-- The mission object's full field list is not yet fixed beyond what the
-  mission briefing template already specifies.
+
+## Open
+
 - Not decided: how this model relates to milestones, or to any grouping of
   tasks above a mission.
 - A mission can defer a decision to a later mission. Decision authority is

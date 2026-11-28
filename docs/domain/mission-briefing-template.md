@@ -1,14 +1,11 @@
 # Mission Briefing Template
 
-A mission is a record in the ledger, and its tasks, decisions and
-questions are records too. Nobody writes a briefing by hand, and an agent does not write a
-briefing document that repeats the records. A briefing is a projection of the records.
-This template stays as the shape a projection
-will take. An agent that needs a summary renders a summary from
-`tsk mission list <id> --json`.
-
-A briefing is a rendering of a mission for a specific actor. The same mission renders
-differently for a human and for a cloud agent. This template is the rendering format.
+A mission is a record in the ledger, and its tasks, decisions and questions are records
+too. A briefing is a projection of the records: a rendering of a mission for a specific
+actor. The same mission renders differently for a human and for a cloud agent. Nobody
+writes a briefing by hand, and an agent does not write a briefing document that repeats
+the records. An agent that needs a summary renders it from `tsk mission list <id> --json`.
+This template is the rendering format.
 
 The template works at any level. A top level mission and a leaf mission use the same
 fields. There is one task list. A task becomes a mission only when it is delegated to a
@@ -114,8 +111,8 @@ or anything that waits on a reply.}
 **ID.** Stable across renames. Numbers restart nowhere. Use the ID in every reference to
 the mission.
 
-**Category.** A mission is administrative or operational, set by which subdirectory of
-the ledger's `missions/` it is in rather than by a field in the briefing.
+**Category.** A mission is administrative or operational, a column of the mission
+record, not a field of the briefing.
 
 **Reports.** A mission reports once or repeatedly over time, whichever suits it. There
 is no rule fixing which. A report also takes addenda: a later finding is appended to the
@@ -140,7 +137,7 @@ actor needs the parent objective to adapt when the plan meets reality, so includ
 even when it seems obvious.
 
 **Intelligence.** Links, not content. If the actor needs the content, the content
-belongs in `docs/` and the briefing points at it.
+belongs in a ledger document and the briefing points at it.
 
 **Decision authority.** The value is sometimes "not yours, see mission {id}". Write
 that explicitly. An actor that is not told a decision is deferred makes it.
@@ -159,75 +156,69 @@ them is a mission. Most tasks never become missions.
 **One list only.** Do not keep a second list of the delegated tasks. Any summary table
 elsewhere is generated from this one. Two authored copies of the same fact drift.
 
-**Harness fields.** The the harness plugin supplies these when rendering for an agent. Do not
+**Harness fields.** The harness supplies these when rendering for an agent. Do not
 write them into the mission itself.
 
-**Report location.** Written to `missions/{id}/{id}-{slug}-report.md`: the briefing's
-filename with a `report` suffix, inside a subdirectory named for the mission's ID.
-The subdirectory exists only once the mission starts executing; the briefing itself
-stays a flat file until then. The full filename, not a generic `report.md`, is
-deliberate: the file may be found outside its directory, and its name should still say
-which mission it belongs to.
+**Report location.** A report is a ledger document under `missions/<category>/{id}/`,
+named `{id}-{slug}-report.md`. The full filename, not a generic `report.md`, lets a file
+found outside its folder still name the mission it belongs to.
 
 ---
 
 ## Worked example, leaf mission
 
 ```markdown
-# Mission: Push a single actor's event log to the ledger
+# Mission: Export the order report as CSV
 
 | Field | Value |
 |---|---|
 | ID | M-EXAMPLE-AA-01 |
-| Assignee | cloud agent, Sonnet 5 |
+| Assignee | cloud agent |
 | Blocked by | M-EXAMPLE-EC |
 
 ## Objective
 
-- Given a repo with a local tsk event log and a git remote, running `tsk sync push`
-  results in `git ls-remote origin refs/tsk/data` returning a commit.
-- That commit's tree contains the actor's `events-{hash}.ndjson`, byte identical to
-  the local file.
-- Running `tsk sync push` again with no new events is a no-op.
-- All three are proven by tests against a local bare repo as remote.
+- Running `report export --format csv` writes `orders.csv` and exits 0.
+- The file has one row per order and a header row of the field names.
+- Running the command again with no new orders leaves the file byte identical.
+- All three are proven by tests against a fixture database.
 
 ## Purpose
 
-tsk state persists outside the local machine. Parent: M-EXAMPLE-AA.
+Finance reads the order report in a spreadsheet. Parent: M-EXAMPLE-AA.
 
 ## Intelligence
 
-- docs/decisions/git-ref-sync.md: why git refs, not Dolt
-- docs/reference/dolt-gitblobstore.md: the plumbing sequence and force-with-lease
-- src/events/: the existing event log write path
+- docs/reference/order-schema.md: the fields of an order
+- src/report/: the existing report writer
 
 ## Decision authority
 
-Shell out to the git binary. The Rust git library choice is not yours. See M-EXAMPLE-AA-04.
+Use the CSV writer of the standard library. The choice of an export format library is not
+yours. See M-EXAMPLE-AA-04.
 
 ## Constraints
 
-- No change to the event file format.
-- Single actor only.
+- No change to the JSON output of the report.
+- Orders only.
 
 ## Out of scope
 
-- Pull.
-- The manifest.
-- Multi-actor.
-- Conflict handling and the compare and swap retry loop.
+- Import.
+- Scheduling.
+- Other formats.
 
 ## Plan
 
 ### Specified
 
-1. Build blob, tree and commit for the actor's log file.
-2. Point `refs/tsk/data` at the commit. Push with `--force-with-lease`.
-3. Test suite using a local bare repo as origin.
+1. Write the CSV rows from the report data.
+2. Add the `--format csv` flag to the export command.
+3. Test suite against a fixture database.
 
 ### Essential
 
-Task 2. The mission fails if the push does not land.
+Task 2. The mission fails if the flag does not write the file.
 
 ## First behaviour
 
@@ -235,7 +226,7 @@ Take ownership of the plan above, adding implied tasks, before any code.
 
 ## Execution constraints
 
-- Files: `src/sync/` (new), `tests/`.
+- Files: `src/report/` (new), `tests/`.
 - Attempt limit: 3.
 
 ## Report on completion
