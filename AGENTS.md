@@ -34,6 +34,15 @@ The `SessionStart` hook (`ops/local/claude-session-start.sh`) unshallows a shall
 
 Disabled. Do not push session transcripts anywhere.
 
+## Test data
+
+When writing tests, use the following scheme to create test data.
+
+- The mission prefix is `XXX`.
+- An independent mission is `M-XXX-EXAMPLE-AA`, `M-XXX-EXAMPLE-AB`, `M-XXX-EXAMPLE-AC` and so on. A test with no prefix uses `M-EXAMPLE-AA` and so on.
+- A part of a mission is the ID of its parent and a number: `M-XXX-EXAMPLE-AA-02`.
+- Use no name of a real project, repo, person or environment in any test, fixture or example.
+
 ## Software English
 
 Write all prose in Software English:
