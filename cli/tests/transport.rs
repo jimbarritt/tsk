@@ -503,11 +503,17 @@ fn a_same_cell_conflict_exits_1_and_leaves_origin_alone() {
     need_dolt!();
     let fx = Fixture::published();
     fx.ok("b", &["ledger", "fetch"]);
-    fx.ok("a", &["mission", "set", "M-EXAMPLE-EA", "name", "Name from a"]);
+    fx.ok(
+        "a",
+        &["mission", "set", "M-EXAMPLE-EA", "name", "Name from a"],
+    );
     fx.ok("a", &["ledger", "push", "A renames"]);
     let before = fx.origin_tip();
 
-    fx.ok("b", &["mission", "set", "M-EXAMPLE-EA", "name", "Name from b"]);
+    fx.ok(
+        "b",
+        &["mission", "set", "M-EXAMPLE-EA", "name", "Name from b"],
+    );
     let output = fx.tsk("b", &["ledger", "push", "B renames"]);
     assert_exit(&output, 1);
     assert!(

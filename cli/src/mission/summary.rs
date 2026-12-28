@@ -148,7 +148,12 @@ mod tests {
                 &[Status::Done, Status::Todo],
                 None,
             ),
-            mission("M-EXAMPLE-BJ", Status::Done, &[Status::Done], Some("M-EXAMPLE-BA")),
+            mission(
+                "M-EXAMPLE-BJ",
+                Status::Done,
+                &[Status::Done],
+                Some("M-EXAMPLE-BA"),
+            ),
             mission("M-EXAMPLE-BP", Status::Todo, &[], Some("M-EXAMPLE-BA")),
         ]
     }

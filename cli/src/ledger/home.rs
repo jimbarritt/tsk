@@ -160,11 +160,7 @@ impl Marker {
     }
 
     pub fn write(&self, home: &Home) -> Result<(), String> {
-        let text = format!(
-            "layout = {}\nnexus = {}\n",
-            HOME_LAYOUT,
-            self.nexus
-        );
+        let text = format!("layout = {}\nnexus = {}\n", HOME_LAYOUT, self.nexus);
         write_atomic(&home.marker(), &text)
     }
 }

@@ -181,7 +181,10 @@ mod tests {
         .unwrap();
         assert!(!kept.added);
         let plain = place(&all, Some("XXX"), "M-EXAMPLE-BI", None, None).unwrap();
-        assert_eq!((plain.id.as_str(), plain.parent), ("M-XXX-EXAMPLE-BI", None));
+        assert_eq!(
+            (plain.id.as_str(), plain.parent),
+            ("M-XXX-EXAMPLE-BI", None)
+        );
     }
 
     #[test]

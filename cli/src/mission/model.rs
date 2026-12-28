@@ -890,7 +890,17 @@ mod tests {
             assert!(valid_id(ok), "{}", ok);
         }
         for bad in [
-            "", "M-", "M", "m-example-fl", "M-x", "M--X", "M-EXAMPLE-FL-", "T-01", "M-EXAMPLE-FL Y", "X-M", "M-É",
+            "",
+            "M-",
+            "M",
+            "m-example-fl",
+            "M-x",
+            "M--X",
+            "M-EXAMPLE-FL-",
+            "T-01",
+            "M-EXAMPLE-FL Y",
+            "X-M",
+            "M-É",
         ] {
             assert!(!valid_id(bad), "{}", bad);
         }
@@ -899,7 +909,14 @@ mod tests {
     #[test]
     fn an_administrative_mission_starts_in_progress_and_keeps_it() {
         let mut all = Vec::new();
-        let m = create(&all, "M-EXAMPLE-EN", "Admin", Category::Administrative, None).unwrap();
+        let m = create(
+            &all,
+            "M-EXAMPLE-EN",
+            "Admin",
+            Category::Administrative,
+            None,
+        )
+        .unwrap();
         assert_eq!(m.status, Status::InProgress);
         all.push(m);
         for status in ["todo", "done"] {
@@ -917,14 +934,22 @@ mod tests {
         for id in ["M-EXAMPLE-BA", "M-EXAMPLE-BJ", "M-EXAMPLE-BP"] {
             mk(&mut all, id);
         }
-        assert!(block(&all, "M-EXAMPLE-BA", "M-EXAMPLE-BA").unwrap_err().contains("itself"));
-        assert!(block(&all, "M-EXAMPLE-BA", "M-EXAMPLE-FN").unwrap_err().contains("M-EXAMPLE-FN"));
+        assert!(block(&all, "M-EXAMPLE-BA", "M-EXAMPLE-BA")
+            .unwrap_err()
+            .contains("itself"));
+        assert!(block(&all, "M-EXAMPLE-BA", "M-EXAMPLE-FN")
+            .unwrap_err()
+            .contains("M-EXAMPLE-FN"));
         let a = block(&all, "M-EXAMPLE-BA", "M-EXAMPLE-BJ").unwrap();
         put(&mut all, a);
         let b = block(&all, "M-EXAMPLE-BJ", "M-EXAMPLE-BP").unwrap();
         put(&mut all, b);
         let err = block(&all, "M-EXAMPLE-BP", "M-EXAMPLE-BA").unwrap_err();
-        assert!(err.contains("cycle (M-EXAMPLE-BP -> M-EXAMPLE-BA -> M-EXAMPLE-BJ -> M-EXAMPLE-BP)"), "{}", err);
+        assert!(
+            err.contains("cycle (M-EXAMPLE-BP -> M-EXAMPLE-BA -> M-EXAMPLE-BJ -> M-EXAMPLE-BP)"),
+            "{}",
+            err
+        );
         assert!(block(&all, "M-EXAMPLE-BA", "M-EXAMPLE-BJ")
             .unwrap_err()
             .contains("already blocked"));
@@ -942,7 +967,10 @@ mod tests {
         put(&mut all, a);
         let a = all[0].clone();
         assert_eq!(blocking(&all, &a), vec!["M-EXAMPLE-BJ".to_string()]);
-        assert_eq!(list_line(&all, &a), "M-EXAMPLE-BA\ttodo\tM-EXAMPLE-BJ\t-\tName".to_string());
+        assert_eq!(
+            list_line(&all, &a),
+            "M-EXAMPLE-BA\ttodo\tM-EXAMPLE-BJ\t-\tName".to_string()
+        );
         let b = set(&all, "M-EXAMPLE-BJ", "status", "done").unwrap();
         put(&mut all, b);
         assert!(blocking(&all, &a).is_empty());

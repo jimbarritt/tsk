@@ -452,7 +452,10 @@ mod tests {
             change(5, 2, 3).line(),
             "decision 2 is now decision 3 in M-EXAMPLE-FL"
         );
-        assert_eq!(change(0, 99, 100).line(), "T-99 is now T-100 in M-EXAMPLE-FL");
+        assert_eq!(
+            change(0, 99, 100).line(),
+            "T-99 is now T-100 in M-EXAMPLE-FL"
+        );
     }
 
     #[test]

@@ -704,7 +704,9 @@ mod tests {
             return;
         };
         let pane = panes(&private).remove(0);
-        private.tmux.apply_values(&pane, &values("M-EXAMPLE-EA", "otter"));
+        private
+            .tmux
+            .apply_values(&pane, &values("M-EXAMPLE-EA", "otter"));
         private
             .tmux
             .set_option(&pane, "@tsk_state", Some("working"));
@@ -732,7 +734,9 @@ mod tests {
             .run(&["split-window", "-d", "-t", &first, "sleep 300"])
             .unwrap();
         let second = panes(&private).into_iter().find(|id| *id != first).unwrap();
-        private.tmux.apply_values(&first, &values("M-EXAMPLE-EA", "otter"));
+        private
+            .tmux
+            .apply_values(&first, &values("M-EXAMPLE-EA", "otter"));
         private
             .tmux
             .apply_values(&second, &values("M-EXAMPLE-FG", "heron"));
@@ -743,7 +747,10 @@ mod tests {
         private.tmux.clear_pane(&second);
         assert_eq!(session_value(&private, "@tsk_mission"), "M-EXAMPLE-EA");
         assert_eq!(session_value(&private, "@tsk_actor"), "otter");
-        assert_eq!(session_value(&private, "@tsk_mission_name"), "M-EXAMPLE-EA name");
+        assert_eq!(
+            session_value(&private, "@tsk_mission_name"),
+            "M-EXAMPLE-EA name"
+        );
         assert_eq!(session_value(&private, "@tsk_state"), "");
         assert_eq!(pane_value(&private, &first, "@tsk_mission"), "M-EXAMPLE-EA");
         assert_eq!(pane_value(&private, &second, "@tsk_mission"), "");
@@ -761,7 +768,9 @@ mod tests {
             return;
         };
         let pane = panes(&private).remove(0);
-        private.tmux.apply_values(&pane, &values("M-EXAMPLE-EA", "otter"));
+        private
+            .tmux
+            .apply_values(&pane, &values("M-EXAMPLE-EA", "otter"));
         private.tmux.apply_values(&pane, &PaneValues::default());
         for name in PANE_OPTIONS {
             assert_eq!(pane_value(&private, &pane, name), "", "{}", name);
@@ -781,7 +790,9 @@ mod tests {
             .run(&["split-window", "-d", "-t", &first, "sleep 300"])
             .unwrap();
         let second = panes(&private).into_iter().find(|id| *id != first).unwrap();
-        private.tmux.apply_values(&first, &values("M-EXAMPLE-EA", "otter"));
+        private
+            .tmux
+            .apply_values(&first, &values("M-EXAMPLE-EA", "otter"));
         private.tmux.apply_values(&second, &PaneValues::default());
         assert_eq!(pane_value(&private, &first, "@tsk_mission"), "M-EXAMPLE-EA");
         assert_eq!(session_value(&private, "@tsk_mission"), "M-EXAMPLE-EA");

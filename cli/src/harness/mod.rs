@@ -1730,7 +1730,8 @@ mod tests {
         assert_eq!(session_name(None, "otter", |_| false), "otter");
         assert_eq!(session_name(Some(""), "otter", |_| false), "otter");
         assert_eq!(
-            session_name(Some("M-XXX-EXAMPLE-EQ"), "otter", |s| s == "M-XXX-EXAMPLE-EQ"),
+            session_name(Some("M-XXX-EXAMPLE-EQ"), "otter", |s| s
+                == "M-XXX-EXAMPLE-EQ"),
             "otter"
         );
         assert_eq!(session_name(Some("M.X:1"), "otter", |_| false), "M_X_1");
@@ -1878,7 +1879,10 @@ mod tests {
             "~/w/r/otter".to_string(),
         ]];
         let lines = render_table(&rows);
-        assert_eq!(lines[0], "NAME   ROBOT   MISSION       THREAD  STATE  DIRECTORY");
+        assert_eq!(
+            lines[0],
+            "NAME   ROBOT   MISSION       THREAD  STATE  DIRECTORY"
+        );
         assert_eq!(
             lines[1],
             "otter  Marvin  M-EXAMPLE-BA  t1      awake  ~/w/r/otter"
@@ -1915,14 +1919,27 @@ mod tests {
             })
             .collect();
         let lines = numbered(&rows);
-        assert_eq!(lines[0], "   1) M-XXX-EXAMPLE-BR  Credit Where It's Due  t1");
-        assert_eq!(lines[1], "   2) M-EXAMPLE-FL      -                      t2");
-        assert_eq!(lines[9], "  10) M-EXAMPLE-FL      Credit Where It's Due  t10");
+        assert_eq!(
+            lines[0],
+            "   1) M-XXX-EXAMPLE-BR  Credit Where It's Due  t1"
+        );
+        assert_eq!(
+            lines[1],
+            "   2) M-EXAMPLE-FL      -                      t2"
+        );
+        assert_eq!(
+            lines[9],
+            "  10) M-EXAMPLE-FL      Credit Where It's Due  t10"
+        );
     }
 
     #[test]
     fn the_branch_suggestions_come_in_order_and_only_those_that_apply() {
-        let all = branch_suggestions(Some(("T-25", "TEAM1-546")), Some("M-XXX-EXAMPLE-BR"), "kudu");
+        let all = branch_suggestions(
+            Some(("T-25", "TEAM1-546")),
+            Some("M-XXX-EXAMPLE-BR"),
+            "kudu",
+        );
         let branches: Vec<Option<&str>> = all.iter().map(|s| s.branch.as_deref()).collect();
         assert_eq!(
             branches,
@@ -1938,8 +1955,11 @@ mod tests {
 
     #[test]
     fn the_branch_question_is_aligned_like_the_other_lists() {
-        let suggestions =
-            branch_suggestions(Some(("T-25", "TEAM1-546")), Some("M-XXX-EXAMPLE-BR"), "kudu");
+        let suggestions = branch_suggestions(
+            Some(("T-25", "TEAM1-546")),
+            Some("M-XXX-EXAMPLE-BR"),
+            "kudu",
+        );
         assert_eq!(
             render_branch_question(&suggestions),
             vec![

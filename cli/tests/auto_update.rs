@@ -339,4 +339,3 @@ fn an_update_that_does_not_raise_the_version_is_an_error() {
     assert!(e.contains("not newer than"), "{}", e);
     assert!(e.contains("error: unsupported ledger version 16"), "{}", e);
 }
-

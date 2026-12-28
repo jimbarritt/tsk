@@ -1014,7 +1014,10 @@ mod tests {
             session_title(Some("alice"), None).as_deref(),
             Some("NO-MISSION: alice")
         );
-        assert_eq!(session_title(None, Some("M-EXAMPLE-FL")).as_deref(), Some("M-EXAMPLE-FL"));
+        assert_eq!(
+            session_title(None, Some("M-EXAMPLE-FL")).as_deref(),
+            Some("M-EXAMPLE-FL")
+        );
         assert_eq!(session_title(None, None), None);
     }
 
@@ -1084,7 +1087,11 @@ mod tests {
             briefing_path: briefing.map(str::to_string),
         };
         assert_eq!(
-            thread_mission(&info(Some("M-EXAMPLE-BA"), Some("missions/operational/M-EXAMPLE-BJ-x.md"))).as_deref(),
+            thread_mission(&info(
+                Some("M-EXAMPLE-BA"),
+                Some("missions/operational/M-EXAMPLE-BJ-x.md")
+            ))
+            .as_deref(),
             Some("M-EXAMPLE-BA")
         );
         assert_eq!(
@@ -1239,7 +1246,10 @@ mod tests {
             warning: String::new(),
             mission: Some(("M-EXAMPLE-FL".to_string(), "Example".to_string())),
             task: None,
-            session_title: Some(("session_01AB".to_string(), "M-EXAMPLE-FL: Robot Bee".to_string())),
+            session_title: Some((
+                "session_01AB".to_string(),
+                "M-EXAMPLE-FL: Robot Bee".to_string(),
+            )),
             version_note: None,
         };
         assert_eq!(

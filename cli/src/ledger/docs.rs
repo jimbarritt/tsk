@@ -1,8 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::fetch::{
-    add_worktree, ensure_worktree_of, refresh_worktree, DOCS_CREATION_MESSAGE,
-    INITIAL_INDEX,
+    add_worktree, ensure_worktree_of, refresh_worktree, DOCS_CREATION_MESSAGE, INITIAL_INDEX,
 };
 use super::git::Git;
 use super::home::Home;

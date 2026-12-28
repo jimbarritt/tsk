@@ -891,7 +891,13 @@ mod display_tests {
             robot(
                 "Credit Where It's Due",
                 "busy (holds aaaaaaaa M-EXAMPLE-EA)",
-                &["M-EXAMPLE-EA", "M-EXAMPLE-FG", "M-XXX-EXAMPLE-FD", "M-EXAMPLE-CJ", "M-EXAMPLE-FL"],
+                &[
+                    "M-EXAMPLE-EA",
+                    "M-EXAMPLE-FG",
+                    "M-XXX-EXAMPLE-FD",
+                    "M-EXAMPLE-CJ",
+                    "M-EXAMPLE-FL",
+                ],
                 &[
                     "cse_01AAAAAAAAAAAAAAAAAAAAA1",
                     "cse_01BBBBBBBBBBBBBBBBBBBBB1",

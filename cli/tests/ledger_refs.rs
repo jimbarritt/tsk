@@ -351,7 +351,11 @@ fn round_trip(fx: &Fx, published: &[&str], bare: &Path) {
     assert_success(&fx.tsk(&b, &["ledger", "push", "B writes"]));
     assert_success(&fx.tsk(&a, &["ledger", "fetch"]));
     let list = fx.ok(&a, &["mission", "list"]);
-    assert!(list.contains("M-EXAMPLE-EA") && list.contains("M-EXAMPLE-FG"), "{}", list);
+    assert!(
+        list.contains("M-EXAMPLE-EA") && list.contains("M-EXAMPLE-FG"),
+        "{}",
+        list
+    );
     assert_eq!(
         fx.ok(&a, &["ledger", "doc", "get", "notes/two.md"]),
         "from b\n"
@@ -794,7 +798,9 @@ fn a_refused_custom_push_names_the_ref_and_the_fix_and_keeps_the_local_commits()
         ])
     );
     assert_success(&fx.tsk(&fx.work2(), &["ledger", "fetch"]));
-    assert!(fx.ok(&fx.work2(), &["mission", "list"]).contains("M-EXAMPLE-CW"));
+    assert!(fx
+        .ok(&fx.work2(), &["mission", "list"])
+        .contains("M-EXAMPLE-CW"));
 }
 
 #[test]
@@ -913,7 +919,11 @@ fn a_second_writer_merges_onto_a_custom_ref_it_did_not_fetch() {
     assert_success(&fx.tsk(&b, &["ledger", "push", "B writes"]));
     assert_success(&fx.tsk(&a, &["ledger", "fetch"]));
     let list = fx.ok(&a, &["mission", "list"]);
-    assert!(list.contains("M-EXAMPLE-BD") && list.contains("M-EXAMPLE-BM"), "{}", list);
+    assert!(
+        list.contains("M-EXAMPLE-BD") && list.contains("M-EXAMPLE-BM"),
+        "{}",
+        list
+    );
     assert_eq!(
         fx.ok(&a, &["ledger", "doc", "get", "notes/b.md"]),
         "from b\n"

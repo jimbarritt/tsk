@@ -1084,7 +1084,14 @@ mod tests {
     #[test]
     fn a_task_ext_tracking_id_is_set_shown_and_cleared() {
         let mut all = with_tasks(2);
-        let m = task_set(&all, "M-EXAMPLE-BA", "T-01", "ext-tracking-id", "linear:TEAM1-546").unwrap();
+        let m = task_set(
+            &all,
+            "M-EXAMPLE-BA",
+            "T-01",
+            "ext-tracking-id",
+            "linear:TEAM1-546",
+        )
+        .unwrap();
         put(&mut all, m);
         let task = &all[0].tasks[0];
         assert_eq!(
@@ -1109,7 +1116,8 @@ mod tests {
         let m = task_set(&all, "M-EXAMPLE-BA", "T-01", "ext-tracking-id", "none").unwrap();
         put(&mut all, m);
         assert_eq!(all[0].tasks[0].ext_tracking_id, None);
-        let err = task_set(&all, "M-EXAMPLE-BA", "T-01", "ext-tracking-id", "TEAM1-546").unwrap_err();
+        let err =
+            task_set(&all, "M-EXAMPLE-BA", "T-01", "ext-tracking-id", "TEAM1-546").unwrap_err();
         assert!(err.contains("not an external tracking ID"), "{}", err);
     }
 
@@ -1192,7 +1200,9 @@ mod tests {
         for bad in ["", "  ", "a\nb", "a\tb", "a\rb"] {
             assert!(task_add(&all, "M-EXAMPLE-BA", bad).is_err(), "{:?}", bad);
             assert!(question_add(&all, "M-EXAMPLE-BA", bad, "2026-01-01").is_err());
-            assert!(decision_add(&all, "M-EXAMPLE-BA", bad, "alex", None, None, "2026-01-01").is_err());
+            assert!(
+                decision_add(&all, "M-EXAMPLE-BA", bad, "alex", None, None, "2026-01-01").is_err()
+            );
         }
     }
 
@@ -1201,7 +1211,15 @@ mod tests {
         let mut all = one_mission();
         let m = question_add(&all, "M-EXAMPLE-BA", "Why?", "2026-01-02").unwrap();
         put(&mut all, m);
-        let m = question_answer(&all, "M-EXAMPLE-BA", "Q-01", "Because.", "alex", "2026-01-03").unwrap();
+        let m = question_answer(
+            &all,
+            "M-EXAMPLE-BA",
+            "Q-01",
+            "Because.",
+            "alex",
+            "2026-01-03",
+        )
+        .unwrap();
         assert_eq!(m.questions[0].status, QuestionStatus::Answered);
         assert_eq!(m.questions[0].answered_on.as_deref(), Some("2026-01-03"));
         put(&mut all, m);
@@ -1230,7 +1248,15 @@ mod tests {
         assert!(question_edit(&all, "M-EXAMPLE-BA", "Q-02", "x")
             .unwrap_err()
             .contains("has no question Q-02"));
-        let m = question_answer(&all, "M-EXAMPLE-BA", "Q-01", "Because.", "alex", "2026-01-03").unwrap();
+        let m = question_answer(
+            &all,
+            "M-EXAMPLE-BA",
+            "Q-01",
+            "Because.",
+            "alex",
+            "2026-01-03",
+        )
+        .unwrap();
         put(&mut all, m);
         assert_eq!(
             question_edit(&all, "M-EXAMPLE-BA", "Q-01", "Late").unwrap_err(),
@@ -1295,7 +1321,16 @@ mod tests {
         )
         .unwrap();
         put(&mut all, m);
-        let m = decision_add(&all, "M-EXAMPLE-BA", "Two", "alex", None, None, "2026-01-02").unwrap();
+        let m = decision_add(
+            &all,
+            "M-EXAMPLE-BA",
+            "Two",
+            "alex",
+            None,
+            None,
+            "2026-01-02",
+        )
+        .unwrap();
         put(&mut all, m);
         let m = decision_add(
             &all,
@@ -1326,9 +1361,11 @@ mod tests {
             decision_rows(&all, Some("M-EXAMPLE-BJ"), Some("docs/adr/1.md")).unwrap(),
             vec!["2026-01-03\tann\t-\tThree\tdocs/adr/1.md"]
         );
-        assert!(decision_rows(&all, Some("M-EXAMPLE-BA"), Some("docs/adr/2.md"))
-            .unwrap()
-            .is_empty());
+        assert!(
+            decision_rows(&all, Some("M-EXAMPLE-BA"), Some("docs/adr/2.md"))
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(
             decision_rows(&all, None, None).unwrap(),
             vec![
@@ -1365,8 +1402,26 @@ mod tests {
             assert!(check_date(bad).is_err(), "{}", bad);
         }
         let all = one_mission();
-        assert!(decision_add(&all, "M-EXAMPLE-BA", "Use Dolt", "alex", None, None, "2026-02-30").is_err());
-        let m = decision_add(&all, "M-EXAMPLE-BA", "Use Dolt", "alex", None, None, "2026-02-27").unwrap();
+        assert!(decision_add(
+            &all,
+            "M-EXAMPLE-BA",
+            "Use Dolt",
+            "alex",
+            None,
+            None,
+            "2026-02-30"
+        )
+        .is_err());
+        let m = decision_add(
+            &all,
+            "M-EXAMPLE-BA",
+            "Use Dolt",
+            "alex",
+            None,
+            None,
+            "2026-02-27",
+        )
+        .unwrap();
         assert_eq!(m.decisions[0].decided_on, "2026-02-27");
     }
 

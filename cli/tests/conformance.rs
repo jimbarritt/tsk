@@ -601,7 +601,10 @@ mod cases {
             stderr(&fetch)
         );
         assert_eq!(
-            fx.ok(&second, &["ledger", "doc", "get", "missions/M-EXAMPLE-FL.md"]),
+            fx.ok(
+                &second,
+                &["ledger", "doc", "get", "missions/M-EXAMPLE-FL.md"]
+            ),
             "# Mission X\n"
         );
         assert_eq!(
@@ -1263,16 +1266,39 @@ mod cases {
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-ED", "Parent"]);
         fx.ok(
             &a,
-            &["mission", "create", "M-EXAMPLE-CV", "Child", "--parent", "M-EXAMPLE-ED"],
+            &[
+                "mission",
+                "create",
+                "M-EXAMPLE-CV",
+                "Child",
+                "--parent",
+                "M-EXAMPLE-ED",
+            ],
         );
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-BT", "Finished"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-ED", "One"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-CV", "Two"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-CV", "Three"]);
-        fx.ok(&a, &["task", "set", "M-EXAMPLE-CV", "T-01", "status", "done"]);
-        fx.ok(&a, &["task", "set", "M-EXAMPLE-CV", "T-02", "status", "in-progress"]);
+        fx.ok(
+            &a,
+            &["task", "set", "M-EXAMPLE-CV", "T-01", "status", "done"],
+        );
+        fx.ok(
+            &a,
+            &[
+                "task",
+                "set",
+                "M-EXAMPLE-CV",
+                "T-02",
+                "status",
+                "in-progress",
+            ],
+        );
         fx.ok(&a, &["mission", "set", "M-EXAMPLE-BT", "status", "done"]);
-        fx.ok(&a, &["mission", "set", "M-EXAMPLE-CV", "status", "in-progress"]);
+        fx.ok(
+            &a,
+            &["mission", "set", "M-EXAMPLE-CV", "status", "in-progress"],
+        );
         assert_eq!(
             fx.ok(&a, &["mission", "summary", "--porcelain"]),
             "missions\ttodo\t1\nmissions\tin-progress\t1\nmissions\tdone\t1\nmissions\ttotal\t3\n\
@@ -1308,7 +1334,10 @@ mod cases {
         let fx = Fixture::fetched();
         let a = fx.a();
         assert_eq!(fx.ok(&a, &["mission", "list", "--porcelain"]), "");
-        assert_eq!(fx.ok(&a, &["mission", "create", "M-EXAMPLE-BK", "Second"]), "");
+        assert_eq!(
+            fx.ok(&a, &["mission", "create", "M-EXAMPLE-BK", "Second"]),
+            ""
+        );
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-BB", "First one"]);
         fx.ok(
             &a,
@@ -1352,13 +1381,27 @@ mod cases {
         fails(
             &fx,
             &a,
-            &["mission", "create", "M-EXAMPLE-BP", "x", "--parent", "M-EXAMPLE-DR"],
+            &[
+                "mission",
+                "create",
+                "M-EXAMPLE-BP",
+                "x",
+                "--parent",
+                "M-EXAMPLE-DR",
+            ],
             "M-EXAMPLE-DR",
         );
         fails(
             &fx,
             &a,
-            &["mission", "create", "M-EXAMPLE-BP", "x", "--category", "odd"],
+            &[
+                "mission",
+                "create",
+                "M-EXAMPLE-BP",
+                "x",
+                "--category",
+                "odd",
+            ],
             "operational and administrative",
         );
         fails(
@@ -1398,13 +1441,33 @@ mod cases {
         ] {
             let set = fx.tsk_stdin(&a, &["mission", "set", "M-EXAMPLE-CF", field, "-"], multi);
             assert_success(&set);
-            assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-CF")[key], multi, "{}", field);
+            assert_eq!(
+                mission_json(&fx, &a, "M-EXAMPLE-CF")[key],
+                multi,
+                "{}",
+                field
+            );
         }
         fx.ok(
             &a,
-            &["mission", "set", "M-EXAMPLE-CF", "purpose", "from the argument"],
+            &[
+                "mission",
+                "set",
+                "M-EXAMPLE-CF",
+                "purpose",
+                "from the argument",
+            ],
         );
-        fx.ok(&a, &["mission", "constraint", "add", "M-EXAMPLE-CF", "-dash start"]);
+        fx.ok(
+            &a,
+            &[
+                "mission",
+                "constraint",
+                "add",
+                "M-EXAMPLE-CF",
+                "-dash start",
+            ],
+        );
         assert_success(&fx.tsk_stdin(
             &a,
             &["mission", "set", "M-EXAMPLE-CF", "status", "-"],
@@ -1475,7 +1538,10 @@ mod cases {
         }
         assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-EB")["status"], "todo");
 
-        assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-BF")["status"], "in-progress");
+        assert_eq!(
+            mission_json(&fx, &a, "M-EXAMPLE-BF")["status"],
+            "in-progress"
+        );
         fails(
             &fx,
             &a,
@@ -1488,14 +1554,24 @@ mod cases {
             &["mission", "set", "M-EXAMPLE-BF", "status", "done"],
             "has no end",
         );
-        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BF", "status", "in-progress"]);
-        assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-BF")["status"], "in-progress");
+        fx.ok(
+            &a,
+            &["mission", "set", "M-EXAMPLE-BF", "status", "in-progress"],
+        );
+        assert_eq!(
+            mission_json(&fx, &a, "M-EXAMPLE-BF")["status"],
+            "in-progress"
+        );
     }
 
     pub fn blocks_are_checked_and_blocked_is_derived() {
         let fx = Fixture::fetched();
         let (a, other) = (fx.a(), fx.b());
-        for (id, name) in [("M-EXAMPLE-BA", "Alpha"), ("M-EXAMPLE-BJ", "Beta"), ("M-EXAMPLE-BP", "Gamma")] {
+        for (id, name) in [
+            ("M-EXAMPLE-BA", "Alpha"),
+            ("M-EXAMPLE-BJ", "Beta"),
+            ("M-EXAMPLE-BP", "Gamma"),
+        ] {
             fx.ok(&a, &["mission", "create", id, name]);
         }
         fails(
@@ -1537,7 +1613,12 @@ mod cases {
             &["mission", "block", "M-EXAMPLE-BP", "M-EXAMPLE-BA"],
             "cycle (M-EXAMPLE-BP -> M-EXAMPLE-BA -> M-EXAMPLE-BJ -> M-EXAMPLE-BP)",
         );
-        fails(&fx, &a, &["mission", "block", "M-EXAMPLE-BP", "M-EXAMPLE-BJ"], "cycle");
+        fails(
+            &fx,
+            &a,
+            &["mission", "block", "M-EXAMPLE-BP", "M-EXAMPLE-BJ"],
+            "cycle",
+        );
 
         let listed = |fx: &Fixture, dir: &Path| fx.ok(dir, &["mission", "list", "--porcelain"]);
         assert_eq!(
@@ -1566,7 +1647,10 @@ mod cases {
             "M-EXAMPLE-BA\ttodo\t-\t-\tAlpha\nM-EXAMPLE-BJ\tdone\t-\t-\tBeta\nM-EXAMPLE-BP\tdone\t-\t-\tGamma\n"
         );
         assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-BA")["blocked"], false);
-        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BJ", "status", "in-progress"]);
+        fx.ok(
+            &a,
+            &["mission", "set", "M-EXAMPLE-BJ", "status", "in-progress"],
+        );
         assert!(listed(&fx, &a).starts_with("M-EXAMPLE-BA\ttodo\tM-EXAMPLE-BJ\t"));
 
         fx.ok(&a, &["mission", "unblock", "M-EXAMPLE-BA", "M-EXAMPLE-BJ"]);
@@ -1583,15 +1667,30 @@ mod cases {
         let a = fx.a();
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-DU", "Objectives"]);
         assert_eq!(
-            fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-DU", "First"]),
+            fx.ok(
+                &a,
+                &["mission", "objective", "add", "M-EXAMPLE-DU", "First"]
+            ),
             "1\n"
         );
         assert_eq!(
-            fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-DU", "Second \u{e9}"]),
+            fx.ok(
+                &a,
+                &[
+                    "mission",
+                    "objective",
+                    "add",
+                    "M-EXAMPLE-DU",
+                    "Second \u{e9}"
+                ]
+            ),
             "2\n"
         );
         assert_eq!(
-            fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-DU", "-Third"]),
+            fx.ok(
+                &a,
+                &["mission", "objective", "add", "M-EXAMPLE-DU", "-Third"]
+            ),
             "3\n"
         );
         assert_eq!(
@@ -1604,12 +1703,18 @@ mod cases {
             serde_json::json!({"n": 2, "outcome": "Second \u{e9}", "met": true})
         );
         fx.ok(&a, &["mission", "objective", "undone", "M-EXAMPLE-DU", "2"]);
-        assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-DU")["objective"][1]["met"], false);
+        assert_eq!(
+            mission_json(&fx, &a, "M-EXAMPLE-DU")["objective"][1]["met"],
+            false
+        );
 
         fx.ok(&a, &["mission", "objective", "remove", "M-EXAMPLE-DU", "3"]);
         fx.ok(&a, &["mission", "objective", "remove", "M-EXAMPLE-DU", "1"]);
         assert_eq!(
-            fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-DU", "Fourth"]),
+            fx.ok(
+                &a,
+                &["mission", "objective", "add", "M-EXAMPLE-DU", "Fourth"]
+            ),
             "4\n"
         );
         assert_eq!(
@@ -1652,7 +1757,10 @@ mod cases {
         let other = fx.b();
         fx.ok(&other, &["ledger", "fetch"]);
         assert_eq!(
-            fx.ok(&other, &["mission", "objective", "add", "M-EXAMPLE-DU", "Fifth"]),
+            fx.ok(
+                &other,
+                &["mission", "objective", "add", "M-EXAMPLE-DU", "Fifth"]
+            ),
             "5\n"
         );
     }
@@ -1723,7 +1831,14 @@ mod cases {
         fails(
             &fx,
             &a,
-            &["mission", "link", "M-EXAMPLE-BT", "../escape.md", "--role", "report"],
+            &[
+                "mission",
+                "link",
+                "M-EXAMPLE-BT",
+                "../escape.md",
+                "--role",
+                "report",
+            ],
             "no such document",
         );
         fails(
@@ -1757,7 +1872,14 @@ mod cases {
         );
         fx.ok(
             &a,
-            &["mission", "link", "M-EXAMPLE-BT", "./index.md", "--role", "design"],
+            &[
+                "mission",
+                "link",
+                "M-EXAMPLE-BT",
+                "./index.md",
+                "--role",
+                "design",
+            ],
         );
         let ledger = fx.ok(&a, &["ledger", "id"]);
         let ledger = ledger.trim().strip_prefix("urn:tsk:ledger:").unwrap();
@@ -1797,7 +1919,10 @@ mod cases {
         );
         fx.ok(&a, &["ledger", "push", "Link a report"]);
 
-        assert_success(&fx.tsk(&a, &["ledger", "doc", "rm", "missions/M-EXAMPLE-BT/report.md"]));
+        assert_success(&fx.tsk(
+            &a,
+            &["ledger", "doc", "rm", "missions/M-EXAMPLE-BT/report.md"],
+        ));
         fails(
             &fx,
             &a,
@@ -1817,7 +1942,9 @@ mod cases {
         assert_eq!(fx.remote_ledger(), ledger_before);
         let files = fx.origin_files(DOCS_REF);
         assert!(
-            !files.iter().any(|f| f == "missions/M-EXAMPLE-BT/report.1a2b3c4d.md"),
+            !files
+                .iter()
+                .any(|f| f == "missions/M-EXAMPLE-BT/report.1a2b3c4d.md"),
             "{:?}",
             files
         );
@@ -1849,7 +1976,10 @@ mod cases {
         let ledger = fx.remote_ledger();
 
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-DO", "New"]);
-        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BL", "purpose", "changed"]);
+        fx.ok(
+            &a,
+            &["mission", "set", "M-EXAMPLE-BL", "purpose", "changed"],
+        );
         assert_eq!(fx.remote_ledger(), ledger);
         assert_eq!(
             fx.ok(&other, &["mission", "list", "--porcelain"]),
@@ -1869,7 +1999,10 @@ mod cases {
             fx.ok(&other, &["mission", "list", "--porcelain"]),
             "M-EXAMPLE-BL\ttodo\t-\t-\tBase\nM-EXAMPLE-DO\ttodo\t-\t-\tNew\n"
         );
-        assert_eq!(mission_json(&fx, &other, "M-EXAMPLE-BL")["purpose"], "changed");
+        assert_eq!(
+            mission_json(&fx, &other, "M-EXAMPLE-BL")["purpose"],
+            "changed"
+        );
     }
 
     pub fn two_clones_add_missions_that_merge_and_one_field_conflicts() {
@@ -1906,10 +2039,16 @@ mod cases {
         );
 
         fx.ok(&other, &["ledger", "fetch"]);
-        fx.ok(&a, &["mission", "set", "M-EXAMPLE-BL", "status", "in-progress"]);
+        fx.ok(
+            &a,
+            &["mission", "set", "M-EXAMPLE-BL", "status", "in-progress"],
+        );
         fx.ok(&a, &["ledger", "push", "A starts it"]);
         let before = fx.remote_ledger();
-        fx.ok(&other, &["mission", "set", "M-EXAMPLE-BL", "status", "done"]);
+        fx.ok(
+            &other,
+            &["mission", "set", "M-EXAMPLE-BL", "status", "done"],
+        );
         let conflict = fx.tsk(&other, &["ledger", "push", "B finishes it"]);
         assert_exit(&conflict, 1);
         let message = stderr(&conflict);
@@ -1923,16 +2062,41 @@ mod cases {
         let a = fx.a();
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-ED", "Parent"]);
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-EG", "Blocker"]);
-        fx.ok(&a, &["mission", "create", "M-EXAMPLE-CU", "Json", "--parent", "M-EXAMPLE-ED"]);
+        fx.ok(
+            &a,
+            &[
+                "mission",
+                "create",
+                "M-EXAMPLE-CU",
+                "Json",
+                "--parent",
+                "M-EXAMPLE-ED",
+            ],
+        );
         fx.ok(&a, &["mission", "set", "M-EXAMPLE-CU", "purpose", "Why"]);
         fx.ok(
             &a,
-            &["mission", "constraint", "add", "M-EXAMPLE-CU", "No new crates"],
+            &[
+                "mission",
+                "constraint",
+                "add",
+                "M-EXAMPLE-CU",
+                "No new crates",
+            ],
         );
-        fx.ok(&a, &["mission", "constraint", "add", "M-EXAMPLE-CU", "Both lists"]);
         fx.ok(
             &a,
-            &["mission", "out-of-scope", "add", "M-EXAMPLE-CU", "Projections"],
+            &["mission", "constraint", "add", "M-EXAMPLE-CU", "Both lists"],
+        );
+        fx.ok(
+            &a,
+            &[
+                "mission",
+                "out-of-scope",
+                "add",
+                "M-EXAMPLE-CU",
+                "Projections",
+            ],
         );
         fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-CU", "One"]);
         fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-CU", "Two"]);
@@ -1941,7 +2105,14 @@ mod cases {
         fx.put(&a, "m/design.1c0de00a.md", "d\n");
         fx.ok(
             &a,
-            &["mission", "link", "M-EXAMPLE-CU", "m/design.md", "--role", "design"],
+            &[
+                "mission",
+                "link",
+                "M-EXAMPLE-CU",
+                "m/design.md",
+                "--role",
+                "design",
+            ],
         );
 
         let one = fx.ok(&a, &["mission", "list", "M-EXAMPLE-CU", "--json"]);
@@ -1982,7 +2153,10 @@ mod cases {
             .collect();
         assert_eq!(ids, vec!["M-EXAMPLE-CU", "M-EXAMPLE-ED", "M-EXAMPLE-EG"]);
         assert_eq!(all[0], json(&one));
-        assert_eq!(fx.ok(&a, &["mission", "create", "M-EXAMPLE-CA", "Empty"]), "");
+        assert_eq!(
+            fx.ok(&a, &["mission", "create", "M-EXAMPLE-CA", "Empty"]),
+            ""
+        );
         assert_eq!(
             mission_json(&fx, &a, "M-EXAMPLE-CA")["objective"],
             serde_json::json!([])
@@ -2020,15 +2194,24 @@ mod cases {
     pub fn tasks_are_minted_per_mission_listed_and_changed() {
         let (fx, a) = mission_with_tasks(0);
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-FH", "Other"]);
-        assert_eq!(fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"]), "");
+        assert_eq!(
+            fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"]),
+            ""
+        );
         for i in 1..=12 {
             assert_eq!(
                 fx.ok(&a, &["task", "add", "M-EXAMPLE-ET", &format!("Task {}", i)]),
                 format!("T-{:02}\n", i)
             );
         }
-        assert_eq!(fx.ok(&a, &["task", "add", "M-EXAMPLE-FH", "First of U"]), "T-01\n");
-        assert_eq!(fx.ok(&a, &["task", "add", "M-EXAMPLE-ET", "-dash"]), "T-13\n");
+        assert_eq!(
+            fx.ok(&a, &["task", "add", "M-EXAMPLE-FH", "First of U"]),
+            "T-01\n"
+        );
+        assert_eq!(
+            fx.ok(&a, &["task", "add", "M-EXAMPLE-ET", "-dash"]),
+            "T-13\n"
+        );
         let list = fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"]);
         assert_eq!(list.lines().count(), 13);
         assert_eq!(list.lines().next().unwrap(), "T-01\ttodo\t-\tTask 1\t-");
@@ -2039,7 +2222,10 @@ mod cases {
         );
 
         for status in ["in-progress", "done", "todo"] {
-            fx.ok(&a, &["task", "set", "M-EXAMPLE-ET", "T-02", "status", status]);
+            fx.ok(
+                &a,
+                &["task", "set", "M-EXAMPLE-ET", "T-02", "status", status],
+            );
             assert_eq!(
                 fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"])
                     .lines()
@@ -2056,7 +2242,14 @@ mod cases {
         );
         fx.ok(
             &a,
-            &["task", "set", "M-EXAMPLE-ET", "T-02", "description", "Renamed"],
+            &[
+                "task",
+                "set",
+                "M-EXAMPLE-ET",
+                "T-02",
+                "description",
+                "Renamed",
+            ],
         );
         assert_eq!(
             fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"])
@@ -2074,7 +2267,14 @@ mod cases {
         fails(
             &fx,
             &a,
-            &["task", "set", "M-EXAMPLE-ET", "T-02", "description", "two\nlines"],
+            &[
+                "task",
+                "set",
+                "M-EXAMPLE-ET",
+                "T-02",
+                "description",
+                "two\nlines",
+            ],
             "one line",
         );
 
@@ -2108,10 +2308,28 @@ mod cases {
             &["task", "set", "M-EXAMPLE-ET", "task-1", "status", "done"],
             "not a task ID",
         );
-        fails(&fx, &a, &["task", "add", "M-EXAMPLE-ET", "bad\nline"], "one line");
-        fails(&fx, &a, &["task", "add", "M-EXAMPLE-ET", "bad\ttab"], "one line");
-        fails(&fx, &a, &["task", "add", "M-EXAMPLE-ET", ""], "cannot be empty");
-        assert_eq!(fx.ok(&a, &["task", "add", "M-EXAMPLE-ET", "Fourteenth"]), "T-14\n");
+        fails(
+            &fx,
+            &a,
+            &["task", "add", "M-EXAMPLE-ET", "bad\nline"],
+            "one line",
+        );
+        fails(
+            &fx,
+            &a,
+            &["task", "add", "M-EXAMPLE-ET", "bad\ttab"],
+            "one line",
+        );
+        fails(
+            &fx,
+            &a,
+            &["task", "add", "M-EXAMPLE-ET", ""],
+            "cannot be empty",
+        );
+        assert_eq!(
+            fx.ok(&a, &["task", "add", "M-EXAMPLE-ET", "Fourteenth"]),
+            "T-14\n"
+        );
 
         fx.ok(&a, &["ledger", "push", "Tasks"]);
         let other = fx.b();
@@ -2120,7 +2338,10 @@ mod cases {
             fx.ok(&other, &["task", "list", "M-EXAMPLE-ET", "--porcelain"]),
             fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"])
         );
-        assert_eq!(fx.ok(&other, &["task", "add", "M-EXAMPLE-ET", "From B"]), "T-15\n");
+        assert_eq!(
+            fx.ok(&other, &["task", "add", "M-EXAMPLE-ET", "From B"]),
+            "T-15\n"
+        );
     }
 
     pub fn task_blocks_are_checked_and_blocked_is_derived() {
@@ -2128,7 +2349,10 @@ mod cases {
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-FH", "Other"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-FH", "In U"]);
 
-        assert_eq!(fx.ok(&a, &["task", "block", "M-EXAMPLE-ET", "T-01", "T-02"]), "");
+        assert_eq!(
+            fx.ok(&a, &["task", "block", "M-EXAMPLE-ET", "T-01", "T-02"]),
+            ""
+        );
         fx.ok(&a, &["task", "block", "M-EXAMPLE-ET", "T-01", "T-03"]);
         fx.ok(&a, &["task", "block", "M-EXAMPLE-ET", "T-02", "T-03"]);
         assert_eq!(
@@ -2149,7 +2373,10 @@ mod cases {
         );
         assert_eq!(json["tasks"][2]["blocked"], false);
 
-        fx.ok(&a, &["task", "set", "M-EXAMPLE-ET", "T-03", "status", "done"]);
+        fx.ok(
+            &a,
+            &["task", "set", "M-EXAMPLE-ET", "T-03", "status", "done"],
+        );
         assert_eq!(
             fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"]),
             "T-01\ttodo\tT-02\tTask 1\t-\n\
@@ -2165,13 +2392,28 @@ mod cases {
                 {"id": "T-03", "blocking": false}
             ])
         );
-        fx.ok(&a, &["task", "set", "M-EXAMPLE-ET", "T-03", "status", "in-progress"]);
+        fx.ok(
+            &a,
+            &[
+                "task",
+                "set",
+                "M-EXAMPLE-ET",
+                "T-03",
+                "status",
+                "in-progress",
+            ],
+        );
         assert!(fx
             .ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"])
             .contains("T-02,T-03"));
 
         let before = fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"]);
-        fails(&fx, &a, &["task", "block", "M-EXAMPLE-ET", "T-01", "T-01"], "itself");
+        fails(
+            &fx,
+            &a,
+            &["task", "block", "M-EXAMPLE-ET", "T-01", "T-01"],
+            "itself",
+        );
         fails(
             &fx,
             &a,
@@ -2184,8 +2426,18 @@ mod cases {
             &["task", "block", "M-EXAMPLE-ET", "T-03", "T-01"],
             "cycle (T-03 -> T-01 -> T-02 -> T-03)",
         );
-        fails(&fx, &a, &["task", "block", "M-EXAMPLE-ET", "T-01", "T-09"], "T-09");
-        fails(&fx, &a, &["task", "block", "M-EXAMPLE-ET", "T-09", "T-01"], "T-09");
+        fails(
+            &fx,
+            &a,
+            &["task", "block", "M-EXAMPLE-ET", "T-01", "T-09"],
+            "T-09",
+        );
+        fails(
+            &fx,
+            &a,
+            &["task", "block", "M-EXAMPLE-ET", "T-09", "T-01"],
+            "T-09",
+        );
         fails(
             &fx,
             &a,
@@ -2204,9 +2456,15 @@ mod cases {
             &["task", "unblock", "M-EXAMPLE-ET", "T-03", "T-01"],
             "not blocked",
         );
-        assert_eq!(fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"]), before);
+        assert_eq!(
+            fx.ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"]),
+            before
+        );
 
-        assert_eq!(fx.ok(&a, &["task", "unblock", "M-EXAMPLE-ET", "T-01", "T-03"]), "");
+        assert_eq!(
+            fx.ok(&a, &["task", "unblock", "M-EXAMPLE-ET", "T-01", "T-03"]),
+            ""
+        );
         assert!(fx
             .ok(&a, &["task", "list", "M-EXAMPLE-ET", "--porcelain"])
             .starts_with("T-01\ttodo\tT-02\tTask 1\t-\n"));
@@ -2229,9 +2487,22 @@ mod cases {
         let (fx, a) = mission_with_tasks(2);
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-FH", "Other"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-FH", "In U"]);
-        assert_eq!(fx.ok(&a, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"]), "");
         assert_eq!(
-            fx.ok(&a, &["decision", "add", "M-EXAMPLE-ET", "Use Dolt", "--by", "Alex"]),
+            fx.ok(&a, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"]),
+            ""
+        );
+        assert_eq!(
+            fx.ok(
+                &a,
+                &[
+                    "decision",
+                    "add",
+                    "M-EXAMPLE-ET",
+                    "Use Dolt",
+                    "--by",
+                    "Alex"
+                ]
+            ),
             ""
         );
         fx.ok(
@@ -2249,7 +2520,14 @@ mod cases {
         );
         fx.ok(
             &a,
-            &["decision", "add", "M-EXAMPLE-ET", "-leading dash", "--by", "Alex"],
+            &[
+                "decision",
+                "add",
+                "M-EXAMPLE-ET",
+                "-leading dash",
+                "--by",
+                "Alex",
+            ],
         );
         let rows = lines(&fx.ok(&a, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"]));
         assert_eq!(rows.len(), 3);
@@ -2262,14 +2540,24 @@ mod cases {
         }
         assert_eq!(rows[0][1..3], ["Alex", "-"]);
         assert_eq!(rows[1][1..3], ["an agent", "T-02"]);
-        assert_eq!(fx.ok(&a, &["decision", "list", "M-EXAMPLE-FH", "--porcelain"]), "");
+        assert_eq!(
+            fx.ok(&a, &["decision", "list", "M-EXAMPLE-FH", "--porcelain"]),
+            ""
+        );
 
         let before = fx.ok(&a, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"]);
         fails(
             &fx,
             &a,
             &[
-                "decision", "add", "M-EXAMPLE-ET", "x", "--by", "Alex", "--task", "T-09",
+                "decision",
+                "add",
+                "M-EXAMPLE-ET",
+                "x",
+                "--by",
+                "Alex",
+                "--task",
+                "T-09",
             ],
             "M-EXAMPLE-ET has no task T-09",
         );
@@ -2277,7 +2565,14 @@ mod cases {
             &fx,
             &a,
             &[
-                "decision", "add", "M-EXAMPLE-FH", "x", "--by", "Alex", "--task", "T-02",
+                "decision",
+                "add",
+                "M-EXAMPLE-FH",
+                "x",
+                "--by",
+                "Alex",
+                "--task",
+                "T-02",
             ],
             "M-EXAMPLE-FH has no task T-02",
         );
@@ -2285,7 +2580,14 @@ mod cases {
             &fx,
             &a,
             &[
-                "decision", "add", "M-EXAMPLE-ET", "x", "--by", "Alex", "--task", "nope",
+                "decision",
+                "add",
+                "M-EXAMPLE-ET",
+                "x",
+                "--by",
+                "Alex",
+                "--task",
+                "nope",
             ],
             "not a task ID",
         );
@@ -2304,7 +2606,14 @@ mod cases {
         fails(
             &fx,
             &a,
-            &["decision", "add", "M-EXAMPLE-ET", "two\nlines", "--by", "Alex"],
+            &[
+                "decision",
+                "add",
+                "M-EXAMPLE-ET",
+                "two\nlines",
+                "--by",
+                "Alex",
+            ],
             "one line",
         );
         fails(
@@ -2355,18 +2664,35 @@ mod cases {
         let (fx, a) = mission_with_tasks(0);
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-FH", "Other"]);
         assert_eq!(fx.ok(&a, &["question", "list", "--porcelain"]), "");
-        assert_eq!(fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "Why one?"]), "Q-01\n");
-        assert_eq!(fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "Why two?"]), "Q-02\n");
+        assert_eq!(
+            fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "Why one?"]),
+            "Q-01\n"
+        );
+        assert_eq!(
+            fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "Why two?"]),
+            "Q-02\n"
+        );
         assert_eq!(
             fx.ok(&a, &["question", "add", "M-EXAMPLE-FH", "Why in U?"]),
             "Q-01\n"
         );
-        assert_eq!(fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "-dash?"]), "Q-03\n");
+        assert_eq!(
+            fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "-dash?"]),
+            "Q-03\n"
+        );
 
         let rows = lines(&fx.ok(&a, &["question", "list", "--porcelain"]));
         assert_eq!(rows.len(), 4);
         let keys: Vec<String> = rows.iter().map(|r| format!("{} {}", r[0], r[1])).collect();
-        assert_eq!(keys, vec!["M-EXAMPLE-ET Q-01", "M-EXAMPLE-ET Q-02", "M-EXAMPLE-ET Q-03", "M-EXAMPLE-FH Q-01"]);
+        assert_eq!(
+            keys,
+            vec![
+                "M-EXAMPLE-ET Q-01",
+                "M-EXAMPLE-ET Q-02",
+                "M-EXAMPLE-ET Q-03",
+                "M-EXAMPLE-FH Q-01"
+            ]
+        );
         for row in &rows {
             assert_eq!(row.len(), 4);
             assert!(is_date(&row[2]), "{:?}", row);
@@ -2382,7 +2708,15 @@ mod cases {
         assert_eq!(
             fx.ok(
                 &a,
-                &["question", "answer", "M-EXAMPLE-ET", "Q-02", "Because.", "--by", "Alex"]
+                &[
+                    "question",
+                    "answer",
+                    "M-EXAMPLE-ET",
+                    "Q-02",
+                    "Because.",
+                    "--by",
+                    "Alex"
+                ]
             ),
             ""
         );
@@ -2408,31 +2742,71 @@ mod cases {
         fails(
             &fx,
             &a,
-            &["question", "answer", "M-EXAMPLE-ET", "Q-02", "Again", "--by", "Alex"],
+            &[
+                "question",
+                "answer",
+                "M-EXAMPLE-ET",
+                "Q-02",
+                "Again",
+                "--by",
+                "Alex",
+            ],
             "already answered",
         );
         fails(
             &fx,
             &a,
-            &["question", "answer", "M-EXAMPLE-ET", "Q-09", "x", "--by", "Alex"],
+            &[
+                "question",
+                "answer",
+                "M-EXAMPLE-ET",
+                "Q-09",
+                "x",
+                "--by",
+                "Alex",
+            ],
             "M-EXAMPLE-ET has no question Q-09",
         );
         fails(
             &fx,
             &a,
-            &["question", "answer", "M-EXAMPLE-FH", "Q-02", "x", "--by", "Alex"],
+            &[
+                "question",
+                "answer",
+                "M-EXAMPLE-FH",
+                "Q-02",
+                "x",
+                "--by",
+                "Alex",
+            ],
             "M-EXAMPLE-FH has no question Q-02",
         );
         fails(
             &fx,
             &a,
-            &["question", "answer", "M-EXAMPLE-DR", "Q-01", "x", "--by", "Alex"],
+            &[
+                "question",
+                "answer",
+                "M-EXAMPLE-DR",
+                "Q-01",
+                "x",
+                "--by",
+                "Alex",
+            ],
             "M-EXAMPLE-DR",
         );
         fails(
             &fx,
             &a,
-            &["question", "answer", "M-EXAMPLE-ET", "T-01", "x", "--by", "Alex"],
+            &[
+                "question",
+                "answer",
+                "M-EXAMPLE-ET",
+                "T-01",
+                "x",
+                "--by",
+                "Alex",
+            ],
             "not a question ID",
         );
         fails(
@@ -2455,15 +2829,26 @@ mod cases {
             &["question", "add", "M-EXAMPLE-ET", "two\nlines"],
             "one line",
         );
-        fails(&fx, &a, &["question", "add", "M-EXAMPLE-DR", "x"], "M-EXAMPLE-DR");
+        fails(
+            &fx,
+            &a,
+            &["question", "add", "M-EXAMPLE-DR", "x"],
+            "M-EXAMPLE-DR",
+        );
         fails(
             &fx,
             &a,
             &["question", "list", "M-EXAMPLE-DR", "--porcelain"],
             "M-EXAMPLE-DR",
         );
-        assert_eq!(fx.ok(&a, &["question", "list", "M-EXAMPLE-ET", "--porcelain"]), open);
-        assert_eq!(fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "Next"]), "Q-04\n");
+        assert_eq!(
+            fx.ok(&a, &["question", "list", "M-EXAMPLE-ET", "--porcelain"]),
+            open
+        );
+        assert_eq!(
+            fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "Next"]),
+            "Q-04\n"
+        );
 
         fx.ok(&a, &["ledger", "push", "Questions"]);
         let other = fx.b();
@@ -2546,7 +2931,11 @@ mod cases {
         fx.ok(&a, &["ledger", "push", "Add a sub-mission briefing"]);
         let refused = fx.tsk(&a, &["thread", "start", "M-EXAMPLE-BS"]);
         assert_exit(&refused, 1);
-        assert!(stderr(&refused).contains("M-EXAMPLE-BS"), "{}", stderr(&refused));
+        assert!(
+            stderr(&refused).contains("M-EXAMPLE-BS"),
+            "{}",
+            stderr(&refused)
+        );
         let sub = fx.started(&a, &["thread", "start", "M-EXAMPLE-BS-01-02"]);
         assert_eq!(fx.thread_row(&a, &sub)["mission_id"], "M-EXAMPLE-BS-01-02");
         fx.ok(&a, &["thread", "detach"]);
@@ -2638,7 +3027,11 @@ mod cases {
             "{}",
             reason
         );
-        assert!(reason.contains("M-EXAMPLE-EJ\ttodo\t-\t-\tRecorded"), "{}", reason);
+        assert!(
+            reason.contains("M-EXAMPLE-EJ\ttodo\t-\t-\tRecorded"),
+            "{}",
+            reason
+        );
         assert!(!reason.contains("M-EXAMPLE-BZ"), "{}", reason);
         assert!(!reason.contains("index.md"), "{}", reason);
         assert!(reason.contains("`tsk thread skip`"), "{}", reason);
@@ -2700,14 +3093,23 @@ mod cases {
     pub fn session_start_names_the_bound_mission_with_its_open_tasks() {
         let fx = Fixture::fetched();
         let a = fx.a();
-        fx.ok(&a, &["mission", "create", "M-EXAMPLE-EJ", "Recorded mission"]);
-        fx.ok(&a, &["mission", "create", "M-EXAMPLE-BZ", "Finished mission"]);
+        fx.ok(
+            &a,
+            &["mission", "create", "M-EXAMPLE-EJ", "Recorded mission"],
+        );
+        fx.ok(
+            &a,
+            &["mission", "create", "M-EXAMPLE-BZ", "Finished mission"],
+        );
         fx.ok(&a, &["mission", "set", "M-EXAMPLE-BZ", "status", "done"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-EJ", "Open one"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-EJ", "Closed one"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-EJ", "Waits"]);
         fx.ok(&a, &["task", "block", "M-EXAMPLE-EJ", "T-03", "T-01"]);
-        fx.ok(&a, &["task", "set", "M-EXAMPLE-EJ", "T-02", "status", "done"]);
+        fx.ok(
+            &a,
+            &["task", "set", "M-EXAMPLE-EJ", "T-02", "status", "done"],
+        );
         fx.ok(&a, &["ledger", "push", "Add the missions"]);
 
         let unbound = fx.session_context(&a, "s-unbound", "claude");
@@ -2758,8 +3160,14 @@ mod cases {
             assert!(!bound.contains("No thread binding"), "{}", bound);
         }
 
-        fx.ok(&a, &["task", "set", "M-EXAMPLE-EJ", "T-01", "status", "done"]);
-        fx.ok(&a, &["task", "set", "M-EXAMPLE-EJ", "T-03", "status", "done"]);
+        fx.ok(
+            &a,
+            &["task", "set", "M-EXAMPLE-EJ", "T-01", "status", "done"],
+        );
+        fx.ok(
+            &a,
+            &["task", "set", "M-EXAMPLE-EJ", "T-03", "status", "done"],
+        );
         fx.ok(&a, &["ledger", "push", "Close the tasks"]);
         let closed = fx.session_context(&a, "s-closed", "claude");
         assert!(closed.contains("It has no open tasks."), "{}", closed);
@@ -3059,7 +3467,10 @@ mod cases {
 
         fx.ok(&a, &["ledger", "push", "Publish the mission"]);
         let b_clone = fx.b();
-        assert_eq!(fx.thread_row(&b_clone, &id)["mission_id"], "M-EXAMPLE-BS-01");
+        assert_eq!(
+            fx.thread_row(&b_clone, &id)["mission_id"],
+            "M-EXAMPLE-BS-01"
+        );
 
         assert_eq!(
             fx.ok(&a, &["thread", "set", "mission", "--none"]),
@@ -3091,7 +3502,10 @@ mod cases {
             "{}",
             stderr(&unbound)
         );
-        let unknown = fx.tsk(&a, &["thread", "set", "mission", "M-EXAMPLE-EA", "zzzzzzzz"]);
+        let unknown = fx.tsk(
+            &a,
+            &["thread", "set", "mission", "M-EXAMPLE-EA", "zzzzzzzz"],
+        );
         assert_exit(&unknown, 1);
         assert!(
             stderr(&unknown).contains("no such thread: zzzzzzzz"),
@@ -3102,7 +3516,10 @@ mod cases {
             &fx.tsk(&a, &["thread", "set", "mission", "M-EXAMPLE-EA", "bad"]),
             1,
         );
-        let both = fx.tsk(&a, &["thread", "set", "mission", "--none", "M-EXAMPLE-EA", &id]);
+        let both = fx.tsk(
+            &a,
+            &["thread", "set", "mission", "--none", "M-EXAMPLE-EA", &id],
+        );
         assert_exit(&both, 1);
         assert!(stderr(&both).contains("--none"), "{}", stderr(&both));
         assert!(stores_no_mission(&fx, &a, &id));
@@ -3111,7 +3528,10 @@ mod cases {
     pub fn session_start_carries_the_latest_entry_so_the_agent_can_answer_at_once() {
         let fx = Fixture::fetched();
         let (a, b) = (fx.a(), fx.b());
-        fx.ok(&a, &["mission", "create", "M-EXAMPLE-EJ", "Recorded mission"]);
+        fx.ok(
+            &a,
+            &["mission", "create", "M-EXAMPLE-EJ", "Recorded mission"],
+        );
         fx.ok(&a, &["task", "add", "M-EXAMPLE-EJ", "Open one"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-EJ", "Second one"]);
         fx.ok(&a, &["ledger", "push", "Add the mission"]);
@@ -3133,7 +3553,11 @@ mod cases {
             own
         );
         assert!(own.contains("What's next: Write the tests."), "{}", own);
-        assert!(own.contains("M-EXAMPLE-EJ (todo): Recorded mission."), "{}", own);
+        assert!(
+            own.contains("M-EXAMPLE-EJ (todo): Recorded mission."),
+            "{}",
+            own
+        );
         assert!(
             own.contains("run no command until the person confirms"),
             "{}",
@@ -3191,7 +3615,10 @@ mod cases {
     pub fn thread_resume_carries_the_mission_name_and_the_task_description() {
         let fx = Fixture::fetched();
         let a = fx.a();
-        fx.ok(&a, &["mission", "create", "M-EXAMPLE-EJ", "Recorded mission"]);
+        fx.ok(
+            &a,
+            &["mission", "create", "M-EXAMPLE-EJ", "Recorded mission"],
+        );
         fx.ok(&a, &["task", "add", "M-EXAMPLE-EJ", "Open one"]);
         fx.ok(&a, &["ledger", "push", "Add the mission"]);
         let id = fx.started(&a, &["thread", "start", "M-EXAMPLE-EJ"]);
@@ -3230,7 +3657,10 @@ mod cases {
         let a = fx.a();
         let b = fx.b();
         fx.ok(&b, &["ledger", "fetch"]);
-        fx.ok(&b, &["mission", "create", "M-EXAMPLE-EJ", "Recorded mission"]);
+        fx.ok(
+            &b,
+            &["mission", "create", "M-EXAMPLE-EJ", "Recorded mission"],
+        );
         fx.ok(&b, &["actor", "register", "Robot Bee", "--kind", "robot"]);
         let id = fx.started(&b, &["thread", "start", "M-EXAMPLE-EJ"]);
         fx.ok(&b, &["ledger", "push", "Publish"]);
@@ -3248,7 +3678,8 @@ mod cases {
         );
         assert!(unbound.contains("M-EXAMPLE-EJ\t"), "{}", unbound);
         assert!(
-            unbound.contains(&format!("{} M-EXAMPLE-EJ", id)) && unbound.contains(" held by Robot Bee ("),
+            unbound.contains(&format!("{} M-EXAMPLE-EJ", id))
+                && unbound.contains(" held by Robot Bee ("),
             "{}",
             unbound
         );
@@ -3266,7 +3697,10 @@ mod cases {
     pub fn session_start_says_a_bound_thread_with_no_mission_has_no_tasks() {
         let fx = Fixture::fetched();
         let a = fx.a();
-        fx.ok(&a, &["mission", "create", "M-EXAMPLE-EJ", "Recorded mission"]);
+        fx.ok(
+            &a,
+            &["mission", "create", "M-EXAMPLE-EJ", "Recorded mission"],
+        );
         fx.ok(&a, &["task", "add", "M-EXAMPLE-EJ", "Open one"]);
         fx.ok(&a, &["ledger", "push", "Add the mission"]);
         let id = fx.started(&a, &["thread", "start"]);
@@ -3816,7 +4250,10 @@ mod cases {
                 "2024-02-29",
             ],
         );
-        fx.ok(&a, &["decision", "add", "M-EXAMPLE-ET", "Today", "--by", "Alex"]);
+        fx.ok(
+            &a,
+            &["decision", "add", "M-EXAMPLE-ET", "Today", "--by", "Alex"],
+        );
         let rows = lines(&fx.ok(&a, &["decision", "list", "M-EXAMPLE-ET", "--porcelain"]));
         assert_eq!(rows[0], ["2026-02-27", "Alex", "-", "Old call", "-"]);
         assert_eq!(rows[1], ["2024-02-29", "Alex", "T-01", "Leap day", "-"]);
@@ -3837,7 +4274,16 @@ mod cases {
             fails(
                 &fx,
                 &a,
-                &["decision", "add", "M-EXAMPLE-ET", "x", "--by", "Alex", "--on", bad],
+                &[
+                    "decision",
+                    "add",
+                    "M-EXAMPLE-ET",
+                    "x",
+                    "--by",
+                    "Alex",
+                    "--on",
+                    bad,
+                ],
                 "YYYY-MM-DD",
             );
         }
@@ -3861,18 +4307,35 @@ mod cases {
         assert_eq!(
             fx.ok(
                 &a,
-                &["question", "add", "M-EXAMPLE-ET", "Old one?", "--on", "2026-02-27"]
+                &[
+                    "question",
+                    "add",
+                    "M-EXAMPLE-ET",
+                    "Old one?",
+                    "--on",
+                    "2026-02-27"
+                ]
             ),
             "Q-01\n"
         );
         assert_eq!(
             fx.ok(
                 &a,
-                &["question", "add", "M-EXAMPLE-ET", "Leap day?", "--on", "2024-02-29"]
+                &[
+                    "question",
+                    "add",
+                    "M-EXAMPLE-ET",
+                    "Leap day?",
+                    "--on",
+                    "2024-02-29"
+                ]
             ),
             "Q-02\n"
         );
-        assert_eq!(fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "Today?"]), "Q-03\n");
+        assert_eq!(
+            fx.ok(&a, &["question", "add", "M-EXAMPLE-ET", "Today?"]),
+            "Q-03\n"
+        );
         let rows = lines(&fx.ok(&a, &["question", "list", "--porcelain"]));
         assert_eq!(rows[0], ["M-EXAMPLE-ET", "Q-01", "2026-02-27", "Old one?"]);
         assert_eq!(rows[1], ["M-EXAMPLE-ET", "Q-02", "2024-02-29", "Leap day?"]);
@@ -3895,7 +4358,15 @@ mod cases {
         );
         fx.ok(
             &a,
-            &["question", "answer", "M-EXAMPLE-ET", "Q-02", "Done.", "--by", "Alex"],
+            &[
+                "question",
+                "answer",
+                "M-EXAMPLE-ET",
+                "Q-02",
+                "Done.",
+                "--by",
+                "Alex",
+            ],
         );
         let record = mission_json(&fx, &a, "M-EXAMPLE-ET");
         assert_eq!(record["questions"][0]["asked_on"], "2026-02-27");
@@ -3924,7 +4395,15 @@ mod cases {
                 &fx,
                 &a,
                 &[
-                    "question", "answer", "M-EXAMPLE-ET", "Q-03", "x", "--by", "Alex", "--on", bad,
+                    "question",
+                    "answer",
+                    "M-EXAMPLE-ET",
+                    "Q-03",
+                    "x",
+                    "--by",
+                    "Alex",
+                    "--on",
+                    bad,
                 ],
                 "YYYY-MM-DD",
             );
@@ -3947,7 +4426,10 @@ mod cases {
         fx.ok(&a, &["question", "add", "M-EXAMPLE-FH", "Why in U?"]);
         let before = lines(&fx.ok(&a, &["question", "list", "--porcelain"]));
         assert_eq!(
-            fx.ok(&a, &["question", "edit", "M-EXAMPLE-ET", "Q-01", "Why, then?"]),
+            fx.ok(
+                &a,
+                &["question", "edit", "M-EXAMPLE-ET", "Q-01", "Why, then?"]
+            ),
             ""
         );
         let after = lines(&fx.ok(&a, &["question", "list", "--porcelain"]));
@@ -3969,7 +4451,13 @@ mod cases {
         fx.ok(
             &a,
             &[
-                "question", "answer", "M-EXAMPLE-ET", "Q-02", "Because.", "--by", "Alex",
+                "question",
+                "answer",
+                "M-EXAMPLE-ET",
+                "Q-02",
+                "Because.",
+                "--by",
+                "Alex",
             ],
         );
         fails(
@@ -4044,10 +4532,20 @@ mod cases {
         fx.ok(
             &a,
             &[
-                "decision", "add", "M-EXAMPLE-ET", "Use Dolt", "--by", "Alex", "--adr", adr,
+                "decision",
+                "add",
+                "M-EXAMPLE-ET",
+                "Use Dolt",
+                "--by",
+                "Alex",
+                "--adr",
+                adr,
             ],
         );
-        fx.ok(&a, &["decision", "add", "M-EXAMPLE-ET", "No ADR", "--by", "Alex"]);
+        fx.ok(
+            &a,
+            &["decision", "add", "M-EXAMPLE-ET", "No ADR", "--by", "Alex"],
+        );
         fx.ok(
             &a,
             &[
@@ -4068,7 +4566,14 @@ mod cases {
         fx.ok(
             &a,
             &[
-                "decision", "add", "M-EXAMPLE-FH", "Same ADR", "--by", "Ann", "--adr", adr,
+                "decision",
+                "add",
+                "M-EXAMPLE-FH",
+                "Same ADR",
+                "--by",
+                "Ann",
+                "--adr",
+                adr,
             ],
         );
         fx.ok(
@@ -4118,20 +4623,41 @@ mod cases {
         }
         let one = lines(&fx.ok(
             &a,
-            &["decision", "list", "M-EXAMPLE-FH", "--adr", other_adr, "--porcelain"],
+            &[
+                "decision",
+                "list",
+                "M-EXAMPLE-FH",
+                "--adr",
+                other_adr,
+                "--porcelain",
+            ],
         ));
         assert_eq!(one.len(), 1);
         assert_eq!(one[0].len(), 5);
         assert_eq!(one[0][3..], ["Other ADR", other_adr]);
         let two = lines(&fx.ok(
             &a,
-            &["decision", "list", "M-EXAMPLE-ET", "--adr", adr, "--porcelain"],
+            &[
+                "decision",
+                "list",
+                "M-EXAMPLE-ET",
+                "--adr",
+                adr,
+                "--porcelain",
+            ],
         ));
         assert_eq!(two.len(), 2);
         assert_eq!(
             fx.ok(
                 &a,
-                &["decision", "list", "M-EXAMPLE-ET", "--adr", other_adr, "--porcelain"]
+                &[
+                    "decision",
+                    "list",
+                    "M-EXAMPLE-ET",
+                    "--adr",
+                    other_adr,
+                    "--porcelain"
+                ]
             ),
             ""
         );
@@ -4159,7 +4685,14 @@ mod cases {
         fails(
             &fx,
             &a,
-            &["decision", "list", "M-EXAMPLE-DR", "--adr", adr, "--porcelain"],
+            &[
+                "decision",
+                "list",
+                "M-EXAMPLE-DR",
+                "--adr",
+                adr,
+                "--porcelain",
+            ],
             "M-EXAMPLE-DR",
         );
         fails(
@@ -4227,7 +4760,16 @@ mod cases {
             fails(
                 &fx,
                 &a,
-                &["decision", "add", "M-EXAMPLE-ET", "x", "--by", "Alex", "--adr", bad],
+                &[
+                    "decision",
+                    "add",
+                    "M-EXAMPLE-ET",
+                    "x",
+                    "--by",
+                    "Alex",
+                    "--adr",
+                    bad,
+                ],
                 "contains '..'",
             );
         }
@@ -4236,7 +4778,14 @@ mod cases {
                 &fx,
                 &a,
                 &[
-                    "decision", "add", "M-EXAMPLE-ET", "x", "--by", "Alex", "--adr", missing,
+                    "decision",
+                    "add",
+                    "M-EXAMPLE-ET",
+                    "x",
+                    "--by",
+                    "Alex",
+                    "--adr",
+                    missing,
                 ],
                 "no such file in the repository",
             );
@@ -4244,7 +4793,16 @@ mod cases {
         fails(
             &fx,
             &a,
-            &["decision", "add", "M-EXAMPLE-ET", "x", "--by", "Alex", "--adr", ""],
+            &[
+                "decision",
+                "add",
+                "M-EXAMPLE-ET",
+                "x",
+                "--by",
+                "Alex",
+                "--adr",
+                "",
+            ],
             "cannot be empty",
         );
         fails(
@@ -4291,7 +4849,10 @@ mod cases {
         ] {
             let list = |dir: &Path, id: &str| fx.ok(dir, &["mission", command, "list", id]);
             assert_eq!(list(&a, "M-EXAMPLE-CY"), "", "{}", command);
-            assert_eq!(mission_json(&fx, &a, "M-EXAMPLE-CY")[key], serde_json::json!([]));
+            assert_eq!(
+                mission_json(&fx, &a, "M-EXAMPLE-CY")[key],
+                serde_json::json!([])
+            );
             for (text, number) in [("one", "1"), ("two", "2"), ("three", "3")] {
                 assert_eq!(
                     fx.ok(&a, &["mission", command, "add", "M-EXAMPLE-CY", text]),
@@ -4310,7 +4871,10 @@ mod cases {
                 ])
             );
 
-            assert_eq!(fx.ok(&a, &["mission", command, "remove", "M-EXAMPLE-CY", "2"]), "");
+            assert_eq!(
+                fx.ok(&a, &["mission", command, "remove", "M-EXAMPLE-CY", "2"]),
+                ""
+            );
             assert_eq!(list(&a, "M-EXAMPLE-CY"), "1\tone\n3\tthree\n");
             assert_eq!(
                 fx.ok(&a, &["mission", command, "add", "M-EXAMPLE-CY", "four"]),
@@ -4318,10 +4882,16 @@ mod cases {
             );
             fx.ok(&a, &["mission", command, "remove", "M-EXAMPLE-CY", "4"]);
             assert_eq!(
-                fx.ok(&a, &["mission", command, "add", "M-EXAMPLE-CY", "-dash five"]),
+                fx.ok(
+                    &a,
+                    &["mission", command, "add", "M-EXAMPLE-CY", "-dash five"]
+                ),
                 "5\n"
             );
-            assert_eq!(list(&a, "M-EXAMPLE-CY"), "1\tone\n3\tthree\n5\t-dash five\n");
+            assert_eq!(
+                list(&a, "M-EXAMPLE-CY"),
+                "1\tone\n3\tthree\n5\t-dash five\n"
+            );
 
             fails(
                 &fx,
@@ -4366,7 +4936,10 @@ mod cases {
                 &["mission", command, "add", "M-EXAMPLE-CY", "two\nlines"],
                 "is one line",
             );
-            assert_eq!(list(&a, "M-EXAMPLE-CY"), "1\tone\n3\tthree\n5\t-dash five\n");
+            assert_eq!(
+                list(&a, "M-EXAMPLE-CY"),
+                "1\tone\n3\tthree\n5\t-dash five\n"
+            );
             assert_eq!(list(&a, "M-EXAMPLE-FH"), "");
             assert_eq!(
                 fx.ok(&a, &["mission", command, "add", "M-EXAMPLE-FH", "mine"]),
@@ -4380,11 +4953,17 @@ mod cases {
         fx.ok(&other, &["ledger", "fetch"]);
         assert_eq!(mission_json(&fx, &other, "M-EXAMPLE-CY"), record);
         assert_eq!(
-            fx.ok(&other, &["mission", "constraint", "add", "M-EXAMPLE-CY", "from b"]),
+            fx.ok(
+                &other,
+                &["mission", "constraint", "add", "M-EXAMPLE-CY", "from b"]
+            ),
             "6\n"
         );
         assert_eq!(
-            fx.ok(&other, &["mission", "out-of-scope", "add", "M-EXAMPLE-CY", "from b"]),
+            fx.ok(
+                &other,
+                &["mission", "out-of-scope", "add", "M-EXAMPLE-CY", "from b"]
+            ),
             "6\n"
         );
     }
@@ -4408,7 +4987,14 @@ mod cases {
         fx.ok(&a, &["task", "add", "M-EXAMPLE-BB", "Test it"]);
         fx.ok(
             &a,
-            &["task", "set", "M-EXAMPLE-BB", "T-02", "status", "in-progress"],
+            &[
+                "task",
+                "set",
+                "M-EXAMPLE-BB",
+                "T-02",
+                "status",
+                "in-progress",
+            ],
         );
         fx.ok(&a, &["task", "block", "M-EXAMPLE-BB", "T-02", "T-01"]);
         fx.ok(
@@ -4504,7 +5090,10 @@ mod cases {
         let fx = Fixture::fetched();
         let a = fx.a();
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-EL", "Set"]);
-        fx.ok(&a, &["mission", "constraint", "add", "M-EXAMPLE-EL", "keep"]);
+        fx.ok(
+            &a,
+            &["mission", "constraint", "add", "M-EXAMPLE-EL", "keep"],
+        );
         let before = mission_json(&fx, &a, "M-EXAMPLE-EL");
         for (field, message) in [
             (
@@ -4520,7 +5109,11 @@ mod cases {
             assert_exit(&out, 1);
             assert_eq!(stderr(&out), format!("error: {}\n", message));
             assert_eq!(stdout(&out), "");
-            let out = fx.tsk_stdin(&a, &["mission", "set", "M-EXAMPLE-EL", field, "-"], "a\nb\n");
+            let out = fx.tsk_stdin(
+                &a,
+                &["mission", "set", "M-EXAMPLE-EL", field, "-"],
+                "a\nb\n",
+            );
             assert_exit(&out, 1);
             assert_eq!(stderr(&out), format!("error: {}\n", message));
         }
@@ -4549,15 +5142,46 @@ mod cases {
         fx.ok(&a, &["mission", "create", "M-EXAMPLE-FM", "Y"]);
         fx.ok(&a, &["task", "add", "M-EXAMPLE-FL", "base task"]);
         fx.ok(&a, &["question", "add", "M-EXAMPLE-FL", "base question?"]);
-        fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-FL", "base outcome"]);
         fx.ok(
             &a,
-            &["mission", "constraint", "add", "M-EXAMPLE-FL", "base constraint"],
+            &[
+                "mission",
+                "objective",
+                "add",
+                "M-EXAMPLE-FL",
+                "base outcome",
+            ],
         );
-        fx.ok(&a, &["mission", "out-of-scope", "add", "M-EXAMPLE-FL", "base scope"]);
         fx.ok(
             &a,
-            &["decision", "add", "M-EXAMPLE-FL", "base decision", "--by", "Alex"],
+            &[
+                "mission",
+                "constraint",
+                "add",
+                "M-EXAMPLE-FL",
+                "base constraint",
+            ],
+        );
+        fx.ok(
+            &a,
+            &[
+                "mission",
+                "out-of-scope",
+                "add",
+                "M-EXAMPLE-FL",
+                "base scope",
+            ],
+        );
+        fx.ok(
+            &a,
+            &[
+                "decision",
+                "add",
+                "M-EXAMPLE-FL",
+                "base decision",
+                "--by",
+                "Alex",
+            ],
         );
         fx.ok(&a, &["ledger", "push", "Base"]);
         fx.ok(&other, &["ledger", "fetch"]);
@@ -4619,8 +5243,14 @@ mod cases {
     pub fn a_second_push_renumbers_its_task_and_prints_the_change() {
         let fx = numbered_fixture();
         let (a, other) = (fx.a(), fx.b());
-        assert_eq!(fx.ok(&a, &["task", "add", "M-EXAMPLE-FL", "from a"]), "T-02\n");
-        assert_eq!(fx.ok(&other, &["task", "add", "M-EXAMPLE-FL", "from b"]), "T-02\n");
+        assert_eq!(
+            fx.ok(&a, &["task", "add", "M-EXAMPLE-FL", "from a"]),
+            "T-02\n"
+        );
+        assert_eq!(
+            fx.ok(&other, &["task", "add", "M-EXAMPLE-FL", "from b"]),
+            "T-02\n"
+        );
 
         let first = fx.tsk(&a, &["ledger", "push", "A adds a task"]);
         assert_success(&first);
@@ -4628,7 +5258,10 @@ mod cases {
 
         let second = fx.tsk(&other, &["ledger", "push", "B adds a task"]);
         assert_success(&second);
-        assert_eq!(renumber_lines(&second), vec!["T-02 is now T-03 in M-EXAMPLE-FL"]);
+        assert_eq!(
+            renumber_lines(&second),
+            vec!["T-02 is now T-03 in M-EXAMPLE-FL"]
+        );
         assert_eq!(stdout(&second).lines().count(), 2);
         assert!(!stderr(&second).contains("conflict"), "{}", stderr(&second));
         let expected =
@@ -4638,13 +5271,25 @@ mod cases {
             expected
         );
         fx.ok(&a, &["ledger", "fetch"]);
-        assert_eq!(fx.ok(&a, &["task", "list", "M-EXAMPLE-FL", "--porcelain"]), expected);
-        assert_eq!(fx.ok(&other, &["task", "add", "M-EXAMPLE-FL", "third"]), "T-04\n");
-        assert_eq!(fx.ok(&a, &["task", "add", "M-EXAMPLE-FL", "fourth"]), "T-04\n");
+        assert_eq!(
+            fx.ok(&a, &["task", "list", "M-EXAMPLE-FL", "--porcelain"]),
+            expected
+        );
+        assert_eq!(
+            fx.ok(&other, &["task", "add", "M-EXAMPLE-FL", "third"]),
+            "T-04\n"
+        );
+        assert_eq!(
+            fx.ok(&a, &["task", "add", "M-EXAMPLE-FL", "fourth"]),
+            "T-04\n"
+        );
         assert_success(&fx.tsk(&other, &["ledger", "push", "B adds a third"]));
         let again = fx.tsk(&a, &["ledger", "push", "A adds a fourth"]);
         assert_success(&again);
-        assert_eq!(renumber_lines(&again), vec!["T-04 is now T-05 in M-EXAMPLE-FL"]);
+        assert_eq!(
+            renumber_lines(&again),
+            vec!["T-04 is now T-05 in M-EXAMPLE-FL"]
+        );
         assert_eq!(
             fx.ok(&a, &["task", "list", "M-EXAMPLE-FL", "--porcelain"]),
             format!(
@@ -4705,18 +5350,35 @@ mod cases {
         fx.ok(
             &other,
             &[
-                "decision", "add", "M-EXAMPLE-FL", "about b1", "--task", "T-02", "--by", "Alex",
+                "decision",
+                "add",
+                "M-EXAMPLE-FL",
+                "about b1",
+                "--task",
+                "T-02",
+                "--by",
+                "Alex",
             ],
         );
         fx.ok(
             &other,
             &[
-                "decision", "add", "M-EXAMPLE-FL", "about b2", "--task", "T-03", "--by", "Alex",
+                "decision",
+                "add",
+                "M-EXAMPLE-FL",
+                "about b2",
+                "--task",
+                "T-03",
+                "--by",
+                "Alex",
             ],
         );
         let out = fx.tsk(&other, &["ledger", "push", "B"]);
         assert_success(&out);
-        assert_eq!(renumber_lines(&out), vec!["T-02 is now T-04 in M-EXAMPLE-FL"]);
+        assert_eq!(
+            renumber_lines(&out),
+            vec!["T-02 is now T-04 in M-EXAMPLE-FL"]
+        );
         assert_eq!(
             fx.ok(&other, &["task", "list", "M-EXAMPLE-FL", "--porcelain"]),
             "T-01\ttodo\t-\tbase task\t-\nT-02\ttodo\t-\ta1\t-\nT-03\ttodo\tT-04\tb2\t-\nT-04\ttodo\t-\tb1\t-\n"
@@ -4751,12 +5413,18 @@ mod cases {
             fx.ok(&a, &["task", "add", "M-EXAMPLE-FL", text]);
         }
         fx.ok(&a, &["question", "add", "M-EXAMPLE-FL", "from a?"]);
-        fx.ok(&a, &["mission", "constraint", "add", "M-EXAMPLE-FL", "from a"]);
+        fx.ok(
+            &a,
+            &["mission", "constraint", "add", "M-EXAMPLE-FL", "from a"],
+        );
         for text in ["b2", "b3"] {
             fx.ok(&other, &["task", "add", "M-EXAMPLE-FL", text]);
         }
         fx.ok(&other, &["question", "add", "M-EXAMPLE-FL", "from b?"]);
-        fx.ok(&other, &["mission", "constraint", "add", "M-EXAMPLE-FL", "from b"]);
+        fx.ok(
+            &other,
+            &["mission", "constraint", "add", "M-EXAMPLE-FL", "from b"],
+        );
         fx.ok(
             &other,
             &["mission", "constraint", "add", "M-EXAMPLE-FL", "from b too"],
@@ -4795,14 +5463,20 @@ mod cases {
         let fx = numbered_fixture();
         let (a, other) = (fx.a(), fx.b());
         fx.ok(&a, &["task", "add", "M-EXAMPLE-FL", "from a"]);
-        fx.ok(&a, &["mission", "set", "M-EXAMPLE-FL", "purpose", "set by a"]);
+        fx.ok(
+            &a,
+            &["mission", "set", "M-EXAMPLE-FL", "purpose", "set by a"],
+        );
         fx.ok(&other, &["task", "add", "M-EXAMPLE-FL", "from b"]);
         fx.ok(&other, &["task", "add", "M-EXAMPLE-FM", "in y"]);
         fx.ok(&other, &["mission", "create", "M-EXAMPLE-DO", "New"]);
         assert_success(&fx.tsk(&a, &["ledger", "push", "A"]));
         let out = fx.tsk(&other, &["ledger", "push", "B"]);
         assert_success(&out);
-        assert_eq!(renumber_lines(&out), vec!["T-02 is now T-03 in M-EXAMPLE-FL"]);
+        assert_eq!(
+            renumber_lines(&out),
+            vec!["T-02 is now T-03 in M-EXAMPLE-FL"]
+        );
         fx.ok(&a, &["ledger", "fetch"]);
         for dir in [&a, &other] {
             assert_eq!(
@@ -4813,7 +5487,10 @@ mod cases {
                 fx.ok(dir, &["mission", "list", "--porcelain"]),
                 "M-EXAMPLE-DO\ttodo\t-\t-\tNew\nM-EXAMPLE-FL\ttodo\t-\t-\tX\nM-EXAMPLE-FM\ttodo\t-\t-\tY\n"
             );
-            assert_eq!(mission_json(&fx, dir, "M-EXAMPLE-FL")["purpose"], "set by a");
+            assert_eq!(
+                mission_json(&fx, dir, "M-EXAMPLE-FL")["purpose"],
+                "set by a"
+            );
             assert_eq!(items(&fx, dir, "M-EXAMPLE-FL", "task").len(), 3);
         }
     }
@@ -4822,16 +5499,25 @@ mod cases {
         let fx = numbered_fixture();
         let (a, other) = (fx.a(), fx.b());
         fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-FL", "gone"]);
-        fx.ok(&a, &["mission", "objective", "add", "M-EXAMPLE-FL", "gone too"]);
+        fx.ok(
+            &a,
+            &["mission", "objective", "add", "M-EXAMPLE-FL", "gone too"],
+        );
         fx.ok(&a, &["mission", "objective", "remove", "M-EXAMPLE-FL", "2"]);
         fx.ok(&a, &["mission", "objective", "remove", "M-EXAMPLE-FL", "3"]);
-        fx.ok(&other, &["mission", "objective", "add", "M-EXAMPLE-FL", "from b"]);
+        fx.ok(
+            &other,
+            &["mission", "objective", "add", "M-EXAMPLE-FL", "from b"],
+        );
         assert_success(&fx.tsk(&a, &["ledger", "push", "A"]));
         let out = fx.tsk(&other, &["ledger", "push", "B"]);
         assert_success(&out);
         assert_eq!(renumber_lines(&out), Vec::<String>::new());
         assert_eq!(
-            fx.ok(&other, &["mission", "objective", "add", "M-EXAMPLE-FL", "next"]),
+            fx.ok(
+                &other,
+                &["mission", "objective", "add", "M-EXAMPLE-FL", "next"]
+            ),
             "4\n"
         );
     }
@@ -4840,11 +5526,17 @@ mod cases {
         let fx = numbered_fixture();
         let (a, other) = (fx.a(), fx.b());
         fx.ok(&a, &["task", "add", "M-EXAMPLE-FL", "from a"]);
-        fx.ok(&a, &["mission", "set", "M-EXAMPLE-FL", "status", "in-progress"]);
+        fx.ok(
+            &a,
+            &["mission", "set", "M-EXAMPLE-FL", "status", "in-progress"],
+        );
         assert_success(&fx.tsk(&a, &["ledger", "push", "A"]));
         let before = fx.remote_ledger();
         fx.ok(&other, &["task", "add", "M-EXAMPLE-FL", "from b"]);
-        fx.ok(&other, &["mission", "set", "M-EXAMPLE-FL", "status", "done"]);
+        fx.ok(
+            &other,
+            &["mission", "set", "M-EXAMPLE-FL", "status", "done"],
+        );
         let out = fx.tsk(&other, &["ledger", "push", "B"]);
         assert_exit(&out, 1);
         assert!(stderr(&out).contains("conflicted"), "{}", stderr(&out));
@@ -6644,9 +7336,18 @@ fn seed_records() -> Vec<Run> {
         run('a', &["mission", "create", "M-EXAMPLE-DN", "No batch"]),
         run(
             'a',
-            &["mission", "objective", "add", "M-EXAMPLE-DN", "Read the same"],
+            &[
+                "mission",
+                "objective",
+                "add",
+                "M-EXAMPLE-DN",
+                "Read the same",
+            ],
         ),
-        run('a', &["mission", "constraint", "add", "M-EXAMPLE-DN", "One output"]),
+        run(
+            'a',
+            &["mission", "constraint", "add", "M-EXAMPLE-DN", "One output"],
+        ),
         run('a', &["task", "add", "M-EXAMPLE-DN", "First task"]),
         run('a', &["task", "add", "M-EXAMPLE-DN", "Second task"]),
         run('a', &["task", "block", "M-EXAMPLE-DN", "T-02", "T-01"]),
@@ -6671,7 +7372,14 @@ fn seed_records() -> Vec<Run> {
         ),
         run(
             'a',
-            &["mission", "link", "M-EXAMPLE-DN", "m/design.md", "--role", "design"],
+            &[
+                "mission",
+                "link",
+                "M-EXAMPLE-DN",
+                "m/design.md",
+                "--role",
+                "design",
+            ],
         ),
     ]
 }
@@ -6685,7 +7393,10 @@ fn records_script() -> Vec<Run> {
         run('a', &["task", "list", "M-EXAMPLE-DN"]),
         run('a', &["decision", "list", "M-EXAMPLE-DN"]),
         run('a', &["question", "list"]),
-        run('a', &["task", "set", "M-EXAMPLE-DN", "T-01", "status", "done"]),
+        run(
+            'a',
+            &["task", "set", "M-EXAMPLE-DN", "T-01", "status", "done"],
+        ),
         run('a', &["task", "list", "M-EXAMPLE-DN", "--porcelain"]),
         run('a', &["mission", "list", "M-EXAMPLE-DK", "--json"]),
     ]);
@@ -7195,12 +7906,24 @@ impl Fixture {
         fx.ok(
             &a,
             &[
-                "mission", "create", "M-EXAMPLE-DX", "Old name", "--parent", "M-EXAMPLE-FF",
+                "mission",
+                "create",
+                "M-EXAMPLE-DX",
+                "Old name",
+                "--parent",
+                "M-EXAMPLE-FF",
             ],
         );
         fx.ok(
             &a,
-            &["mission", "create", "M-EXAMPLE-CX", "Kid", "--parent", "M-EXAMPLE-DX"],
+            &[
+                "mission",
+                "create",
+                "M-EXAMPLE-CX",
+                "Kid",
+                "--parent",
+                "M-EXAMPLE-DX",
+            ],
         );
         fx.ok(&a, &["mission", "block", "M-EXAMPLE-DX", "M-EXAMPLE-BW"]);
         fx.ok(&a, &["mission", "block", "M-EXAMPLE-EC", "M-EXAMPLE-DX"]);
@@ -7236,7 +7959,15 @@ impl Fixture {
             ],
         );
         fx.ok(&a, &["question", "add", "M-EXAMPLE-DX", "Why?"]);
-        fx.ok(&a, &["task", "add", "M-EXAMPLE-EC", "Wait for M-EXAMPLE-DX, then go"]);
+        fx.ok(
+            &a,
+            &[
+                "task",
+                "add",
+                "M-EXAMPLE-EC",
+                "Wait for M-EXAMPLE-DX, then go",
+            ],
+        );
         fx.put(&a, "missions/M-EXAMPLE-DX-notes.1a1a1a1a.md", "notes\n");
         fx.put(&a, "other/keep.2b2b2b2b.md", "keep\n");
         fx.ok(
@@ -7301,29 +8032,50 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
                  link M-EXAMPLE-EC missions/M-EXAMPLE-DO-notes.1a1a1a1a.md\n\
                  mentions M-EXAMPLE-EC T-01\n";
 
-    let dry = fx.tsk(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DO", "--dry-run"]);
+    let dry = fx.tsk(
+        &a,
+        &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DO", "--dry-run"],
+    );
     assert_success(&dry);
     assert_eq!(stdout(&dry), lines);
     assert!(stderr(&dry).contains("dry run"), "{}", stderr(&dry));
     assert!(fx.ok(&a, &["mission", "list"]).contains("M-EXAMPLE-DX"));
 
     for (args, needle) in [
-        (["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-EC"], "already exists"),
-        (["mission", "mv", "M-EXAMPLE-DX", "m-example-do"], "is not a mission ID"),
-        (["mission", "mv", "M-EXAMPLE-DR", "M-EXAMPLE-DO"], "no such mission"),
-        (["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DX"], "already has the ID"),
+        (
+            ["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-EC"],
+            "already exists",
+        ),
+        (
+            ["mission", "mv", "M-EXAMPLE-DX", "m-example-do"],
+            "is not a mission ID",
+        ),
+        (
+            ["mission", "mv", "M-EXAMPLE-DR", "M-EXAMPLE-DO"],
+            "no such mission",
+        ),
+        (
+            ["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DX"],
+            "already has the ID",
+        ),
     ] {
         let refused = fx.tsk(&a, &args);
         assert_exit(&refused, 1);
         assert!(stderr(&refused).contains(needle), "{}", stderr(&refused));
     }
     fx.put(&a, "missions/M-EXAMPLE-DO-notes.md", "another\n");
-    let other_notes = fx.ok(&a, &["ledger", "doc", "list", "missions/M-EXAMPLE-DO-notes."]);
+    let other_notes = fx.ok(
+        &a,
+        &["ledger", "doc", "list", "missions/M-EXAMPLE-DO-notes."],
+    );
     assert_eq!(other_notes.lines().count(), 1, "{}", other_notes);
     let other_notes = other_notes.split_whitespace().next().unwrap().to_string();
     assert_ne!(other_notes, "missions/M-EXAMPLE-DO-notes.1a1a1a1a.md");
 
-    assert_eq!(fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DO"]), lines);
+    assert_eq!(
+        fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DO"]),
+        lines
+    );
     assert!(stderr(&fx.tsk(&a, &["mission", "list", "M-EXAMPLE-DX"])).contains("no such mission"));
     assert_eq!(fx.internal_id(&a, "M-EXAMPLE-DO"), internal);
     let record = fx.record(&a, "M-EXAMPLE-DO");
@@ -7341,7 +8093,10 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
             {"path": "other/keep.2b2b2b2b.md", "id": "2b2b2b2b", "role": "design"}
         ])
     );
-    assert_eq!(fx.record(&a, "M-EXAMPLE-EC")["blocked_by"][0]["id"], "M-EXAMPLE-DO");
+    assert_eq!(
+        fx.record(&a, "M-EXAMPLE-EC")["blocked_by"][0]["id"],
+        "M-EXAMPLE-DO"
+    );
     assert_eq!(
         fx.record(&a, "M-EXAMPLE-EC")["documents"],
         serde_json::json!([{"path": "missions/M-EXAMPLE-DO-notes.1a1a1a1a.md", "id": "1a1a1a1a", "role": "report"}])
@@ -7367,7 +8122,12 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
     assert_eq!(
         fx.ok(
             &a,
-            &["ledger", "doc", "get", "missions/M-EXAMPLE-DO-notes.1a1a1a1a.md"]
+            &[
+                "ledger",
+                "doc",
+                "get",
+                "missions/M-EXAMPLE-DO-notes.1a1a1a1a.md"
+            ]
         ),
         "notes\n"
     );
@@ -7379,7 +8139,13 @@ fn mission_mv_changes_the_code_and_every_record_follows() {
     assert_eq!(fx.thread_row(&b, &thread)["mission_id"], "M-EXAMPLE-DO");
     fx.ok(&b, &["mission", "create", "M-EXAMPLE-DX", "Reuses the ID"]);
     assert_ne!(fx.internal_id(&b, "M-EXAMPLE-DX"), internal);
-    assert_eq!(fx.record(&b, "M-EXAMPLE-DO")["tasks"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        fx.record(&b, "M-EXAMPLE-DO")["tasks"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 }
 
 #[test]
@@ -7401,8 +8167,24 @@ fn mission_reparent_moves_a_part_under_another_parent() {
         fx.ok(&a, &["mission", "create", id, name]);
     }
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-CH-03", "Part three"]);
-    fx.ok(&a, &["mission", "block", "M-XXX-EXAMPLE-CH-03", "M-XXX-EXAMPLE-BW"]);
-    fx.ok(&a, &["mission", "block", "M-XXX-EXAMPLE-EC", "M-XXX-EXAMPLE-CH-03"]);
+    fx.ok(
+        &a,
+        &[
+            "mission",
+            "block",
+            "M-XXX-EXAMPLE-CH-03",
+            "M-XXX-EXAMPLE-BW",
+        ],
+    );
+    fx.ok(
+        &a,
+        &[
+            "mission",
+            "block",
+            "M-XXX-EXAMPLE-EC",
+            "M-XXX-EXAMPLE-CH-03",
+        ],
+    );
     fx.ok(&a, &["task", "add", "M-XXX-EXAMPLE-CH-03", "First"]);
     fx.ok(&a, &["task", "add", "M-XXX-EXAMPLE-CH-03", "Second"]);
     let thread = fx.started(&a, &["thread", "start", "M-XXX-EXAMPLE-CH-03"]);
@@ -7424,23 +8206,45 @@ fn mission_reparent_moves_a_part_under_another_parent() {
     assert_success(&dry);
     assert_eq!(stdout(&dry), lines);
     assert!(stderr(&dry).contains("dry run"), "{}", stderr(&dry));
-    assert!(fx.ok(&a, &["mission", "list"]).contains("M-XXX-EXAMPLE-CH-03"));
+    assert!(fx
+        .ok(&a, &["mission", "list"])
+        .contains("M-XXX-EXAMPLE-CH-03"));
 
     for (args, needle) in [
         (
-            ["mission", "reparent", "M-XXX-EXAMPLE-CH", "M-XXX-EXAMPLE-CH"],
+            [
+                "mission",
+                "reparent",
+                "M-XXX-EXAMPLE-CH",
+                "M-XXX-EXAMPLE-CH",
+            ],
             "or a part of it",
         ),
         (
-            ["mission", "reparent", "M-XXX-EXAMPLE-CH", "M-XXX-EXAMPLE-CH-03"],
+            [
+                "mission",
+                "reparent",
+                "M-XXX-EXAMPLE-CH",
+                "M-XXX-EXAMPLE-CH-03",
+            ],
             "or a part of it",
         ),
         (
-            ["mission", "reparent", "M-XXX-EXAMPLE-CH-03", "M-XXX-EXAMPLE-DR"],
+            [
+                "mission",
+                "reparent",
+                "M-XXX-EXAMPLE-CH-03",
+                "M-XXX-EXAMPLE-DR",
+            ],
             "no such parent",
         ),
         (
-            ["mission", "reparent", "M-XXX-EXAMPLE-CH-03", "M-XXX-EXAMPLE-CH"],
+            [
+                "mission",
+                "reparent",
+                "M-XXX-EXAMPLE-CH-03",
+                "M-XXX-EXAMPLE-CH",
+            ],
             "already a part of",
         ),
     ] {
@@ -7452,11 +8256,19 @@ fn mission_reparent_moves_a_part_under_another_parent() {
     assert_eq!(
         fx.ok(
             &a,
-            &["mission", "reparent", "M-XXX-EXAMPLE-CH-03", "M-XXX-EXAMPLE-CN"]
+            &[
+                "mission",
+                "reparent",
+                "M-XXX-EXAMPLE-CH-03",
+                "M-XXX-EXAMPLE-CN"
+            ]
         ),
         lines
     );
-    assert!(stderr(&fx.tsk(&a, &["mission", "list", "M-XXX-EXAMPLE-CH-03"])).contains("no such mission"));
+    assert!(
+        stderr(&fx.tsk(&a, &["mission", "list", "M-XXX-EXAMPLE-CH-03"]))
+            .contains("no such mission")
+    );
     let after = json(&fx.ok(&a, &["mission", "list", "M-XXX-EXAMPLE-CN-01", "--json"]));
     assert_eq!(after["parent"], "M-XXX-EXAMPLE-CN");
     assert_eq!(after["uid"], before["uid"]);
@@ -7468,13 +8280,24 @@ fn mission_reparent_moves_a_part_under_another_parent() {
         fx.record(&a, "M-XXX-EXAMPLE-EC")["blocked_by"][0]["id"],
         "M-XXX-EXAMPLE-CN-01"
     );
-    assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-XXX-EXAMPLE-CN-01");
+    assert_eq!(
+        fx.thread_row(&a, &thread)["mission_id"],
+        "M-XXX-EXAMPLE-CN-01"
+    );
     fx.ok(&a, &["mission", "create", "M-EXAMPLE-CH-04", "Part four"]);
     fx.ok(
         &a,
-        &["mission", "reparent", "M-XXX-EXAMPLE-CH-04", "M-XXX-EXAMPLE-CN"],
+        &[
+            "mission",
+            "reparent",
+            "M-XXX-EXAMPLE-CH-04",
+            "M-XXX-EXAMPLE-CN",
+        ],
     );
-    assert_eq!(fx.record(&a, "M-XXX-EXAMPLE-CN-02")["parent"], "M-XXX-EXAMPLE-CN");
+    assert_eq!(
+        fx.record(&a, "M-XXX-EXAMPLE-CN-02")["parent"],
+        "M-XXX-EXAMPLE-CN"
+    );
 }
 
 #[test]
@@ -7497,7 +8320,16 @@ fn mission_rewrite_replaces_an_old_id_in_every_kind_of_text() {
         ],
     );
     fx.ok(&a, &["task", "add", "M-EXAMPLE-EC", "See M-EXAMPLE-DX-2"]);
-    let dry = fx.ok(&a, &["mission", "rewrite", "M-EXAMPLE-DX", "M-EXAMPLE-DO", "--dry-run"]);
+    let dry = fx.ok(
+        &a,
+        &[
+            "mission",
+            "rewrite",
+            "M-EXAMPLE-DX",
+            "M-EXAMPLE-DO",
+            "--dry-run",
+        ],
+    );
     assert!(dry.contains("rewrote M-EXAMPLE-EC constraint 1"), "{}", dry);
     assert!(dry.contains("rewrote M-EXAMPLE-EC T-01"), "{}", dry);
     assert!(!dry.contains("T-02"), "{}", dry);
@@ -7538,7 +8370,10 @@ fn rm_commands_refuse_referred_records_and_force_removes_them() {
         &["task", "rm", "M-EXAMPLE-DX", "T-01"],
         "referred to by other records",
     );
-    refused(&["task", "rm", "M-EXAMPLE-DX", "T-02"], "T-02 is blocked by T-01");
+    refused(
+        &["task", "rm", "M-EXAMPLE-DX", "T-02"],
+        "T-02 is blocked by T-01",
+    );
     let out = fx.ok(&a, &["task", "rm", "M-EXAMPLE-DX", "T-01", "--force"]);
     assert!(out.contains("removed task M-EXAMPLE-DX T-01"), "{}", out);
     let after = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-DX", "--json"]));
@@ -7560,9 +8395,15 @@ fn rm_commands_refuse_referred_records_and_force_removes_them() {
         1
     );
     fx.ok(&a, &["question", "rm", "M-EXAMPLE-DX", "Q-01"]);
-    refused(&["question", "rm", "M-EXAMPLE-DX", "Q-01"], "no question Q-01");
+    refused(
+        &["question", "rm", "M-EXAMPLE-DX", "Q-01"],
+        "no question Q-01",
+    );
 
-    refused(&["mission", "rm", "M-EXAMPLE-DX"], "has child missions: M-EXAMPLE-CX");
+    refused(
+        &["mission", "rm", "M-EXAMPLE-DX"],
+        "has child missions: M-EXAMPLE-CX",
+    );
     fx.ok(&a, &["mission", "rm", "M-EXAMPLE-CX"]);
     refused(&["mission", "rm", "M-EXAMPLE-DX"], "1 task");
     let out = fx.ok(&a, &["mission", "rm", "M-EXAMPLE-DX", "--force"]);
@@ -7592,7 +8433,12 @@ fn rm_commands_refuse_referred_records_and_force_removes_them() {
     assert!(fx
         .ok(
             &a,
-            &["ledger", "doc", "get", "missions/M-EXAMPLE-DX-notes.1a1a1a1a.md"]
+            &[
+                "ledger",
+                "doc",
+                "get",
+                "missions/M-EXAMPLE-DX-notes.1a1a1a1a.md"
+            ]
         )
         .contains("notes"));
     fx.ok(&a, &["ledger", "push", "Remove M-EXAMPLE-DX"]);
@@ -7643,7 +8489,10 @@ fn mission_mv_moves_the_briefing_path_of_a_thread_made_from_a_document() {
     let lines = "mission M-EXAMPLE-DX -> M-EXAMPLE-DO\n\
                  doc missions/operational/M-EXAMPLE-DX-briefing.1c0de024.md -> missions/operational/M-EXAMPLE-DO-briefing.1c0de024.md\n\
                  thread ";
-    let dry = fx.ok(&a, &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DO", "--dry-run"]);
+    let dry = fx.ok(
+        &a,
+        &["mission", "mv", "M-EXAMPLE-DX", "M-EXAMPLE-DO", "--dry-run"],
+    );
     assert!(dry.starts_with(lines), "{}", dry);
     assert!(dry.contains(&format!("thread {}", thread)), "{}", dry);
     assert_eq!(fx.thread_row(&a, &thread)["mission_id"], "M-EXAMPLE-DX");
@@ -7700,7 +8549,9 @@ fn a_rename_on_one_clone_merges_with_a_task_added_to_the_old_code_on_another() {
         assert!(fx
             .ok(dir, &["question", "list", "M-EXAMPLE-DO", "--porcelain"])
             .contains("Asked meanwhile?"));
-        assert!(stderr(&fx.tsk(dir, &["mission", "list", "M-EXAMPLE-DX"])).contains("no such mission"));
+        assert!(
+            stderr(&fx.tsk(dir, &["mission", "list", "M-EXAMPLE-DX"])).contains("no such mission")
+        );
     }
 }
 
@@ -7726,7 +8577,17 @@ fn task_mv_moves_the_task_and_its_decisions_and_refuses_blocks() {
         2
     );
 
-    let moved = fx.ok(&a, &["task", "mv", "M-EXAMPLE-DX", "T-01", "M-EXAMPLE-EC", "--force"]);
+    let moved = fx.ok(
+        &a,
+        &[
+            "task",
+            "mv",
+            "M-EXAMPLE-DX",
+            "T-01",
+            "M-EXAMPLE-EC",
+            "--force",
+        ],
+    );
     assert_eq!(
         moved,
         "dropped block in M-EXAMPLE-DX: T-02 is blocked by T-01\n\
@@ -7750,7 +8611,10 @@ fn task_mv_moves_the_task_and_its_decisions_and_refuses_blocks() {
         fx.ok(&a, &["decision", "list", "M-EXAMPLE-EC", "--porcelain"]),
         "2026-01-02\tAlex\tT-02\tOn one\t-\n"
     );
-    assert_eq!(fx.ok(&a, &["task", "add", "M-EXAMPLE-DX", "Third"]), "T-03\n");
+    assert_eq!(
+        fx.ok(&a, &["task", "add", "M-EXAMPLE-DX", "Third"]),
+        "T-03\n"
+    );
 
     fx.ok(&a, &["ledger", "push", "Move a task"]);
     fx.ok(&b, &["ledger", "fetch"]);
@@ -7784,7 +8648,15 @@ fn decision_mv_and_question_mv_move_by_place_and_by_number() {
     assert_eq!(
         fx.ok(
             &a,
-            &["decision", "mv", "M-EXAMPLE-DX", "1", "M-EXAMPLE-EC", "--task", "T-02"]
+            &[
+                "decision",
+                "mv",
+                "M-EXAMPLE-DX",
+                "1",
+                "M-EXAMPLE-EC",
+                "--task",
+                "T-02"
+            ]
         ),
         "decision M-EXAMPLE-DX 1 -> M-EXAMPLE-EC 2\ntask link T-02 of M-EXAMPLE-EC\n"
     );
@@ -7799,17 +8671,29 @@ fn decision_mv_and_question_mv_move_by_place_and_by_number() {
     fx.ok(
         &a,
         &[
-            "question", "answer", "M-EXAMPLE-DX", "Q-01", "Because", "--by", "Alex",
+            "question",
+            "answer",
+            "M-EXAMPLE-DX",
+            "Q-01",
+            "Because",
+            "--by",
+            "Alex",
         ],
     );
     assert_eq!(
-        fx.ok(&a, &["question", "mv", "M-EXAMPLE-DX", "Q-01", "M-EXAMPLE-EC"]),
+        fx.ok(
+            &a,
+            &["question", "mv", "M-EXAMPLE-DX", "Q-01", "M-EXAMPLE-EC"]
+        ),
         "question M-EXAMPLE-DX Q-01 -> M-EXAMPLE-EC Q-01\n"
     );
     let record = fx.record(&a, "M-EXAMPLE-EC");
     assert_eq!(record["questions"][0]["answer"], "Because");
     assert_eq!(record["questions"][0]["status"], "answered");
-    assert_eq!(fx.record(&a, "M-EXAMPLE-DX")["questions"], serde_json::json!([]));
+    assert_eq!(
+        fx.record(&a, "M-EXAMPLE-DX")["questions"],
+        serde_json::json!([])
+    );
 
     fx.ok(&a, &["ledger", "push", "Move records"]);
     fx.ok(&b, &["ledger", "fetch"]);
@@ -7946,7 +8830,10 @@ fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
     let part = fx.tsk(&a, &["mission", "create", "M-EXAMPLE-CH-01", "Part"]);
     assert_success(&part);
     assert_eq!(stdout(&part), "M-XXX-EXAMPLE-CH-01\n");
-    assert_eq!(fx.record(&a, "M-XXX-EXAMPLE-CH-01")["parent"], "M-XXX-EXAMPLE-CH");
+    assert_eq!(
+        fx.record(&a, "M-XXX-EXAMPLE-CH-01")["parent"],
+        "M-XXX-EXAMPLE-CH"
+    );
     let nothing = fx.tsk(&a, &["mission", "create", "M-XXX-EXAMPLE-EN-03", "Series"]);
     assert_exit(&nothing, 1);
     assert!(
@@ -7978,7 +8865,10 @@ fn a_mission_prefix_namespaces_new_ids_and_a_number_marks_a_part() {
         "{}",
         moved
     );
-    let refused = fx.tsk(&a, &["mission", "mv", "M-EXAMPLE-DY", "M-XXX-EXAMPLE-CH-02"]);
+    let refused = fx.tsk(
+        &a,
+        &["mission", "mv", "M-EXAMPLE-DY", "M-XXX-EXAMPLE-CH-02"],
+    );
     assert_exit(&refused, 1);
     assert!(
         stderr(&refused).contains("has the parent none"),
@@ -8400,7 +9290,10 @@ fn a_record_has_a_urn_that_a_renumbering_keeps() {
     assert_eq!(record["tasks"][0]["urn"], task_urn.as_str());
     assert_ne!(record["tasks"][1]["urn"], task_urn.as_str());
 
-    fx.ok(&a, &["task", "set", "M-EXAMPLE-FI", "T-01", "status", "done"]);
+    fx.ok(
+        &a,
+        &["task", "set", "M-EXAMPLE-FI", "T-01", "status", "done"],
+    );
     let record = json(&fx.ok(&a, &["mission", "list", "M-EXAMPLE-FI", "--json"]));
     assert_eq!(record["tasks"][0]["urn"], task_urn.as_str());
     fx.ok(&a, &["task", "mv", "M-EXAMPLE-FI", "T-02", "M-EXAMPLE-FJ"]);
@@ -8417,7 +9310,10 @@ fn a_task_ext_tracking_id_is_set_listed_shown_in_json_and_cleared() {
     }
     let fx = Fixture::fetched();
     let (a, b) = (fx.a(), fx.b());
-    fx.ok(&a, &["mission", "create", "M-EXAMPLE-CE", "External tickets"]);
+    fx.ok(
+        &a,
+        &["mission", "create", "M-EXAMPLE-CE", "External tickets"],
+    );
     fx.ok(&a, &["task", "add", "M-EXAMPLE-CE", "First"]);
     fx.ok(&a, &["task", "add", "M-EXAMPLE-CE", "Second"]);
     assert_eq!(
@@ -8478,7 +9374,14 @@ fn a_task_ext_tracking_id_is_set_listed_shown_in_json_and_cleared() {
     ] {
         let out = fx.tsk(
             &a,
-            &["task", "set", "M-EXAMPLE-CE", "T-01", "ext-tracking-id", bad],
+            &[
+                "task",
+                "set",
+                "M-EXAMPLE-CE",
+                "T-01",
+                "ext-tracking-id",
+                bad,
+            ],
         );
         assert_exit(&out, 1);
         assert!(
@@ -8500,7 +9403,14 @@ fn a_task_ext_tracking_id_is_set_listed_shown_in_json_and_cleared() {
     );
     fx.ok(
         &a,
-        &["task", "set", "M-EXAMPLE-CE", "T-01", "ext-tracking-id", "none"],
+        &[
+            "task",
+            "set",
+            "M-EXAMPLE-CE",
+            "T-01",
+            "ext-tracking-id",
+            "none",
+        ],
     );
     assert_eq!(
         fx.ok(&a, &["task", "list", "M-EXAMPLE-CE", "--porcelain"]),
@@ -8551,7 +9461,10 @@ fn a_document_id_is_minted_by_the_first_put_and_kept_by_a_move() {
     );
     assert_ne!(id_in(stdout(&other).trim_end()), Some(id.clone()));
 
-    fx.ok(&a, &["mission", "link", "M-EXAMPLE-CS", &id, "--role", "report"]);
+    fx.ok(
+        &a,
+        &["mission", "link", "M-EXAMPLE-CS", &id, "--role", "report"],
+    );
     let ledger = fx.ok(&a, &["ledger", "id"]);
     let ledger = ledger.trim().strip_prefix("urn:tsk:ledger:").unwrap();
     let document = &mission_json_of(&fx, &a, "M-EXAMPLE-CS")["documents"][0];
@@ -8584,9 +9497,12 @@ fn a_document_id_is_minted_by_the_first_put_and_kept_by_a_move() {
         "two\n"
     );
     assert!(
-        fx.tsk(&a, &["ledger", "doc", "get", "missions/M-EXAMPLE-CS/report.md"])
-            .status
-            .code()
+        fx.tsk(
+            &a,
+            &["ledger", "doc", "get", "missions/M-EXAMPLE-CS/report.md"]
+        )
+        .status
+        .code()
             == Some(1)
     );
     assert_eq!(

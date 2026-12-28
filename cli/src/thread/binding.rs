@@ -569,15 +569,23 @@ mod tests {
     #[test]
     fn a_robot_that_holds_a_thread_is_listed_after_the_free_robots_and_marked_busy() {
         let busy = holding(
-            robot("Busy", &[("aaaaaaaa", "M-EXAMPLE-BA", "2026-11-13T10:00:00Z")]),
+            robot(
+                "Busy",
+                &[("aaaaaaaa", "M-EXAMPLE-BA", "2026-11-13T10:00:00Z")],
+            ),
             "aaaaaaaa",
             "M-EXAMPLE-BA",
         );
-        let free = robot("Free", &[("bbbbbbbb", "M-EXAMPLE-BJ", "2026-11-12T10:00:00Z")]);
+        let free = robot(
+            "Free",
+            &[("bbbbbbbb", "M-EXAMPLE-BJ", "2026-11-12T10:00:00Z")],
+        );
         let robots = vec![busy, free];
 
         let text = robot_first_prompt(None, &robots, &[]);
-        let free_at = text.find("Free\tfree\tbbbbbbbb M-EXAMPLE-BJ 2026-11-12").unwrap();
+        let free_at = text
+            .find("Free\tfree\tbbbbbbbb M-EXAMPLE-BJ 2026-11-12")
+            .unwrap();
         let busy_at = text
             .find("Busy\tbusy (holds aaaaaaaa M-EXAMPLE-BA)\taaaaaaaa M-EXAMPLE-BA 2026-11-13")
             .unwrap();
@@ -606,15 +614,26 @@ mod tests {
             holding(robot("Busy", &[]), "dddddddd", "M-EXAMPLE-BT"),
         ];
         let none = robot_first_prompt(None, &all, &[]);
-        assert!(none.contains("Free\tbusy (holds cccccccc M-EXAMPLE-BP)"), "{}", none);
-        assert!(none.contains("Busy\tbusy (holds dddddddd M-EXAMPLE-BT)"), "{}", none);
+        assert!(
+            none.contains("Free\tbusy (holds cccccccc M-EXAMPLE-BP)"),
+            "{}",
+            none
+        );
+        assert!(
+            none.contains("Busy\tbusy (holds dddddddd M-EXAMPLE-BT)"),
+            "{}",
+            none
+        );
         assert!(none.contains("\"Construct a new robot\""), "{}", none);
         assert!(none.contains("/tsk:construct-robot"), "{}", none);
     }
 
     #[test]
     fn a_held_thread_is_marked_and_the_prompt_says_not_to_offer_it() {
-        let mut one = robot("One", &[("aaaaaaaa", "M-EXAMPLE-BA", "2026-11-13T10:00:00Z")]);
+        let mut one = robot(
+            "One",
+            &[("aaaaaaaa", "M-EXAMPLE-BA", "2026-11-13T10:00:00Z")],
+        );
         one.threads[0].held_by = Some("Two (cse_01AB)".to_string());
         let text = robot_first_prompt(None, &[one.clone()], &[]);
         assert!(
@@ -662,7 +681,10 @@ mod tests {
             "M-EXAMPLE-BJ",
         );
         assert_eq!(one.state().render(), "busy (holds bbbbbbbb M-EXAMPLE-BJ)");
-        assert_eq!(one.missions(), vec!["M-EXAMPLE-BJ".to_string(), "M-EXAMPLE-BA".to_string()]);
+        assert_eq!(
+            one.missions(),
+            vec!["M-EXAMPLE-BJ".to_string(), "M-EXAMPLE-BA".to_string()]
+        );
         one.holds = Some(Holds {
             thread: "dddddddd".to_string(),
             mission: None,
@@ -670,7 +692,10 @@ mod tests {
         assert_eq!(one.state().render(), "busy (holds dddddddd no-mission)");
         one.holds = None;
         assert_eq!(one.state().render(), "free");
-        assert_eq!(one.missions(), vec!["M-EXAMPLE-BA".to_string(), "M-EXAMPLE-BJ".to_string()]);
+        assert_eq!(
+            one.missions(),
+            vec!["M-EXAMPLE-BA".to_string(), "M-EXAMPLE-BJ".to_string()]
+        );
     }
 
     #[test]

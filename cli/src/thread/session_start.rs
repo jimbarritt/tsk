@@ -1021,7 +1021,10 @@ mod tests {
             Some("Session title: call set_session_title once, with session_id session_01AbC and title \"M-EXAMPLE-FL: Robot\".")
         );
         assert_eq!(title_context(None, Some("M-EXAMPLE-FL: Robot")), None);
-        assert_eq!(title_context(Some("other_01AbC"), Some("M-EXAMPLE-FL")), None);
+        assert_eq!(
+            title_context(Some("other_01AbC"), Some("M-EXAMPLE-FL")),
+            None
+        );
         assert_eq!(title_context(Some("cse_01AbC"), None), None);
     }
 

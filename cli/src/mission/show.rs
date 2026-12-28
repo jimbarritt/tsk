@@ -243,7 +243,10 @@ mod tests {
         b.blocked_by = vec!["M-EXAMPLE-BA".to_string()];
         a.status = model::Status::Done;
         let blocked = render(&[a.clone(), b.clone()], &b);
-        assert_eq!(blocked[2], "Blocked by: M-EXAMPLE-BA (all done, so not blocked).");
+        assert_eq!(
+            blocked[2],
+            "Blocked by: M-EXAMPLE-BA (all done, so not blocked)."
+        );
         b.tasks.push(model::Task {
             seq: 1,
             description: "First".to_string(),

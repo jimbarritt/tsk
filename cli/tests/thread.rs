@@ -1660,7 +1660,10 @@ fn set_mission_writes_locally_and_the_next_push_publishes_it() {
 
     let set = fx.tsk(&["thread", "set", "mission", "M-EXAMPLE-FA-01"]);
     assert_success(&set);
-    assert_eq!(stdout(&set), format!("mission-set:{}:M-EXAMPLE-FA-01\n", id));
+    assert_eq!(
+        stdout(&set),
+        format!("mission-set:{}:M-EXAMPLE-FA-01\n", id)
+    );
     assert_eq!(fx.origin_ledger_sha(), pushed);
     assert_success(&fx.tsk(&["ledger", "push", "Publish the mission"]));
     let published = fx.origin_rows(&format!(
@@ -2882,12 +2885,18 @@ fn thread_title_is_the_actor_name_and_the_mission_of_the_thread() {
     assert_eq!(title(&fx), (Some(0), "M-EXAMPLE-FA-01\n".to_string()));
 
     assert_success(&fx.register("alice", "robot"));
-    assert_eq!(title(&fx), (Some(0), "M-EXAMPLE-FA-01: alice\n".to_string()));
+    assert_eq!(
+        title(&fx),
+        (Some(0), "M-EXAMPLE-FA-01: alice\n".to_string())
+    );
 
     assert_success(&fx.tsk(&["thread", "set", "mission", "--none"]));
     assert_eq!(title(&fx), (Some(0), "NO-MISSION: alice\n".to_string()));
     assert_success(&fx.tsk(&["thread", "set", "mission", "M-EXAMPLE-FA-01"]));
-    assert_eq!(title(&fx), (Some(0), "M-EXAMPLE-FA-01: alice\n".to_string()));
+    assert_eq!(
+        title(&fx),
+        (Some(0), "M-EXAMPLE-FA-01: alice\n".to_string())
+    );
 }
 
 #[test]
@@ -3116,8 +3125,14 @@ fn a_robot_is_busy_while_it_holds_a_thread_and_free_after_a_pause() {
         aligned
     );
     let listed = json(&fx.ok_list(&["actor", "list", "--json"]));
-    assert_eq!(listed[0]["state"], format!("busy (holds {} M-EXAMPLE-FA-01)", id));
-    assert_eq!(listed[0]["missions"], serde_json::json!(["M-EXAMPLE-FA-01"]));
+    assert_eq!(
+        listed[0]["state"],
+        format!("busy (holds {} M-EXAMPLE-FA-01)", id)
+    );
+    assert_eq!(
+        listed[0]["missions"],
+        serde_json::json!(["M-EXAMPLE-FA-01"])
+    );
 
     assert_success(&fx.tsk(&["thread", "pause", &id, "", "x"]));
     assert_eq!(state(&fx), "free");

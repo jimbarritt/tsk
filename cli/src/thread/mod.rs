@@ -402,18 +402,16 @@ pub fn pane_values(session: &Session) -> crate::tmux::PaneValues {
 
 fn run_with(session: &Session, action: ThreadCommands) -> Result<i32, String> {
     match action {
-        ThreadCommands::Start { mission_id } => {
-            match ops::start(session, mission_id.as_deref())? {
-                StartOutcome::Started(id) => {
-                    println!("started:{}", id);
-                    Ok(0)
-                }
-                StartOutcome::ResumeRequired(id) => {
-                    println!("resume-required:{}", id);
-                    Ok(2)
-                }
+        ThreadCommands::Start { mission_id } => match ops::start(session, mission_id.as_deref())? {
+            StartOutcome::Started(id) => {
+                println!("started:{}", id);
+                Ok(0)
             }
-        }
+            StartOutcome::ResumeRequired(id) => {
+                println!("resume-required:{}", id);
+                Ok(2)
+            }
+        },
         ThreadCommands::Pause {
             bound,
             thread_id,

@@ -737,7 +737,8 @@ fn new_without_a_terminal_names_the_flag_that_is_missing() {
     assert!(err.contains("--thread"), "{}", err);
     let err = assert_failure(&fx.tsk(&["harness", "new", "--robot", "Marvin", "--no-attach"]));
     assert!(err.contains("--mission <id> or --new-mission"), "{}", err);
-    let err = assert_failure(&fx.tsk(&["harness", "new", "--mission", "M-EXAMPLE-FL", "--no-attach"]));
+    let err =
+        assert_failure(&fx.tsk(&["harness", "new", "--mission", "M-EXAMPLE-FL", "--no-attach"]));
     assert!(err.contains("--robot <name> or --new-robot"), "{}", err);
     assert!(!fx.trees().join("work").exists());
 }

@@ -160,7 +160,14 @@ mod tests {
     #[test]
     fn the_dolt_list_accepts_only_the_current_version() {
         assert_eq!(
-            check_values(15, None, None, "the manifest table", DOLT_SUPPORTED_VERSIONS).unwrap(),
+            check_values(
+                15,
+                None,
+                None,
+                "the manifest table",
+                DOLT_SUPPORTED_VERSIONS
+            )
+            .unwrap(),
             15
         );
         for version in [14, 16] {

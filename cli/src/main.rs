@@ -436,9 +436,7 @@ mod tests {
                 .unwrap()
                 .command,
             Some(Commands::Thread {
-                action: thread::ThreadCommands::Start {
-                    mission_id: None
-                }
+                action: thread::ThreadCommands::Start { mission_id: None }
             })
         ));
         assert!(matches!(
@@ -467,7 +465,14 @@ mod tests {
         ));
         assert!(Cli::try_parse_from(["tsk", "thread", "set", "mission"]).is_err());
         assert!(Cli::try_parse_from(["tsk", "thread", "set"]).is_err());
-        assert!(Cli::try_parse_from(["tsk", "thread", "start", "M-EXAMPLE-FL", "missions/M-EXAMPLE-FL.md"]).is_err());
+        assert!(Cli::try_parse_from([
+            "tsk",
+            "thread",
+            "start",
+            "M-EXAMPLE-FL",
+            "missions/M-EXAMPLE-FL.md"
+        ])
+        .is_err());
         assert!(matches!(
             Cli::try_parse_from(["tsk", "thread", "pause", "1234abcd", "", "-next: tests"]).unwrap().command,
             Some(Commands::Thread { action: thread::ThreadCommands::Pause { task_id, whats_next, .. } })
@@ -632,13 +637,26 @@ mod tests {
             vec!["tsk", "mission", "set", "M-EXAMPLE-FL", "purpose", "-"],
             vec!["tsk", "mission", "block", "M-EXAMPLE-FL", "M-EXAMPLE-FM"],
             vec!["tsk", "mission", "unblock", "M-EXAMPLE-FL", "M-EXAMPLE-FM"],
-            vec!["tsk", "mission", "objective", "add", "M-EXAMPLE-FL", "-dash outcome"],
+            vec![
+                "tsk",
+                "mission",
+                "objective",
+                "add",
+                "M-EXAMPLE-FL",
+                "-dash outcome",
+            ],
             vec!["tsk", "mission", "objective", "done", "M-EXAMPLE-FL", "1"],
             vec!["tsk", "mission", "objective", "undone", "M-EXAMPLE-FL", "1"],
             vec!["tsk", "mission", "objective", "remove", "M-EXAMPLE-FL", "1"],
             vec!["tsk", "mission", "objective", "list", "M-EXAMPLE-FL"],
             vec![
-                "tsk", "mission", "link", "M-EXAMPLE-FL", "a/b.md", "--role", "report",
+                "tsk",
+                "mission",
+                "link",
+                "M-EXAMPLE-FL",
+                "a/b.md",
+                "--role",
+                "report",
             ],
             vec!["tsk", "mission", "unlink", "M-EXAMPLE-FL", "a/b.md"],
             vec!["tsk", "mission", "list"],
@@ -656,13 +674,37 @@ mod tests {
         for args in [
             vec!["tsk", "task", "add", "M-EXAMPLE-FL", "Do the thing"],
             vec!["tsk", "task", "add", "M-EXAMPLE-FL", "-dash description"],
-            vec!["tsk", "task", "set", "M-EXAMPLE-FL", "T-01", "status", "done"],
+            vec![
+                "tsk",
+                "task",
+                "set",
+                "M-EXAMPLE-FL",
+                "T-01",
+                "status",
+                "done",
+            ],
             vec!["tsk", "task", "block", "M-EXAMPLE-FL", "T-01", "T-02"],
             vec!["tsk", "task", "unblock", "M-EXAMPLE-FL", "T-01", "T-02"],
             vec!["tsk", "task", "list", "M-EXAMPLE-FL"],
-            vec!["tsk", "decision", "add", "M-EXAMPLE-FL", "Use Dolt", "--by", "alex"],
             vec![
-                "tsk", "decision", "add", "M-EXAMPLE-FL", "Use Dolt", "--by", "alex", "--task", "T-01",
+                "tsk",
+                "decision",
+                "add",
+                "M-EXAMPLE-FL",
+                "Use Dolt",
+                "--by",
+                "alex",
+            ],
+            vec![
+                "tsk",
+                "decision",
+                "add",
+                "M-EXAMPLE-FL",
+                "Use Dolt",
+                "--by",
+                "alex",
+                "--task",
+                "T-01",
             ],
             vec![
                 "tsk",
@@ -687,7 +729,14 @@ mod tests {
                 "2026-02-27",
             ],
             vec![
-                "tsk", "question", "answer", "M-EXAMPLE-FL", "Q-01", "Because", "--by", "alex",
+                "tsk",
+                "question",
+                "answer",
+                "M-EXAMPLE-FL",
+                "Q-01",
+                "Because",
+                "--by",
+                "alex",
             ],
             vec![
                 "tsk",

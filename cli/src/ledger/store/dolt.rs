@@ -31,7 +31,6 @@ use crate::ledger::doc_id;
 
 const MANIFEST_SOURCE: &str = "the manifest table";
 
-
 pub struct DoltStore {
     repo: Repo,
     state_root: PathBuf,

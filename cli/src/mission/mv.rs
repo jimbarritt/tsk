@@ -772,7 +772,8 @@ mod tests {
         ] {
             all = with(
                 &all,
-                records::decision_add(&all, "M-EXAMPLE-BA", text, "Alex", task, None, "2026-10-24").unwrap(),
+                records::decision_add(&all, "M-EXAMPLE-BA", text, "Alex", task, None, "2026-10-24")
+                    .unwrap(),
             );
         }
         for text in ["Why?", "How?"] {
@@ -919,7 +920,10 @@ mod tests {
         assert_eq!(moved.target.decisions[0].task, None);
         assert_eq!(moved.target.decisions[0].text, "on one");
         let none = decision_mv(&world(), "M-EXAMPLE-BA", 2, "M-EXAMPLE-BJ", None).unwrap();
-        assert_eq!(none.lines, vec!["decision M-EXAMPLE-BA 2 -> M-EXAMPLE-BJ 1".to_string()]);
+        assert_eq!(
+            none.lines,
+            vec!["decision M-EXAMPLE-BA 2 -> M-EXAMPLE-BJ 1".to_string()]
+        );
         for bad in [0, 4] {
             let err = decision_mv(&world(), "M-EXAMPLE-BA", bad, "M-EXAMPLE-BJ", None)
                 .err()
@@ -948,7 +952,15 @@ mod tests {
         let mut all = world();
         all = with(
             &all,
-            records::question_answer(&all, "M-EXAMPLE-BA", "Q-02", "Because", "Alex", "2026-10-24").unwrap(),
+            records::question_answer(
+                &all,
+                "M-EXAMPLE-BA",
+                "Q-02",
+                "Because",
+                "Alex",
+                "2026-10-24",
+            )
+            .unwrap(),
         );
         let moved = question_mv(&all, "M-EXAMPLE-BA", "Q-02", "M-EXAMPLE-BJ").unwrap();
         assert_eq!(
@@ -958,20 +970,26 @@ mod tests {
         assert_eq!(moved.source.questions.len(), 1);
         assert_eq!(moved.target.questions[0].answer.as_deref(), Some("Because"));
         assert_eq!(moved.target.next_question, 2);
-        let err = question_mv(&all, "M-EXAMPLE-BA", "Q-07", "M-EXAMPLE-BJ").err().unwrap();
+        let err = question_mv(&all, "M-EXAMPLE-BA", "Q-07", "M-EXAMPLE-BJ")
+            .err()
+            .unwrap();
         assert!(err.contains("no question Q-07"), "{}", err);
     }
 
     #[test]
     fn a_move_to_the_same_or_an_unknown_mission_is_refused() {
-        assert!(task_mv(&world(), "M-EXAMPLE-BA", "T-01", "M-EXAMPLE-BA", true)
-            .err()
-            .unwrap()
-            .contains("both the mission"));
-        assert!(question_mv(&world(), "M-EXAMPLE-BA", "Q-01", "M-EXAMPLE-DR")
-            .err()
-            .unwrap()
-            .contains("no such mission: M-EXAMPLE-DR"));
+        assert!(
+            task_mv(&world(), "M-EXAMPLE-BA", "T-01", "M-EXAMPLE-BA", true)
+                .err()
+                .unwrap()
+                .contains("both the mission")
+        );
+        assert!(
+            question_mv(&world(), "M-EXAMPLE-BA", "Q-01", "M-EXAMPLE-DR")
+                .err()
+                .unwrap()
+                .contains("no such mission: M-EXAMPLE-DR")
+        );
     }
 
     #[test]
@@ -979,27 +997,57 @@ mod tests {
         let all = vec![mission("M-EXAMPLE-CH"), mission("M-EXAMPLE-CH-06")];
         let path = |p: &str, code: &str, to: &str| renamed_path(p, code, to, &all);
         assert_eq!(
-            path("missions/operational/M-EXAMPLE-CH.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO").as_deref(),
+            path(
+                "missions/operational/M-EXAMPLE-CH.md",
+                "M-EXAMPLE-CH",
+                "M-EXAMPLE-DO"
+            )
+            .as_deref(),
             Some("missions/operational/M-EXAMPLE-DO.md")
         );
         assert_eq!(
-            path("missions/M-EXAMPLE-CH-intelligence.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO").as_deref(),
+            path(
+                "missions/M-EXAMPLE-CH-intelligence.md",
+                "M-EXAMPLE-CH",
+                "M-EXAMPLE-DO"
+            )
+            .as_deref(),
             Some("missions/M-EXAMPLE-DO-intelligence.md")
         );
         assert_eq!(
-            path("missions/M-EXAMPLE-CH/notes.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO").as_deref(),
+            path(
+                "missions/M-EXAMPLE-CH/notes.md",
+                "M-EXAMPLE-CH",
+                "M-EXAMPLE-DO"
+            )
+            .as_deref(),
             Some("missions/M-EXAMPLE-DO/notes.md")
         );
         assert_eq!(
-            path("missions/M-EXAMPLE-CH-06-control.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO"),
+            path(
+                "missions/M-EXAMPLE-CH-06-control.md",
+                "M-EXAMPLE-CH",
+                "M-EXAMPLE-DO"
+            ),
             None
         );
         assert_eq!(
-            path("missions/M-EXAMPLE-CH-06-control.md", "M-EXAMPLE-CH-06", "M-EXAMPLE-DO").as_deref(),
+            path(
+                "missions/M-EXAMPLE-CH-06-control.md",
+                "M-EXAMPLE-CH-06",
+                "M-EXAMPLE-DO"
+            )
+            .as_deref(),
             Some("missions/M-EXAMPLE-DO-control.md")
         );
-        assert_eq!(path("missions/M-EXAMPLE-CI.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO"), None);
-        assert_eq!(path("notes/design.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO"), None);
+        assert_eq!(
+            path("missions/M-EXAMPLE-CI.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO"),
+            None
+        );
+        assert_eq!(
+            path("notes/design.md", "M-EXAMPLE-CH", "M-EXAMPLE-DO"),
+            None
+        );
     }
 
     #[test]
@@ -1088,18 +1136,25 @@ mod tests {
         b.documents.push(doc("m/M-EXAMPLE-BA.md"));
         b.documents.push(doc("m/other.md"));
         all = with(&with(&all, a), b);
-        let docs = vec![("m/M-EXAMPLE-BA.md".to_string(), "m/M-EXAMPLE-BP.md".to_string())];
+        let docs = vec![(
+            "m/M-EXAMPLE-BA.md".to_string(),
+            "m/M-EXAMPLE-BP.md".to_string(),
+        )];
         assert_eq!(
             other_links(&all, "M-EXAMPLE-BA", &docs),
             vec!["link M-EXAMPLE-BJ m/M-EXAMPLE-BP.md".to_string()]
         );
-        assert!(other_links(&all, "M-EXAMPLE-BJ", &docs).contains(&"link M-EXAMPLE-BA m/M-EXAMPLE-BP.md".to_string()));
+        assert!(other_links(&all, "M-EXAMPLE-BJ", &docs)
+            .contains(&"link M-EXAMPLE-BA m/M-EXAMPLE-BP.md".to_string()));
     }
 
     #[test]
     fn an_id_is_replaced_as_a_whole_word_only() {
         let r = |t: &str| replace_code(t, "M-EXAMPLE-BA", "M-XXX-EXAMPLE-BA");
-        assert_eq!(r("Do M-EXAMPLE-BA now").as_deref(), Some("Do M-XXX-EXAMPLE-BA now"));
+        assert_eq!(
+            r("Do M-EXAMPLE-BA now").as_deref(),
+            Some("Do M-XXX-EXAMPLE-BA now")
+        );
         assert_eq!(
             r("M-EXAMPLE-BA and M-EXAMPLE-BA, M-EXAMPLE-BA.").as_deref(),
             Some("M-XXX-EXAMPLE-BA and M-XXX-EXAMPLE-BA, M-XXX-EXAMPLE-BA.")
@@ -1136,7 +1191,15 @@ mod tests {
         all = with(&all, a);
         all = with(
             &all,
-            records::question_answer(&all, "M-EXAMPLE-BA", "Q-01", "Ask M-EXAMPLE-BJ", "Alex", "2026-10-24").unwrap(),
+            records::question_answer(
+                &all,
+                "M-EXAMPLE-BA",
+                "Q-01",
+                "Ask M-EXAMPLE-BJ",
+                "Alex",
+                "2026-10-24",
+            )
+            .unwrap(),
         );
         let mut b = all[1].clone();
         b.name = "M-EXAMPLE-BJ itself".to_string();
@@ -1156,8 +1219,13 @@ mod tests {
             ]
         );
         assert_eq!(done.missions.len(), 2);
-        assert_eq!(done.missions[0].decisions[1].text, "Wait for M-XXX-EXAMPLE-BJ");
+        assert_eq!(
+            done.missions[0].decisions[1].text,
+            "Wait for M-XXX-EXAMPLE-BJ"
+        );
         assert_eq!(done.missions[1].name, "M-XXX-EXAMPLE-BJ itself");
-        assert!(rewrite_ids(&all, "M-EXAMPLE-DR", "M-EXAMPLE-FL").missions.is_empty());
+        assert!(rewrite_ids(&all, "M-EXAMPLE-DR", "M-EXAMPLE-FL")
+            .missions
+            .is_empty());
     }
 }

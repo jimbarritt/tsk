@@ -894,7 +894,12 @@ fn a_command_with_the_switch_off_works_while_a_server_runs_even_a_merge() {
     assert!(alive(before.dolt()), "a read stopped the server");
     off(
         'a',
-        &["mission", "create", "M-EXAMPLE-DW", "Written with the switch off"],
+        &[
+            "mission",
+            "create",
+            "M-EXAMPLE-DW",
+            "Written with the switch off",
+        ],
     );
     assert!(!alive(before.dolt()), "a write did not stop the server");
     assert!(out(&fx.tsk('a', &["mission", "list"])).contains("M-EXAMPLE-DW"));
@@ -944,7 +949,10 @@ fn a_push_that_conflicts_stops_with_the_same_message_and_leaves_origin_alone() {
         fx.ok('a', &["mission", "create", "M-EXAMPLE-FL", "Conflict"]);
         fx.ok('a', &["ledger", "push", "Base"]);
         fx.ok('b', &["ledger", "fetch"]);
-        fx.ok('a', &["mission", "set", "M-EXAMPLE-FL", "status", "in-progress"]);
+        fx.ok(
+            'a',
+            &["mission", "set", "M-EXAMPLE-FL", "status", "in-progress"],
+        );
         fx.ok('a', &["ledger", "push", "A starts it"]);
         fx.ok('b', &["mission", "set", "M-EXAMPLE-FL", "status", "done"]);
         let conflict = fx.tsk('b', &["ledger", "push", "B finishes it"]);

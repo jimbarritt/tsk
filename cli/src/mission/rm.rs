@@ -323,7 +323,10 @@ mod tests {
         assert!(forced
             .lines
             .contains(&"dropped in M-EXAMPLE-BA: decision 1 names T-01".to_string()));
-        assert_eq!(forced.lines.last().unwrap(), "removed task M-EXAMPLE-BA T-01");
+        assert_eq!(
+            forced.lines.last().unwrap(),
+            "removed task M-EXAMPLE-BA T-01"
+        );
     }
 
     #[test]
@@ -372,7 +375,9 @@ mod tests {
             .err()
             .unwrap();
         assert!(
-            err.contains("1 task, 1 thread, blocked by M-EXAMPLE-BJ, blocks M-EXAMPLE-BP, 1 linked document"),
+            err.contains(
+                "1 task, 1 thread, blocked by M-EXAMPLE-BJ, blocks M-EXAMPLE-BP, 1 linked document"
+            ),
             "{}",
             err
         );
