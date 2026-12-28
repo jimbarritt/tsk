@@ -1051,7 +1051,7 @@ fn is_tsk_hook(hook: &Path) -> bool {
 
 pub fn hook_text() -> String {
     format!(
-        "#!/bin/sh\n{}\n# Written by tsk thread session-start. It writes the Agent-Session trailer.\ncommand -v tsk >/dev/null 2>&1 || exit 0\ntsk actor commit-msg \"$1\" 2>/dev/null\nexit 0\n",
+        "#!/bin/sh\n{}\n# Written by tsk thread session-start. It removes the harness trailers and adds the co-author.\ncommand -v tsk >/dev/null 2>&1 || exit 0\ntsk actor commit-msg \"$1\" 2>/dev/null\nexit 0\n",
         HOOK_MARKER
     )
 }
@@ -1605,37 +1605,27 @@ pub fn run_commit_msg(file: &Path) -> Result<i32, String> {
     if std::fs::write(file, strip_session_trailers(&message)).is_err() {
         return Ok(0);
     }
-    let file_arg = file.display().to_string();
     let co_author = settings
         .co_author
         .as_deref()
         .filter(|_| a_human_joined(&cwd, &urn));
-    for args in trailer_commands(&file_arg, &urn, co_author) {
+    if let Some(value) = co_author {
+        let args = co_author_command(&file.display().to_string(), value);
         let _ = repo.git.run(args.iter().map(String::as_str));
     }
     Ok(0)
 }
 
-fn trailer_commands(file: &str, urn: &str, co_author: Option<&str>) -> Vec<Vec<String>> {
-    let command = |mode: &str, trailer: String| {
-        vec![
-            "interpret-trailers".to_string(),
-            "--in-place".to_string(),
-            "--if-exists".to_string(),
-            mode.to_string(),
-            "--trailer".to_string(),
-            trailer,
-            file.to_string(),
-        ]
-    };
-    let mut commands = vec![command("replace", format!("Agent-Session: {}", urn))];
-    if let Some(value) = co_author {
-        commands.push(command(
-            "addIfDifferent",
-            format!("Co-authored-by: {}", value),
-        ));
-    }
-    commands
+fn co_author_command(file: &str, co_author: &str) -> Vec<String> {
+    vec![
+        "interpret-trailers".to_string(),
+        "--in-place".to_string(),
+        "--if-exists".to_string(),
+        "addIfDifferent".to_string(),
+        "--trailer".to_string(),
+        format!("Co-authored-by: {}", co_author),
+        file.to_string(),
+    ]
 }
 
 fn key_file_path(repo: &Repo) -> Result<PathBuf, String> {
@@ -1991,9 +1981,9 @@ mod tests {
         let file = dir.path().join("MSG");
         std::fs::write(&file, strip_session_trailers(message)).unwrap();
         let file_arg = file.display().to_string();
-        for args in trailer_commands(&file_arg, "urn:tsk:session:claude-cli:s1", co_author) {
+        if let Some(value) = co_author {
             let status = std::process::Command::new("git")
-                .args(&args)
+                .args(co_author_command(&file_arg, value))
                 .status()
                 .unwrap();
             assert!(status.success());
@@ -2002,24 +1992,18 @@ mod tests {
     }
 
     #[test]
-    fn the_hook_text_has_the_co_author_after_the_agent_session_when_it_is_set() {
+    fn the_hook_text_has_the_co_author_and_no_session_trailer_when_it_is_set() {
         let out = rewrite("Add a thing\n\nBody.\n", Some(JANE));
         assert_eq!(
             out,
-            format!(
-                "Add a thing\n\nBody.\n\nAgent-Session: urn:tsk:session:claude-cli:s1\nCo-authored-by: {}\n",
-                JANE
-            )
+            format!("Add a thing\n\nBody.\n\nCo-authored-by: {}\n", JANE)
         );
     }
 
     #[test]
     fn the_hook_text_has_no_co_author_when_it_is_not_set() {
         let out = rewrite("Add a thing\n\nBody.\n", None);
-        assert_eq!(
-            out,
-            "Add a thing\n\nBody.\n\nAgent-Session: urn:tsk:session:claude-cli:s1\n"
-        );
+        assert_eq!(out, "Add a thing\n\nBody.\n");
     }
 
     #[test]
@@ -2032,7 +2016,7 @@ mod tests {
         assert_eq!(out.to_lowercase().matches(&JANE.to_lowercase()).count(), 1);
         assert!(out.contains("Signed-off-by: A <a@example.com>"));
         assert!(out.contains("Co-authored-by: Joe <j@example.com>"));
-        assert!(out.contains("Agent-Session: urn:tsk:session:claude-cli:s1"));
+        assert!(!out.contains("Agent-Session"));
     }
 
     fn actor_row(name: &str, kind: ActorKind, uid: &str) -> crate::ledger::store::ActorRow {
@@ -2473,6 +2457,31 @@ mod tests {
             std::os::unix::fs::symlink("/repo/ops/local/git-commit-msg.sh", &old).unwrap();
             assert!(is_tsk_hook(&old));
         }
+    }
+
+    #[test]
+    fn an_installed_hook_of_an_earlier_tsk_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new("git")
+            .current_dir(dir.path())
+            .args(["init", "-q"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let status = std::process::Command::new("git")
+            .current_dir(dir.path())
+            .args(["config", "core.hooksPath", ".git/hooks"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let hook = dir.path().join(".git").join("hooks").join("commit-msg");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        std::fs::write(&hook, format!("#!/bin/sh\n{}\nexit 1\n", HOOK_MARKER)).unwrap();
+        let repo = crate::ledger::location::Repo::discover(dir.path()).unwrap();
+        assert!(install_hook(&repo).unwrap());
+        let text = std::fs::read_to_string(&hook).unwrap();
+        assert_eq!(text, hook_text());
+        assert!(!text.contains("Agent-Session"));
     }
 
     #[test]

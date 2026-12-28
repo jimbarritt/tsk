@@ -139,8 +139,8 @@ if [ -n "$ROBOT_EMAIL" ]; then
 
 This environment signs commits as a robot (tsk): the committer email is the
 robot email, and the robot key signs each commit. GitHub shows these commits as Verified.
-A robot commit carries an `Agent-Session` trailer and, in a supervised session with a
-co-author set, a `Co-authored-by` trailer.
+A robot commit carries a `Co-authored-by` trailer in a supervised session with a
+co-author set, and no session trailer.
 
 The platform's Stop hook, `~/.claude/stop-hook-git-check.sh`, accepts only the committer
 email `noreply@anthropic.com`. At the end of a turn it names each unpushed robot commit as

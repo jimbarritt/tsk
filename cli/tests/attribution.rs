@@ -47,7 +47,7 @@ fn repo() -> Option<(tempfile::TempDir, tempfile::TempDir)> {
 }
 
 #[test]
-fn the_commit_msg_hook_writes_the_session_trailer_from_the_session_variable() {
+fn the_commit_msg_hook_writes_no_session_trailer() {
     let Some((dir, home)) = repo() else {
         return;
     };
@@ -57,10 +57,8 @@ fn the_commit_msg_hook_writes_the_session_trailer_from_the_session_variable() {
         "Add a thing\n\nClaude-Session: https://claude.ai/code/session_1\n",
         &[("TSK_ATTRIBUTION_IDENTITY", "robot")],
     );
-    assert!(
-        out.starts_with("Add a thing\n\nAgent-Session: urn:tsk:session:claude-cli:s1\n"),
-        "{out}"
-    );
+    assert!(out.starts_with("Add a thing\n"), "{out}");
+    assert!(!out.contains("Agent-Session"), "{out}");
     assert!(!out.contains("Claude-Session"), "{out}");
 }
 
@@ -101,7 +99,7 @@ fn the_commit_msg_hook_adds_no_co_author_in_an_autonomous_session() {
         ("TSK_ATTRIBUTION_CO_AUTHOR", JANE),
     ];
     let out = commit_msg(dir.path(), home.path(), "Add a thing\n", &robot);
-    assert!(out.contains("Agent-Session:"), "{out}");
+    assert!(!out.contains("Agent-Session:"), "{out}");
     assert!(!out.contains("Co-authored-by"), "{out}");
 }
 
@@ -116,7 +114,7 @@ fn the_commit_msg_hook_adds_no_co_author_when_none_is_set() {
         "Add a thing\n",
         &[("TSK_ATTRIBUTION_IDENTITY", "robot")],
     );
-    assert!(out.contains("Agent-Session:"), "{out}");
+    assert!(!out.contains("Agent-Session:"), "{out}");
     assert!(!out.contains("Co-authored-by"), "{out}");
 }
 

@@ -66,7 +66,7 @@ pub enum ActorCommands {
     #[command(
         name = "commit-msg",
         hide = true,
-        about = "The commit-msg hook that tsk thread session-start writes when [attribution] identity is robot: replace the Claude-Session and Co-Authored-By: Claude trailers of the message in <FILE> with Agent-Session: <session URN>. When [attribution] co_author is set and a human joined the session (tsk actor join), add Co-authored-by: <co_author> after it, once. The session is the URN in the variable TSK_SESSION, which the session start exports. With it unset the hook changes nothing. Exit 0 whatever happens"
+        about = "The commit-msg hook that tsk thread session-start writes when [attribution] identity is robot: replace the Claude-Session and Co-Authored-By: Claude trailers and any Agent-Session trailer of the message in <FILE>. When [attribution] co_author is set and a human joined the session (tsk actor join), add Co-authored-by: <co_author>, once. The session is the URN in the variable TSK_SESSION, which the session start exports. With it unset the hook changes nothing. Exit 0 whatever happens"
     )]
     CommitMsg {
         #[arg(help = "The commit message file git passes to the hook")]

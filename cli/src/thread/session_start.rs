@@ -261,11 +261,11 @@ pub fn signing_context(signing: &Result<crate::attribution::Signing, String>) ->
                 .to_string(),
         ),
         Ok(Signing::Written { email, hook: true }) => Some(format!(
-            "Attribution: robot. Commits are signed as {} and carry the Agent-Session trailer.",
+            "Attribution: robot. Commits are signed as {}.",
             email
         )),
         Ok(Signing::Written { email, hook: false }) => Some(format!(
-            "Attribution: robot. Commits are signed as {}. WARNING: a commit-msg hook that tsk did not write is in place, so commits carry no Agent-Session trailer.",
+            "Attribution: robot. Commits are signed as {}. WARNING: a commit-msg hook that tsk did not write is in place, so commits keep the harness trailers and get no Co-authored-by trailer.",
             email
         )),
         Err(error) => Some(format!(
