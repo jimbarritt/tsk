@@ -18,6 +18,10 @@ WHAT IT CHECKS
   Generic patterns, which are in this script: token prefixes, private key headers, URLs
   with a user and a password, absolute home paths, email addresses, platform identifiers,
   and phrases that describe a network allow-list, a proxy or the location of a credential.
+  A mission ID is reported unless it is in the test data scheme: M-EXAMPLE-... or
+  M-XXX-EXAMPLE-...
+  Commit message patterns, for a message file and the messages of a range only: a task
+  ID, and a line that starts with Agent-Session:.
   Private terms, which are in a file outside the repo: one extended regular expression
   on each line, matched without regard to case. A blank line and a line that starts
   with # are ignored. The file is TSK_PRIVATE_TERMS, else
@@ -123,6 +127,11 @@ generic=(
   'phrase-network-access Network access setting'
 )
 
+message_only=(
+  'task-id (^|[^A-Za-z0-9_-])T-[0-9]+'
+  'agent-session-trailer ^[Aa]gent-[Ss]ession:'
+)
+
 anchors=(
   'ghp_' 'gho_' 'ghu_' 'ghs_' 'ghr_' 'github_pat_' 'sk-ant-' 'AKIA' 'xoxb-' 'xoxp-'
   'PRIVATE KEY' '@' '/Users/' '/home/' 'cse_01' 'session_01' 'env_01' 'ession' 'roxy'
@@ -143,7 +152,7 @@ neutralise() {
     -e 's#\$[A-Z_]+@# #g' \
     -e 's#/(home/(me|user2|node|linuxbrew)|Users/you)/#_#g' \
     -e 's/noreply@anthropic\.com/_/g' \
-    -e 's/(^|[^A-Za-z0-9_-])M-(EXAMPLE|OTHER|SERIES|SAMPLE|DEMO|FIRST|SECOND|NEW|OLD|ABC|XXX|XYZ|CONF|TEST|URN|MIG|LONGER|FROM|A|B|T|X)(-[A-Z0-9]+)*/\1_/g' \
+    -e 's/(^|[^A-Za-z0-9_-])M-(XXX-)?EXAMPLE(-[A-Z0-9]+)+/\1_/g' \
     -e 's#(://[^/ @:"'"'"'<$]+:[^/ @"'"'"'<${][^/ @"'"'"']*@)#\1 #g' \
     -e 's/git@([A-Za-z0-9.-]+)/\1/g' \
     -e 's/[A-Za-z0-9._%+-]+@(([A-Za-z0-9-]+\.)*([Ee]xample\.(com|org|net)|users\.noreply\.github\.com|test|invalid|example|localhost))(\.?[^A-Za-z0-9.-]|\.?$)/_\5/g' \
@@ -157,19 +166,21 @@ emit='
     if (index(text, "privacy-ok")) { skipped++; return }
     print loc > L
     print text > T
+    if (ismsg) { print loc > ML; print text > MT }
   }
   END { print skipped + 0 > S }
 '
 
 collect() {
-  awk -v L="$tmp/locs" -v T="$tmp/texts" -v S="$tmp/skipped" "$emit$1"
+  awk -v L="$tmp/locs" -v T="$tmp/texts" -v ML="$tmp/msg.locs" -v MT="$tmp/msg.texts" \
+    -v S="$tmp/skipped" "$emit$1"
 }
 
 collect_git() {
   collect '
     /^\001/ { sha = substr($0, 2) ":"; inmsg = 1; mn = 0; hdr = 0; skip = 1; next }
     inmsg && /^\002$/ { inmsg = 0; next }
-    inmsg { mn++; emit(sha "message:" mn, $0); next }
+    inmsg { mn++; ismsg = 1; emit(sha "message:" mn, $0); ismsg = 0; next }
     /^diff --git / { hdr = 1; skip = 0; newfile = 0; file = ""; next }
     hdr && /^new file mode / { newfile = 1; next }
     hdr && /^\+\+\+ / {
@@ -199,7 +210,7 @@ collect_message() {
   collect '
     /^# -+ >8 -+/ { exit }
     /^#/ { next }
-    { emit("message:" NR, $0) }
+    { ismsg = 1; emit("message:" NR, $0) }
   ' < "$1"
 }
 
@@ -240,6 +251,20 @@ scan_generic() {
     printf '%s: %s: %s\n' "$loc" "$name" "$text"
     matches=$((matches + 1))
   done < "$tmp/generic.hits"
+}
+
+scan_message() {
+  local entry raw loc text
+  [ -s "$tmp/msg.texts" ] || return 0
+  for entry in "${message_only[@]}"; do
+    printf '%s\n' "${entry#* }" > "$tmp/message.pat"
+    grep -onaE -f "$tmp/message.pat" "$tmp/msg.texts" > "$tmp/message.raw" || continue
+    locate "$tmp/msg.locs" "$tmp/message.raw" "$tmp/message.hits"
+    while IFS=$'\t' read -r loc text; do
+      printf '%s: %s: %s\n' "$loc" "${entry%% *}" "$text"
+      matches=$((matches + 1))
+    done < "$tmp/message.hits"
+  done
 }
 
 scan_private() {
@@ -331,6 +356,8 @@ trap cleanup EXIT
 
 : > "$tmp/locs"
 : > "$tmp/texts"
+: > "$tmp/msg.locs"
+: > "$tmp/msg.texts"
 
 case "$mode" in
   stdin)
@@ -354,6 +381,7 @@ esac
 
 if [ -s "$tmp/texts" ]; then
   scan_generic
+  scan_message
   scan_private
 fi
 

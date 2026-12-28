@@ -134,6 +134,15 @@ blocks "a mission id is blocked" mission-id 'the work of M-XXX-ZA T-30'
 blocks "a mission id with a number is blocked" mission-id 'see M-XXX-ZB-03 for the check'
 blocks "a mission id in backticks is blocked" mission-id 'the mission `M-XXX-ZC-01` ran it'
 allows "the example mission id is allowed" 'the mission M-EXAMPLE-02 has a task'
+allows "a two letter example mission id is allowed" 'the mission M-EXAMPLE-BA has a task'
+allows "a test data mission id with a prefix is allowed" 'the mission M-XXX-EXAMPLE-AA'
+allows "a part of a test data mission is allowed" 'M-XXX-EXAMPLE-AA-02 and M-XXX-EXAMPLE-AB'
+blocks "a mission id beside an allowed id is blocked" mission-id 'M-XXX-EXAMPLE-AA and M-XXX-ZA'
+blocks "a mission id outside the test data scheme is blocked" mission-id 'the mission M-OTHER-AA'
+blocks "a mission id that only starts like an example is blocked" mission-id 'the mission M-EXAMPLEQ-ZZ'
+blocks "the test data prefix without EXAMPLE is blocked" mission-id 'the mission M-XXX-ZZZ'
+allows "a task id in a line that is not a message is allowed" 'the output shows T-01'
+allows "a session trailer in a line that is not a message is allowed" 'Agent-Session: urn:tsk:session:claude-cli:s1'
 allows "the single segment id is allowed" 'the mission M-A and the mission M-T'
 allows "a word that ends in M- is allowed" 'the ITEM-EXAMPLE-ZD entry'
 blocks "a cse_01 identifier is blocked" id-cse "Agent-Session: urn:tsk:session:claude-cloud:cse_01$mixed"
@@ -304,6 +313,38 @@ expect_no_output "the lines after the scissors line are not checked" 'home-path'
 printf '%s\n' 'Subject line' '' 'A clean body.' '' 'Co-Authored-By: Some Robot <noreply@vendor.io>' > "$work/message"
 run_staged "$work/message"
 expect_status "a clean commit message exits 0" 0
+
+printf '%s\n' 'Finish T-12 of the work' '' 'A body that names UTF-8 and ARGT-3.' '' 'Agent-Session: urn:tsk:session:claude-cli:s1' > "$work/message"
+run_staged "$work/message"
+expect_status "a task id and a session trailer in a message exit 1" 1
+expect_output "a task id in a message is reported" 'message:1: task-id: '
+expect_output "a session trailer in a message is reported" 'message:5: agent-session-trailer: Agent-Session:'
+expect_output "a word that holds T- and a digit is not a task id" '2 match(es)'
+
+printf '%s\n' 'Record M-XXX-ZA' > "$work/message"
+run_staged "$work/message"
+expect_output "a mission id in a message is reported" 'message:1: mission-id: '
+
+printf '%s\n' 'Stop writing the Agent-Session trailer for M-XXX-EXAMPLE-AA' > "$work/message"
+run_staged "$work/message"
+expect_status "a message that names the trailer and a test data mission exits 0" 0
+
+printf '%s\n' 'T-01 is example output' > message
+git add message
+run_staged
+expect_status "a task id in the content of a file named message is allowed" 0
+git commit -q -m "Add example output"
+
+printf '%s\n' 'see M-XXX-ZA' > mission.txt
+git add mission.txt
+run_staged
+expect_output "a mission id in a staged line is reported" 'mission.txt:1: mission-id: '
+git commit -q -m "Add a mission line"
+
+git commit -q --allow-empty -m "Finish T-7"
+sha="$(git rev-parse --short HEAD)"
+run_staged --range HEAD~1..HEAD
+expect_output "--range reports a task id in a message" "$sha:message:1: task-id: "
 
 git commit -q --allow-empty -m "Mention first.last@mailhost.io in a message"
 sha="$(git rev-parse --short HEAD)"
