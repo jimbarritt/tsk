@@ -4,7 +4,12 @@ Date: 2026-10-30
 
 ## Status
 
-Accepted.
+Accepted. Amended by ADR 0036.
+
+## Amendment, 2026-12-28
+
+ADR 0036 removes the commit trailer of decision 3. tsk writes no `Agent-Session` trailer.
+The session URN and the other decisions do not change.
 
 ## Context
 

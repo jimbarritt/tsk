@@ -35,3 +35,4 @@
 - [33. A commit run inside a robot session gets the robot attribution from the session environment](0033-a-commit-run-inside-a-robot-session-gets-the-robot-attribution-from-the-session-environment.md)
 - [34. One writer at a time in a clone](0034-one-writer-at-a-time-in-a-clone.md)
 - [35. The ledger state is in one home per repo, outside the code repo](0035-ledger-state-is-in-one-home-per-repo-outside-the-code-repo.md)
+- [36. A reference between the ledger and a code repo points from the ledger to the commit](0036-a-reference-between-the-ledger-and-a-code-repo-points-from-the-ledger-to-the-commit.md)

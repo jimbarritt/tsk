@@ -208,8 +208,9 @@ email = "<robot noreply email>"
   allowed signers file, the signing settings and the `commit-msg` hook, and prints
   `Attribution: robot` in the session context. No tool call of the session reads
   `TSK_ROBOT_SIGNING_KEY`. `tsk actor register` then writes `user.name` only.
-- The `commit-msg` hook runs `tsk actor commit-msg`. It removes the `Claude-Session` and
-  `Co-Authored-By: Claude` trailers and writes `Agent-Session: <session URN>` (ADR 0029).
+- The `commit-msg` hook runs `tsk actor commit-msg`. It removes the `Claude-Session`,
+  `Agent-Session` and `Co-Authored-By: Claude` trailers. It writes no session trailer
+  (ADR 0036).
   It exits 0 when `tsk` is not installed or lacks the command, so a commit never fails because
   of it. tsk does not replace a `commit-msg` hook that it did not write.
 - With `identity = "default"`, or with the attribution keys removed from the settings, the next session
@@ -241,8 +242,8 @@ co_author = "Jane Doe <1+jane@users.noreply.github.com>"
   human joined it. `tsk actor join` runs after the session start, so the ledger is the
   source. Joining a robot actor does not make a session supervised.
 - With `identity = "robot"`, the setting present and a human joined the session, the
-  `commit-msg` hook writes `Co-authored-by: Jane Doe <1+jane@users.noreply.github.com>` after the
-  `Agent-Session` trailer. It writes the line once and keeps the other trailers. Without
+  `commit-msg` hook writes `Co-authored-by: Jane Doe <1+jane@users.noreply.github.com>`.
+  It writes the line once and keeps the other trailers. Without
   the setting, or in an autonomous session, the hook adds no such line.
 
 ## Ledger commits
@@ -446,4 +447,4 @@ command -v ssh-keygen >/dev/null || { apt-get update -qq && apt-get install -y o
 
 A fresh container has no package lists, so `apt-get install` alone fails with `has no installation candidate`, and `apt-get update` first removes the failure. A check in a new session confirms the signature with `git log -1 --format='%an <%ae>%n%G?'`.
 
-To see the trailers as well, run `git log -1 --format='%an <%ae> %G?%n%(trailers:only,unfold)'`. A robot commit has the `Agent-Session` trailer.
+To see the trailers as well, run `git log -1 --format='%an <%ae> %G?%n%(trailers:only,unfold)'`. A robot commit in a supervised session with `co_author` set has the `Co-authored-by` trailer.

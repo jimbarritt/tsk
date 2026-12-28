@@ -10,7 +10,7 @@ instance, and the rules of the scheme.
    `actor`, `thread`, `mission`, `ledger`.
 2. Each type has a fixed number of segments. A reader splits on that number of colons only,
    so the last segment may itself contain colons.
-3. A form never changes once a URN of it is stored or written into a commit. A type that
+3. A form never changes once a URN of it is stored. A type that
    needs a different form gets a new type segment.
 4. A set of names inside a segment may grow: the harness names of a session, the kinds of
    an instance. A new name adds to the set and changes no stored URN.
@@ -52,7 +52,7 @@ The harness names in use are `claude-cloud`, `claude-cli`, `copilot-cli` and `pi
 - **Mission** has the ledger and the internal ID, because the code a person types is
   renamed by `tsk mission mv` (ADR 0026) and a mission code is unique only within a ledger.
 - **Task, decision and question** are numbered per mission, and a publish that merges can
-  renumber the new rows of a clone (ADR 0022), so the number is not the name. Each row has a
+  renumber the new rows of a clone (ADR 0022), so the URN uses a stable identifier. Each row has a
   `uid`, a UUID minted when the row is first written. A renumbering keeps the uid, and the URN follows the
   row. A record moved to another mission with `tsk task mv`, `decision mv` or `question mv`
   is a new row with a new uid. The old URN names a record that no longer exists.
@@ -67,9 +67,8 @@ The harness names in use are `claude-cloud`, `claude-cli`, `copilot-cli` and `pi
 
 ## Where a URN is used
 
-- A commit trailer: `Agent-Session: <session URN>` (ADR 0029), and the actor trailer,
-  `<actor URN>` in place of a plain name, so a commit still names the right
-  actor after a rename.
+tsk writes no URN into a commit of a code repo (ADR 0036).
+
 - `written_by` of a continuation entry: the session URN (ADR 0030). A reader also
   accepts the instance key and the instance URN, and the two forms in Reading a URN.
 - A task claim: the actor URN and the session URN.
