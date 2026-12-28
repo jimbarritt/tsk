@@ -14,9 +14,13 @@ The ledger contains missions, tasks, decisions, questions and documents. It is s
 
 Before a first write, run `tsk ledger status` and confirm the ledger is where you expect.
 
-Read state with `tsk mission list`, `tsk task list <id>`, `tsk decision list` and `tsk question list`. Write state with the `tsk mission`, `tsk task`, `tsk decision` and `tsk question` commands. Run `tsk <command> --help` for the syntax, or load the `tsk` skill. This repo keeps no plan file: the ledger is the source of truth for task and mission state.
+Read state with `tsk mission list`, `tsk task list <id>`, `tsk decision list` and `tsk question list`. Write state with the `tsk mission`, `tsk task`, `tsk decision` and `tsk question` commands. Run `tsk <command> --help` for the syntax, or load the `tsk` skill. This repo keeps no plan file: task and mission state is in the ledger.
 
 Prose uses "ledger store" for the local Dolt database and "code worktree" for a worktree of this repo's code.
+
+## Ledger identifiers
+
+Write no mission ID, task ID, session ID or thread ID in a commit message or a branch name (ADR 0036). Write none in code, tests or documents. Use the test data scheme for examples. `ops/local/check-private-terms.sh` reports a mission ID in a diff or message. In a commit message, it also reports a task ID or an `Agent-Session` line.
 
 ## Cloud environment set-up
 
@@ -32,7 +36,7 @@ The `SessionStart` hook (`ops/local/claude-session-start.sh`) unshallows a shall
 
 ## Run transcripts
 
-Disabled. Do not push session transcripts anywhere.
+Run transcripts are disabled. Do not push session transcripts anywhere.
 
 ## Test data
 
