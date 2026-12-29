@@ -35,4 +35,4 @@ jobs:
         run: cargo build --locked --all-features
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@d2aacf54c2fbc910db8d7ec338fdb54ea48c692d
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
